@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { ballRadius } from './beach-ball.js'
+import { soilMaterial } from './soil-material.js'
 import { sandPatch } from './sandbox-sand.js'
 import { scoopDepth } from './game.js'
 import { createLevelScenery } from './level-worlds.js'
@@ -263,7 +264,8 @@ export function createWorld(scene, sandMap) {
   function cutRadius(t) {
     return digRadius * (1 + 0.045 * Math.cos(3 * t) + 0.03 * Math.sin(5 * t + 0.3))
   }
-  const sand = new THREE.MeshStandardMaterial({ map: sandMap ?? sandTexture(rng), roughness: 1 })
+  const sand = soilMaterial({ map: sandMap ?? sandTexture(rng) })
+  sand.userData.windRipples.value = 1
   const groundSurface = put(scene, new THREE.BufferGeometry(), sand, 0, 0, 0, false)
   function refreshGround() {
     const ground = new THREE.ShapeGeometry(top)
@@ -323,21 +325,8 @@ export function createWorld(scene, sandMap) {
   band(coastline, -1.23, -1.78, 1.003, 1.02, '#dfb078')
   band(coastline, -1.78, -2.36, 1.02, 1.055, '#b77d60')
 
-  const digMat = new THREE.MeshStandardMaterial({ map: sand.map, vertexColors: true, roughness: 1 })
-  digMat.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      'attribute float pitInterior; varying float freshEarth;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nfreshEarth=pitInterior;',
-      )
-    shader.fragmentShader =
-      'varying float freshEarth;\n' +
-      shader.fragmentShader.replace(
-        '#include <map_fragment>',
-        '#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.411,.182),freshEarth);',
-      )
-  }
+  const digMat = soilMaterial({ map: sand.map, vertexColors: true }, true)
+  digMat.userData.windRipples.value = 1
   const pits = []
   const digRings = [0, 0.35, 0.57, 0.72, 0.83, 0.88, 0.94, 1]
   const ringDepths = [1, 0.99, 0.91, 0.72, 0.5, 0.3, 0.095, 0]
@@ -351,8 +340,10 @@ export function createWorld(scene, sandMap) {
       geometry.rotateX(-Math.PI / 2)
       geometry.translate((maxX + minX) / 2, 0, (maxZ + minZ) / 2)
       groundMap(geometry)
-      geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(terrain.heights.length * 3), 3))
-      editableSurface = put(scene, geometry, new THREE.MeshStandardMaterial({ map: sand.map, vertexColors: true, roughness: 1 }), 0, 0, 0, false)
+      geometry.setAttribute('pitInterior', new THREE.BufferAttribute(terrain.worked, 1))
+      const material = soilMaterial({ map: sand.map }, true)
+      material.userData.windRipples.value = 1
+      editableSurface = put(scene, geometry, material, 0, 0, 0, false)
       editableSurface.name = 'Sandbox sand'
     }
     if (!top.holes.length) {
@@ -364,14 +355,10 @@ export function createWorld(scene, sandMap) {
     }
     editableSurface.visible = true
     const geometry = editableSurface.geometry
-    const { position, color } = geometry.attributes
-    for (let i = 0; i < terrain.heights.length; i++) {
-      const y = terrain.heights[i], mark = terrain.worked[i]
-      const depth = Math.max(0, -y)
-      position.setY(i, y)
-      color.setXYZ(i, 1 - 0.12 * mark - 0.14 * depth, 1 - 0.18 * mark - 0.21 * depth, 1 - 0.27 * mark - 0.22 * depth)
-    }
-    position.needsUpdate = color.needsUpdate = true
+    const { position, pitInterior } = geometry.attributes
+    for (let i = 0; i < terrain.heights.length; i++) position.setY(i, terrain.heights[i])
+    pitInterior.array = terrain.worked
+    position.needsUpdate = pitInterior.needsUpdate = true
     geometry.computeVertexNormals()
     geometry.computeBoundingSphere()
   }
@@ -427,8 +414,8 @@ export function createWorld(scene, sandMap) {
         const elevation = ringDepths[j]
         const varY = 0.045 * Math.sin(t * 4 + 0.9) * Math.sin(r * Math.PI) * Math.min(depth, 1)
         pos.push(pit.x + Math.cos(t) * rr, -depth * elevation + varY, pit.z + Math.sin(t) * rr)
-        const shade = 1 - Math.min(0.81, depth * 1.28) * elevation * (0.91 + 0.08 * Math.cos(t))
-        const stratum = j === 4 ? 0.82 : 1
+        const shade = 1 - Math.min(0.23, depth * 0.26) * elevation * (0.91 + 0.08 * Math.cos(t))
+        const stratum = j === 4 ? 0.94 : 1
         fresh.push(depth > 0 ? Math.min(1, (1 - r) * 9) : 0)
         colors.push(
           shade * stratum,
@@ -500,7 +487,7 @@ export function createWorld(scene, sandMap) {
       const y = h + (0.04 * Math.sin(i * 2.2 + j) + 0.024 * Math.sin(i * 3 - j)) * r
       moundPositions.push(
         r * edge * 1.63 * Math.cos(t) - 0.23 * (1 - r),
-        Math.max(0.015, y),
+        j === profile.length - 1 ? 0.002 : y,
         r * edge * 1.28 * Math.sin(t),
       )
       const col = new THREE.Color('#c89859').offsetHSL(
@@ -520,7 +507,7 @@ export function createWorld(scene, sandMap) {
   mound.setAttribute('position', new THREE.Float32BufferAttribute(moundPositions, 3))
   mound.setAttribute('color', new THREE.Float32BufferAttribute(moundColors, 3))
   mound.computeVertexNormals()
-  put(fillPile, mound, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 0, 0, 0)
+  put(fillPile, mound, soilMaterial({ vertexColors: true }), 0, 0, 0)
   for (let i = 0; i < 7; i++) {
     const t = 0.28 + i * 0.74,
       r = 1.0 + 0.19 * Math.sin(i * 3.1),
@@ -582,7 +569,7 @@ export function createWorld(scene, sandMap) {
     gradedSites = []
   const pads = new THREE.InstancedMesh(
     padGeometry,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
+    soilMaterial({ vertexColors: true }),
     maxPads,
   )
   pads.name = 'Graded sand'
@@ -1328,6 +1315,7 @@ export function createWorld(scene, sandMap) {
     cameraObstacles.splice(0, cameraObstacles.length, ...(scenery?.obstacles ?? shoreObstacles))
     top = coast.visible ? island : mainland
     sand.map = digMat.map = coast.visible ? beachMap : (sandMap ?? paintLevelGround(id, surfaceSize))
+    sand.userData.windRipples.value = digMat.userData.windRipples.value = Number(coast.visible || id === 'sandpit')
     const [low, mid, high, fog] = skies[id]
     skyMat.uniforms.low.value.set(low)
     skyMat.uniforms.mid.value.set(mid)

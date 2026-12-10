@@ -93,7 +93,7 @@ export function createMarker(scene) {
 }
 
 export function createParticles(scene, groundHeight, excavator, truck) {
-  const count = 84
+  const count = 200
   const mesh = new THREE.InstancedMesh(
     new THREE.DodecahedronGeometry(1, 0),
     new THREE.MeshStandardMaterial({ roughness: 1 }),
@@ -105,8 +105,8 @@ export function createParticles(scene, groundHeight, excavator, truck) {
   const color = new THREE.Color()
   const grains = []
   const gravity = 8.5
-  const pourCount = 57
-  const soilColors = ['#b77840', '#d69d58', '#e3b469', '#cc9756']
+  const pourCount = 156
+  const soilColors = ['#b78d61', '#cca075', '#dfb986', '#c69a68']
   const lip = new THREE.Vector3(), across = new THREE.Vector3()
   const previousLip = new THREE.Vector3(), previousAcross = new THREE.Vector3()
   const source = new THREE.Vector3(), widthAxis = new THREE.Vector3(), floor = new THREE.Vector3()
@@ -141,7 +141,7 @@ export function createParticles(scene, groundHeight, excavator, truck) {
     }
     // Measure discharge by the amount leaving the bucket. Interpolate the lip
     // between rendered poses so slower frames still lay down a continuous stream.
-    const mass = digging ? 23 * excavator.bucketFill : pourCount * (1 - excavator.bucketFill)
+    const mass = digging ? 38 * excavator.bucketFill : pourCount * (1 - excavator.bucketFill)
     excavator.bucketEdge.updateWorldMatrix(true, false)
     lip.setFromMatrixPosition(excavator.bucketEdge.matrixWorld)
     across.setFromMatrixColumn(excavator.bucketEdge.matrixWorld, 0).normalize()
@@ -177,7 +177,7 @@ export function createParticles(scene, groundHeight, excavator, truck) {
       }
       grains.push({
         x: source.x, y: source.y, z: source.z, vx, vy, vz,
-        age: (1 - u) * dt, spin: i, size: 0.032 + Math.random() ** 1.4 * 0.06,
+        age: (1 - u) * dt, spin: i, size: 0.020 + Math.random() ** 2.5 * 0.058,
         thin: 0.7 + 0.29 * Math.random(), color: soilColors[i % soilColors.length], floor: bedY,
         deposit: bankDeposit,
       })
@@ -187,7 +187,7 @@ export function createParticles(scene, groundHeight, excavator, truck) {
     previousAcross.copy(across)
   }
 
-  function tick(dt, work) {
+  function tick(dt, work, editableGround = false) {
     for (const p of grains) p.age += dt
     shedSoil(work, dt)
     let visible = 0, settled
@@ -196,7 +196,7 @@ export function createParticles(scene, groundHeight, excavator, truck) {
       const x = p.x + p.age * p.vx, z = p.z + p.age * p.vz
       const y = p.y + p.age * (p.vy - gravity * p.age * 0.5)
       let surface = p.floor ?? groundHeight(x, z)
-      if (p.deposit?.landed) {
+      if (!editableGround && p.deposit?.landed) {
         const height = Math.sqrt(p.deposit.landed / pourCount)
         const radius = Math.hypot(x - p.deposit.spot.x, z - p.deposit.spot.z)
         surface += Math.max(0, height - 0.8 * radius)

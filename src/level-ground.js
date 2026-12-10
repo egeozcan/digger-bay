@@ -7,6 +7,14 @@ export function paintLevelGround(id, uvSize) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1536
   const ctx = canvas.getContext('2d')
+  // An opaque mask protects paved, planted and submerged surfaces from soil detail.
+  const mask = document.createElement('canvas')
+  mask.width = mask.height = 384
+  const cover = mask.getContext('2d')
+  cover.fillRect(0, 0, mask.width, mask.height)
+  cover.scale(mask.width / size, mask.height / size)
+  cover.translate(size / 2, size / 2)
+  cover.globalCompositeOperation = 'destination-out'
   ctx.scale(canvas.width / size, canvas.height / size)
   ctx.translate(size / 2, size / 2)
   let seed = 12091
@@ -15,23 +23,33 @@ export function paintLevelGround(id, uvSize) {
     ctx.fillStyle = color
     ctx.fillRect(x, z, w, d)
   }
-  function oval(color, x, z, rx, rz, angle = 0) {
+  function oval(color, x, z, rx, rz, angle = 0, soil = false) {
     ctx.fillStyle = color
-    ctx.beginPath()
-    ctx.ellipse(x, z, rx, rz, angle, 0, Math.PI * 2)
-    ctx.fill()
+    const shape = new Path2D()
+    shape.ellipse(x, z, rx, rz, angle, 0, Math.PI * 2)
+    ctx.fill(shape)
+    if (soil) cover.fill(shape)
   }
-  function path(color, width, points) {
+  function path(color, width, points, soil = false) {
     ctx.strokeStyle = color
     ctx.lineWidth = width
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    ctx.beginPath()
-    ctx.moveTo(...points[0])
-    for (const point of points.slice(1)) ctx.lineTo(...point)
-    ctx.stroke()
+    const line = new Path2D()
+    line.moveTo(...points[0])
+    for (const point of points.slice(1)) line.lineTo(...point)
+    ctx.stroke(line)
+    if (soil) {
+      cover.lineWidth = width
+      cover.lineJoin = cover.lineCap = 'round'
+      cover.stroke(line)
+    }
   }
   function boardwalk(x, z, w, d) {
+    cover.save()
+    cover.globalCompositeOperation = 'source-over'
+    cover.fillRect(x, z, w, d)
+    cover.restore()
     rect('#94684e', x, z, w, d)
     for (let board = x; board < x + w; board += 0.47) {
       rect(random() > 0.5 ? '#c88f65' : '#d09c71', board, z, 0.435, d)
@@ -44,7 +62,7 @@ export function paintLevelGround(id, uvSize) {
       oval('#89d5d0', random() * 91 - 45.5, random() * 91 - 45.5, 0.2 + random() * 1.2, 0.055)
     }
     for (const [radius, color] of [[1.06, '#9edfd1'], [1.035, '#f8ead2'], [1, '#e8c392']]) {
-      oval(color, 1, 1, 26 * radius, 27 * radius, -0.15)
+      oval(color, 1, 1, 26 * radius, 27 * radius, -0.15, radius === 1)
     }
     boardwalk(-41, -11, 24, 23)
     boardwalk(-24, 16, 50, 8)
@@ -59,8 +77,8 @@ export function paintLevelGround(id, uvSize) {
     }
     const trail = [[-18, -12], [-9, -7], [-4, -4], [2, 1], [6, 6], [12, 12], [14, 21]]
     path('#b7b583', 5.7, trail)
-    path('#c7b28c', 4.7, trail)
-    oval('#c6b28a', sites.pond.x, sites.pond.z, 3.2, 2.85, 0.4)
+    path('#c7b28c', 4.7, trail, true)
+    oval('#c6b28a', sites.pond.x, sites.pond.z, 3.2, 2.85, 0.4, true)
   } else if (id === 'road') {
     rect('#b4b1a3', -48, -48, size, size)
     for (const z of [-17, 22]) {
@@ -74,6 +92,7 @@ export function paintLevelGround(id, uvSize) {
     const x = sites.road[0].x
     rect('#baa990', x - 2.4, -14, 4.8, 33)
     const begin = sites.road[0].z - 1.65, end = sites.road.at(-1).z + 1.65
+    cover.fillRect(x - 2.4, begin, 4.8, end - begin)
     for (const [from, to] of [[-17, begin], [end, 22]]) {
       rect('#59696f', x - 1.64, from, 3.28, to - from)
       for (const side of [-1, 1]) rect('#eee0bd', x + side * 1.42 - 0.04, from, 0.08, to - from)
@@ -125,7 +144,7 @@ export function paintLevelGround(id, uvSize) {
     const haulRoad = [[-45, -19], [-30, -11], [-19, -10], [-12, -5], [-9, 1],
       [-5, destination.z], [10, destination.z], [18, 7], [25, 16], [36, 20], [48, 22]]
     path('#a6aa8e', 6.5, haulRoad)
-    path('#bbb09b', 4.9, haulRoad)
+    path('#bbb09b', 4.9, haulRoad, true)
     for (const [x, z, rx, rz] of [[-22, 18, 9, 3], [19, -11, 6, 2], [8, 22, 8, 2], [-3, -19, 9, 2.5]]) {
       oval('#d4dfd7', x, z, rx, rz, -0.35)
       oval('#e8ece2', x + 0.2, z - 0.15, rx * 0.88, rz * 0.82, -0.35)
@@ -170,6 +189,10 @@ export function paintLevelGround(id, uvSize) {
     const grain = 0.017 + random() ** 3 * 0.076
     rect(i % 3 ? 'rgba(63,57,49,.12)' : 'rgba(255,244,215,.26)', x, z, grain * 1.4, grain)
   }
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.globalAlpha = 0.65
+  ctx.drawImage(mask, 0, 0, canvas.width, canvas.height)
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
   map.anisotropy = 4

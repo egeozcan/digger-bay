@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { craneReachOffset } from './worksite-geometry.js'
+import { soilMaterial } from './soil-material.js'
 import { createCargo } from './cargo.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -24,9 +25,9 @@ const colors = {
   green: '#36a991',
   greenLight: '#6ac9a3',
   teal: '#207768',
-  sand: '#cd9150',
 }
 const surfaces = {
+  soil: soilMaterial({ vertexColors: true }),
   reflector: new THREE.MeshBasicMaterial({ vertexColors: true }),
   paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.12 }),
   rubber: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89 }),
@@ -446,29 +447,40 @@ function cab(parent, x, floor, z, w, h, depth, body, roof, controls = 'levers') 
   lamp(cabin, -side * 0.64, top + 0.01, roofFront + 0.123, 0.19)
   return cabin
 }
-function earth(parent, x, y, z, width, height, length) {
-  const g = group(parent, 'loose soil', x, y, z)
-  const lumps = [
-    [0, 0.03, 0, 0.48, 0.54, 0.46],
-    [-0.23, 0.008, -0.15, 0.24, 0.31, 0.23],
-    [0.23, 0.02, -0.12, 0.22, 0.39, 0.26],
-    [0.17, 0.01, 0.19, 0.27, 0.29, 0.23],
-    [-0.19, 0.02, 0.16, 0.26, 0.35, 0.25],
-  ]
-  lumps.forEach(([px, py, pz, rx, ry, rz], i) => {
-    const m = part(
-      g,
-      new THREE.DodecahedronGeometry(1, 0),
-      ['#cb944f', '#d2a35d', '#dbad67', '#ce9957', '#d7a65d'][i],
-      px * width,
-      py * height,
-      pz * length,
-      'rubber',
-    )
-    m.scale.set(rx * width, ry * height, rz * length)
-    m.rotation.y = i * 1.23
-  })
-  return g
+function earth(parent, x, y, z, halfWidth, height, halfLength) {
+  const load = group(parent, 'loose soil', x, y, z)
+  // The skirt sits inside the tool. A rounded, off-centre crest breaks into
+  // shallow runnels along the sides where grains have slid down the heap.
+  const positions = [], indices = []
+  const sectors = 36
+  const rings = [[1, 0], [0.94, 0.26], [0.72, 0.49], [0.47, 0.72], [0.23, 0.92], [0.08, 0.99]]
+  for (const [radius, rise] of rings) {
+    for (let i = 0; i < sectors; i++) {
+      const t = i * Math.PI * 2 / sectors, c = Math.cos(t), s = Math.sin(t)
+      const r = radius * (0.97 + 0.028 * Math.cos(3 * t + rise) + 0.014 * Math.sin(7 * t))
+      const seam = 0.08 * Math.sin(t * 5 + rise) * Math.sin(Math.PI * rise)
+      positions.push(
+        halfWidth * (Math.sign(c) * Math.abs(c) ** 0.74 * r - rise * 0.09),
+        height * (rise + seam),
+        halfLength * (Math.sign(s) * Math.abs(s) ** 0.68 * r + rise * 0.14),
+      )
+    }
+  }
+  const peak = positions.length / 3
+  positions.push(-0.09 * halfWidth, height, 0.14 * halfLength)
+  for (let row = 0; row < rings.length; row++) {
+    for (let i = 0; i < sectors; i++) {
+      const a = row * sectors + i, b = row * sectors + (i + 1) % sectors
+      if (row === rings.length - 1) indices.push(a, peak, b)
+      else indices.push(a, a + sectors, b, b, a + sectors, b + sectors)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  part(load, geometry, '#cea16d', 0, 0, 0, 'soil')
+  return load
 }
 function joint(parent, x, y, z, r, w) {
   axle(parent, x, y, z, r, w, colors.yellowDark, 'paint')
@@ -881,7 +893,7 @@ function excavator(root, parts) {
     rocker.rotation.x = Math.atan2(rocker.position.y - link.position.y, link.position.z - rocker.position.z)
     link.rotation.x = Math.atan2(link.position.y - pin.y, pin.z - link.position.z)
   }
-  const dirt = earth(bucket, 0, -0.54, 0.12, 1.02, 0.91, 1.13)
+  const dirt = earth(bucket, 0, -0.69, 0.12, 0.50, 0.63, 0.59)
   const hydraulic = [
     ram(upper, [0.38, 0.3, 0.77], boom, [0, -0.11, 1.27], 0.111, 0.94),
     ram(boom, [0, 0.57, 1.49], stick, [0, 0.115, -0.34], 0.088, 0.87),
@@ -968,7 +980,7 @@ function excavator(root, parts) {
     parts.bucketFill = fill
     dirt.visible = fill > 0.005
     dirt.scale.set(0.62 + 0.38 * fill, fill, 0.62 + 0.38 * fill)
-    dirt.position.y = -0.69 + 0.15 * fill
+    dirt.position.y = -0.76 + 0.07 * fill
     dirt.position.z = 0.12 + (1 - fill) * (phase === 'load' ? 0.61 : 0.31)
   }
 }
@@ -1199,37 +1211,8 @@ function truck(root, parts) {
   const headboard = box(bed, 2.25, 1.19, 0.14, 0, 0.62, 2.61, colors.bed, 0.065)
   headboard.rotation.x = 0.16
   box(bed, 2.4, 0.12, 0.48, 0, 1.25, 2.8, colors.yellowLight, 0.05)
-  const cargo = group(bed, 'loose soil', 0, 0.14, 1.27)
+  const cargo = earth(bed, 0, 0.14, 1.27, 1, 1.12, 1.27)
   parts.loadFloor = group(bed, 'bed floor', 0, 0.14, 1.27)
-  // A low skirt fills the corners beneath an uneven ridge of scooped sand.
-  const rings = [[1, 0], [0.94, 0.29], [0.66, 0.67], [0.32, 0.99]]
-  const sectors = 17
-  const heap = rings.map(([radius, height], row) =>
-    Array.from({ length: sectors }, (_, i) => {
-      const a = i * Math.PI * 2 / sectors + (row % 2) * 0.11
-      const c = Math.cos(a), s = Math.sin(a)
-      const r = radius * (0.97 + 0.03 * Math.cos(a * 3.1 + row))
-      return [
-        Math.sign(c) * Math.pow(Math.abs(c), 0.72) * r - height * 0.065,
-        height * (1 + 0.07 * Math.cos(3 * a + row)),
-        Math.sign(s) * Math.pow(Math.abs(s), 0.67) * r * 1.27 + height * 0.12,
-      ]
-    }))
-  const facets = [[], [], []]
-  for (let row = 0; row < rings.length; row++) {
-    for (let i = 0; i < sectors; i++) {
-      const j = (i + 1) % sectors, ring = heap[row], inner = heap[row + 1]
-      const face = facets[(Math.floor(i / 3) + row) % facets.length]
-      if (inner) face.push(...ring[i], ...inner[i], ...ring[j], ...ring[j], ...inner[i], ...inner[j])
-      else face.push(...ring[i], -0.08, 1.12, 0.19, ...ring[j])
-    }
-  }
-  facets.forEach((face, i) => {
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(face, 3))
-    g.computeVertexNormals()
-    part(cargo, g, ['#d3a25f', '#d7a865', '#d1a063'][i], 0, 0, 0, 'rubber')
-  })
   const tipRam = ram(frame, [0, 0.86, -0.88], bed, [0, -0.08, 1.92], 0.14, 0.7, true)
   const roll = animateWheels(wheels)
   const reverseLights = group(frame, 'reverse lamps')
@@ -1241,21 +1224,21 @@ function truck(root, parts) {
   const clodGeometry = new THREE.DodecahedronGeometry(1, 0)
   const baseColor = new Float32Array(clodGeometry.getAttribute('position').count * 3).fill(1)
   clodGeometry.setAttribute('color', new THREE.BufferAttribute(baseColor, 3))
-  const grains = new THREE.InstancedMesh(clodGeometry, surfaces.rubber, 42)
+  const grains = new THREE.InstancedMesh(clodGeometry, surfaces.rubber, 168)
   const grainShape = new THREE.Object3D(), grainColor = new THREE.Color()
   grains.name = 'spilling sand'
   grains.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   grains.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, -2.6), 2)
   const clods = []
   for (let i = 0; i < grains.count; i++) {
-    const spread = Math.sin(i * 5.83)
+    const spread = 0.68 * Math.sin(i * 5.83) + 0.32 * Math.sin(i * 3.17)
     clods.push({
       start: mix(pourStart, pourEnd, i / (grains.count - 1)),
       flight: 0.165 + 0.013 * Math.cos(i * 2.9),
       x: 0.75 * spread, drift: 0.13 * spread, travel: 0.7 + 0.21 * Math.cos(i * 4.12),
-      size: 0.083 + 0.03 * Math.sin(i * 3.64),
+      size: 0.024 + 0.059 * (0.5 + 0.5 * Math.sin(i * 3.64)) ** 1.8,
     })
-    grains.setColorAt(i, grainColor.set(['#c48f4e', '#e3b571', '#cd995a'][i % 3]))
+    grains.setColorAt(i, grainColor.set(['#bc9163', '#ddb481', '#c99f70'][i % 3]))
   }
   root.add(grains)
   const tipAnchor = new THREE.Vector3(), localShift = new THREE.Vector3(), uphill = new THREE.Quaternion()

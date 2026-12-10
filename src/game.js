@@ -1,6 +1,6 @@
 import { destinations } from './destinations.js'
 import { createBeachBall, rollBeachBall } from './beach-ball.js'
-import { createSandboxSand, insideSand } from './sandbox-sand.js'
+import { createSandboxSand, insideSand, pitFloor } from './sandbox-sand.js'
 import {
   barriers,
   cones,
@@ -127,6 +127,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   const fleet = Object.fromEntries(vehicles.map((type) => [type, { type }]))
   let levelId, level, siteBarriers, siteCones, siteEdges
   const holes = []
+  let bucketVolume = 0, truckVolume = 0, pour
   let sand, ball, parkingSpots, lastFreeAction, lastCanEmpty
   let cargo = []
   let active = 'excavator',
@@ -195,6 +196,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
       return [type, { x, z, yaw }]
     }))
     holes.length = 0
+    bucketVolume = truckVolume = 0
+    pour = null
     sand = id === 'free' ? createSandboxSand() : null
     ball = sand ? createBeachBall() : null
     resultFocus = null
@@ -352,7 +355,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const angles = nearby ? [0, Math.PI / 2, -Math.PI / 2, Math.PI] : [0]
     for (const turn of angles) {
       const target = localPoint({ ...v, yaw: v.yaw + turn }, 0, 4.6)
-      if (!openGround(target, 1.1)) continue
+      if (!openGround(target, 1.1) || sand.heightAt(target.x, target.z) <= pitFloor + 0.01) continue
       const dig = { job: scoop, target, toolYaw: turn }
       if (nearby) return { ...dig, then: transfer, label: load }
       const dump = bucketDump()
@@ -783,7 +786,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   function contact() {
     const action = work.job.action
     if (action === 'dig') {
-      if (sand) sand.shape('dig', work.target, -scoopDepth)
+      if (sand) bucketVolume = sand.dig(work.target, work.pose.yaw + (work.toolYaw ?? 0), scoopDepth)
       else {
         let hole = holes.find(h => dist(h, work.target) < 0.5)
         if (!hole) {
@@ -796,11 +799,17 @@ export function createGame(events, initialLevelId = 'sandpit') {
       fleet.excavator.loaded = true
     } else if (action === 'bank' || action === 'tip') {
       fleet[active].loaded = false
-      if (sand) sand.shape('pile', work.target, action === 'tip' ? 1 : scoopDepth)
-      else events.fill?.('pile', work.target)
+      if (sand) {
+        // Soil already in flight finishes landing even if the player switches cabs.
+        pour = { spot: work.target, volume: action === 'tip' ? truckVolume : bucketVolume, age: 0, landed: 0 }
+        if (action === 'tip') truckVolume = 0
+        else bucketVolume = 0
+      } else events.fill?.('pile', work.target)
     } else if (action === 'load') {
       fleet.excavator.loaded = false
       fleet.truck.loaded = true
+      truckVolume = bucketVolume
+      bucketVolume = 0
     } else if (active === 'forklift' || active === 'crane') {
       const item = work.item || cargoItem(active)
       item.carried = fleet[active].loaded = action === 'pickup' || action === 'hoist'
@@ -809,11 +818,11 @@ export function createGame(events, initialLevelId = 'sandpit') {
       events.cargo?.(cargo)
     } else {
       cycles++
-      if (sand) sand.shape('grade', work.target, 1, 2.3)
+      if (sand) sand.grade(work.target, work.pose.yaw)
       else if (levelId === 'road') notify()
       else events.fill?.('flat', work.target)
     }
-    if (sand && ['dig', 'bank', 'tip', 'grade'].includes(action)) events.sand?.(sand, work.target)
+    if (sand && (action === 'dig' || action === 'grade')) events.sand?.(sand, work.target)
     events.contact?.(action, work.target)
   }
 
@@ -823,6 +832,20 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const { x, z, yaw } = v
     advance(dt)
     if (sand) {
+      if (pour) {
+        pour.age += dt
+        // Discharge in fixed portions so frame rate does not change the final slope.
+        const portions = 10
+        const arrived = Math.min(portions, Math.floor(pour.age / 0.055))
+        if (arrived > pour.landed) {
+          while (pour.landed < arrived) {
+            sand.pile(pour.spot, pour.volume / portions)
+            pour.landed++
+          }
+          events.sand?.(sand, pour.spot)
+          if (arrived === portions) pour = null
+        }
+      }
       rollBeachBall(ball, dt, sand, fleet, cargo)
       if (!work && !trip?.job && (v.x !== x || v.z !== z || v.yaw !== yaw)) {
         const state = getState()

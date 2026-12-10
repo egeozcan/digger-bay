@@ -4,6 +4,7 @@ import { Raycaster, Scene, Texture, Vector3 } from 'three'
 import { createGame, scoopDepth, sites, vehicles } from '../src/game.js'
 import { craneReachOffset } from '../src/worksite-geometry.js'
 import { createWorld } from '../src/world.js'
+import { createSandboxSand, pitFloor, sandPatch } from '../src/sandbox-sand.js'
 import { createVehicle } from '../src/vehicles.js'
 import { createParticles } from '../src/presentation.js'
 
@@ -96,6 +97,51 @@ function useTool(game, expectedAction) {
   assert.equal(game.getState().busy, false)
 }
 
+function soilVolume(sand) {
+  return sand.heights.reduce((sum, height) => sum + height, 0) * sandPatch.spacing ** 2
+}
+
+test('bucket cuts follow the teeth and grading pushes the recovered volume ahead of the blade', () => {
+  const sand = createSandboxSand()
+  const initial = soilVolume(sand)
+  const cut = { x: 0, z: -7 }, heap = { x: sandPatch.maxX - 0.6, z: 1 }
+  let load = 0
+  for (let i = 0; i < 5; i++) load += sand.dig(cut, Math.PI / 2, scoopDepth)
+  assert.ok(Math.abs(sand.heightAt(cut.x, cut.z) - pitFloor) < 0.01)
+  assert.ok(sand.heightAt(cut.x + 1.5, cut.z) < sand.heightAt(cut.x, cut.z + 1.5) - 0.1)
+  assert.ok(Math.abs(soilVolume(sand) + load - initial) < 1e-5)
+
+  sand.pile(heap, load)
+  const crest = sand.heightAt(heap.x, heap.z), front = sand.heightAt(heap.x, heap.z + 2)
+  assert.ok(Math.abs(soilVolume(sand) - initial) < 1e-5)
+  sand.grade(heap, 0)
+  assert.ok(sand.heightAt(heap.x, heap.z) < crest * 0.3)
+  assert.ok(sand.heightAt(heap.x, heap.z + 2) > front + 0.1)
+  assert.ok(Math.abs(soilVolume(sand) - initial) < 1e-5)
+  assert.equal(sand.heightAt(sandPatch.maxX, heap.z), 0)
+})
+
+test('a discharged bucket finishes settling after switching cabs and pauses with the yard', () => {
+  for (const fps of [15, 60]) {
+    let sand
+    const game = createGame({ sand: terrain => { sand = terrain } }, 'free')
+    const initial = soilVolume(sand)
+    useTool(game, 'dig')
+    const cut = soilVolume(sand)
+    game.action('bank')
+    for (let i = 0; i < fps * 3 && soilVolume(sand) === cut; i++) game.tick(1 / fps)
+    const landing = soilVolume(sand)
+    assert.ok(cut < landing && landing < initial)
+    game.select('truck')
+    game.setPaused(true)
+    game.tick(1)
+    assert.equal(soilVolume(sand), landing)
+    game.setPaused(false)
+    for (let i = 0; i < fps; i++) game.tick(1 / fps)
+    assert.ok(Math.abs(soilVolume(sand) - initial) < 1e-5)
+  }
+})
+
 test('free play works from the selected cab and updates controls as it approaches the truck', () => {
   const contacts = [], shown = []
   let sand
@@ -104,6 +150,7 @@ test('free play works from the selected cab and updates controls as it approache
     change: state => shown.push(state.action),
     sand: terrain => { sand = terrain },
   }, 'free')
+  const initialVolume = soilVolume(sand)
   assert.equal(game.marker(), null)
   assert.equal(game.direction, null)
   assert.equal(game.getState().suggested, undefined)
@@ -145,6 +192,7 @@ test('free play works from the selected cab and updates controls as it approache
   assert.equal(game.getState().canAct, false)
   const dumped = contacts.at(-1)
   assert.ok(sand.heightAt(dumped.x, dumped.z) > 0.9)
+  assert.ok(Math.abs(soilVolume(sand) - initialVolume) < 1e-5)
 
   game.select('excavator')
   useTool(game, 'load') // The empty bucket scoops locally before filling the nearby truck.

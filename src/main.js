@@ -449,7 +449,7 @@ function start() {
       const marker = game.marker()
       if (marker?.parking) marker.y += world.groundHeight(marker.x, marker.z)
       mark(marker, time)
-      const deposit = particles.tick(dt, game.work)
+      const deposit = particles.tick(dt, game.work, levelId === 'free')
       if (deposit && levelId !== 'free') world.setFill('pile', deposit.spot.x, deposit.spot.z, deposit.fraction)
       sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
       sound.tool(game.work?.job.action, game.work?.progress || 0)
