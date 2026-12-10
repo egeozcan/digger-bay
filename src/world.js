@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { scoopDepth } from './game.js'
+import { createProjects } from './projects.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const TAU = Math.PI * 2
@@ -156,6 +157,7 @@ function sandTexture(rand) {
 export function createWorld(scene, sandMap) {
   const rng = randomSequence(7205)
   const between = (a, b) => a + (b - a) * rng()
+  const cameraObstacles = []
   const fixed = new THREE.Group()
   scene.add(fixed)
   const palette = new Map()
@@ -347,8 +349,8 @@ export function createWorld(scene, sandMap) {
     if (!pit) {
       openPit(cx, cz)
       const surface = new THREE.BufferGeometry()
-      put(scene, surface, digMat, 0, 0, 0, false)
-      pit = { x: cx, z: cz, surface }
+      const mesh = put(scene, surface, digMat, 0, 0, 0, false)
+      pit = { x: cx, z: cz, surface, mesh }
       pits.push(pit)
     }
     const digSurface = pit.surface
@@ -420,6 +422,7 @@ export function createWorld(scene, sandMap) {
   }
 
   const fillPile = group(fillX, 0, fillZ, 0, scene)
+  fillPile.name = 'Delivered sand'
   // Soil rolls away from the back of the tipping bed and settles in a rough cone.
   const moundPositions = [],
     moundColors = [],
@@ -525,6 +528,7 @@ export function createWorld(scene, sandMap) {
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
     maxPads,
   )
+  pads.name = 'Graded sand'
   pads.count = 0
   pads.receiveShadow = true
   scene.add(pads)
@@ -854,6 +858,7 @@ export function createWorld(scene, sandMap) {
     dark = '#485356'
   // Trussed tower crane with its hoist, operator cab, concrete ballast and ladders.
   const crane = viewGroup(-11.0, 12.7, -2.62)
+  cameraObstacles.push({ x: crane.position.x, z: crane.position.z, radius: 0.96, height: 8.6 })
   for (const a of [-1, 1])
     for (const b of [-1, 1]) {
       box(crane, a * 0.68, 0.17, b * 0.68, 0.82, 0.34, 0.82, '#a69b83')
@@ -946,8 +951,8 @@ export function createWorld(scene, sandMap) {
   barrier(edgeR, 0, 0, -0.04)
   cone(edgeR, 1.71, 0.41)
   cone(fixed, 1.01, 6.37, 0.76)
-  cone(fixed, -4.46, 5.23, 0.76)
-  cone(fixed, -8.92, 5.82, 0.81)
+  cone(fixed, -2.76, 5.15, 0.76)
+  cone(fixed, -9.74, 5.48, 0.81)
   cone(fixed, 10.96, 0.29, 0.85)
   cone(fixed, -8.97, -4.43, 0.87)
 
@@ -971,6 +976,7 @@ export function createWorld(scene, sandMap) {
   fence(3.2, 15.2, 16.9)
   // A sea-green site office, window awning, step and white-framed door.
   const office = viewGroup(10.3, 15.6, 0.21)
+  cameraObstacles.push({ x: office.position.x, z: office.position.z, radius: 2.45, height: 2.75 })
   for (const x of [-1.4, 1.4]) box(office, x, 0.19, 0, 0.45, 0.36, 1.7, '#a59a80')
   box(office, 0, 1.35, 0, 4.0, 2.23, 2.1, '#69988d')
   for (let i = 0; i < 17; i++) box(office, -1.9 + 0.238 * i, 1.39, -1.061, 0.037, 2.08, 0.028, '#83aa99')
@@ -1059,6 +1065,7 @@ export function createWorld(scene, sandMap) {
       [x, z] = fromView(u, v)
     blob(fixed, x, 0.035, z, 1.97 * s, 0.19, 1.63 * s, '#95a76b', softRock)
     tree(fixed, x, 0.12, z, s, i % 4)
+    cameraObstacles.push({ x, z, radius: 1.4 * s, height: 0.12 + 4.1 * s })
     for (let j = 0; j < 3; j++)
       blob(
         fixed,
@@ -1158,6 +1165,58 @@ export function createWorld(scene, sandMap) {
     birds.push({ p, left, rightWing, x, z, h, phase: rng() * TAU })
   }
 
+  // The opposite shore comes into view while reversing or turning around.
+  const harbor = cliffIsland(18, -40, 6.7, 4.1, 2.0, 0, '#bda285')
+  const hut = group(0.6, 2.06, 0.33, 0.26, harbor)
+  box(hut, 0, 0.8, 0, 2.9, 1.6, 1.85, '#e4d7b6')
+  for (const sign of [-1, 1]) {
+    const roof = box(hut, 0, 1.74, sign * 0.55, 3.36, 0.18, 1.35, '#bc5948')
+    roof.rotation.x = sign * 0.39
+    box(hut, sign * 1.4, 0.79, 0.956, 0.12, 1.58, 0.08, '#70a49d')
+  }
+  box(hut, -0.59, 0.7, 0.959, 0.9, 1.42, 0.09, '#659b98')
+  box(hut, 0.65, 1.01, 0.961, 0.77, 0.6, 0.1, '#f2dfbe')
+  box(hut, 0.65, 1.01, 1.026, 0.62, 0.44, 0.05, '#638e97')
+  box(hut, 0.65, 1.01, 1.063, 0.055, 0.43, 0.04, '#e1ccac')
+  box(hut, 0.69, 2.01, -0.33, 0.3, 0.88, 0.32, '#b58c70')
+  for (const [tx, tz, scale] of [
+    [-2.6, -0.6, 0.79],
+    [-1.9, -1.7, 0.74],
+    [2.5, -1.56, 0.94],
+    [3.3, -1.0, 0.62],
+  ])
+    tree(harbor, tx, 1.84, tz, scale, tx < 0 ? 1 : 0)
+  for (const z of [3.7, 5.25])
+    for (const x of [-0.55, 0.55]) cylinder(harbor, x, 0.57, z, 0.085, 0.11, 1.12, '#927755', 8)
+  for (let i = 0; i < 11; i++)
+    box(harbor, 0, 1.08, 3.55 + i * 0.19, 1.45, 0.12, 0.17, i % 3 ? '#ae8960' : '#c49b6a')
+  cliffIsland(-35, -29, 6.0, 3.3, 1.8, 5, '#c7a582')
+  cliffIsland(44, -20, 7.5, 4.1, 2.4, 8, '#bfa58a')
+  for (const [u, v] of [
+    [4, -33],
+    [-5, -38],
+    [35, -10],
+    [-33, 0],
+  ]) {
+    const buoy = viewGroup(u, v, 0, -2.2)
+    cylinder(buoy, 0, 0.24, 0, 0.24, 0.46, 0.54, '#d96f4e', 12)
+    cylinder(buoy, 0, 0.58, 0, 0.19, 0.23, 0.2, '#efdbc1', 12)
+    cylinder(buoy, 0, 0.77, 0, 0.115, 0.18, 0.18, '#d97750', 10)
+    const ring = put(buoy, new THREE.TorusGeometry(0.098, 0.027, 6, 12), '#67736c', 0, 0.95, 0)
+    ring.rotation.y = 0.6
+  }
+  for (let i = 0; i < 60; i++) {
+    const [x, z] = fromView(between(-48, 48), between(-57, -23))
+    const glint = put(fixed, waterPatch, i % 4 ? shallows : foam, x, -2.18, z, false)
+    glint.scale.set(between(0.43, 1.9), 1, between(0.055, 0.11))
+    glint.rotation.y = 0.68
+  }
+  cloud(10, -53, 8.2, 1.35)
+  cloud(-30, -45, 10, 1.18)
+  cloud(36, -44, 7.5, 1.0)
+  cloud(53, 0, 10.6, 1.3)
+  cloud(-50, -6, 9.3, 0.96)
+
   // Batch static geometry by material and shadow settings for a low draw-call count.
   fixed.updateMatrixWorld(true)
   const batches = new Map()
@@ -1192,7 +1251,25 @@ export function createWorld(scene, sandMap) {
     for (const part of parts) part.dispose()
   }
 
+  const projects = createProjects(scene)
+  function resetWorksite() {
+    if (pits.length) {
+      for (const { mesh, surface } of pits) {
+        scene.remove(mesh)
+        surface.dispose()
+      }
+      pits.length = 0
+      top.holes.length = 0
+      refreshGround()
+    }
+    gradedSites.length = 0
+    pads.count = 0
+    fillPile.visible = false
+    projects.setProject('free')
+  }
+
   function update(dt, time) {
+    projects.update(time)
     for (const { p, left, rightWing, x, z, h, phase } of birds) {
       const swing = Math.sin(time * 1.8 + phase) * 0.24
       left.rotation.z = -swing
@@ -1204,5 +1281,5 @@ export function createWorld(scene, sandMap) {
       )
     }
   }
-  return { update, setDig, setFill, groundHeight }
+  return { update, setDig, setFill, groundHeight, resetWorksite, setProject: projects.setProject, cameraObstacles }
 }

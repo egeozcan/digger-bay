@@ -136,23 +136,102 @@ body {
     0 3px 0 #5e6b6026,
     0 4px 12px #314f4b14;
 }
+.game-ui [data-level='sandpit'] {
+  --project-ground: #fff0c8;
+  --project-edge: #e4be6c;
+}
+.game-ui [data-level='pond'] {
+  --project-ground: #def1e8;
+  --project-edge: #85bdb3;
+}
+.game-ui [data-level='road'] {
+  --project-ground: #e9eedb;
+  --project-edge: #a6bb8f;
+}
+.game-ui [data-level='free'] {
+  --project-ground: #f9e6d9;
+  --project-edge: #d7ab91;
+}
+.project-picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 49px;
+  height: 49px;
+  flex: none;
+  border: 1.5px solid var(--project-edge);
+  border-radius: 12px;
+  background: var(--project-ground);
+  box-shadow: inset 0 -2px 0 #6c695414;
+}
+.project-art {
+  width: 95%;
+  height: 95%;
+}
+.project-badge,
+.level-choice-badge {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.project-badge {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  width: 16px;
+  height: 16px;
+  background: #405c5f;
+  border: 1.5px solid var(--cream);
+  color: #fffdf2;
+  font-size: 10px;
+}
+.project-badge svg {
+  width: 75%;
+  height: 75%;
+}
+.project-title {
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+.job-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .job-picto {
-  --icon-cut: #ffd56b;
-  width: 36px;
-  height: 36px;
-  padding: 6px;
-  border-radius: 11px;
-  background: #ffd56b;
-  box-shadow: inset 0 -2px 0 #c594373d;
+  --icon-cut: #fff6db;
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.job-card.project-complete {
+  background: #f1fae8f5;
+  border-color: #fffcf0;
+  box-shadow:
+    inset 0 0 0 1px #98c19a,
+    0 3px 0 #5e6b6026,
+    0 4px 12px #314f4b14;
+}
+.project-complete .project-badge,
+.project-complete .job-progress i {
+  background: #3a997f;
+}
+.project-complete .job-line {
+  color: #247058;
 }
 .job-copy {
   display: grid;
   align-content: center;
-  gap: 5px;
+  gap: 4px;
 }
 .job-title {
-  font-size: 15px;
-  font-weight: 800;
+  font-size: 12px;
+  font-weight: 750;
   letter-spacing: -0.015em;
   line-height: 1.15;
 }
@@ -161,7 +240,7 @@ body {
   gap: 4px;
 }
 .job-progress i {
-  width: 13px;
+  width: clamp(5px, 1.2vw, 11px);
   height: 4px;
   border-radius: 5px;
   background: #d9dbcc;
@@ -186,7 +265,7 @@ body {
   background: var(--particle);
   animation: sparkle 0.78s ease-out both;
 }
-.celebrating .job-picto {
+.celebrating .project-picture {
   animation: bounce 0.6s ease-out;
 }
 @keyframes sparkle {
@@ -417,6 +496,10 @@ body {
 .working .work-icon {
   animation: working 0.72s ease-in-out infinite alternate;
 }
+.next-project .work-icon {
+  width: 49%;
+  height: 49%;
+}
 @keyframes working {
   to {
     transform: rotate(-10deg) translateY(2px);
@@ -523,8 +606,9 @@ body {
 .pause-card {
   display: grid;
   justify-items: center;
-  gap: 18px;
-  padding: 28px 40px;
+  gap: 20px;
+  width: min(475px, calc(100vw - 28px));
+  padding: 24px;
   background: var(--cream);
   border: 3px solid #fffef8;
   border-radius: 30px;
@@ -533,8 +617,81 @@ body {
     0 6px 0 #334d4f4d,
     0 15px 40px #18323842;
 }
+.pause-heading {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
 .pause-emblem {
-  width: 52px;
+  width: 39px;
+  border-radius: 12px;
+}
+.level-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.game-ui .level-choice {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 4px 9px;
+  background: var(--project-ground);
+  border: 2px solid var(--project-edge);
+  border-radius: 16px;
+  box-shadow:
+    inset 0 -2px 0 #64675215,
+    0 2px 0 #8e866938;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+.game-ui .level-choice[aria-current='true'] {
+  border-color: #477a76;
+  box-shadow:
+    inset 0 0 0 1.5px #fffbea,
+    0 2px 0 #51746c70;
+}
+.level-choice-badge {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 15px;
+  height: 15px;
+  background: #fffef0ed;
+  font-size: 10px;
+}
+.level-replay {
+  display: none;
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 16px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 50%;
+  background: #fffef0ed;
+  color: #30625e;
+}
+.level-choice[aria-current='true'] .level-replay {
+  display: block;
+}
+.level-illustration {
+  width: 94%;
+  max-width: 76px;
+  aspect-ratio: 64/58;
+}
+.level-name {
+  font-size: 14px;
+  font-weight: 850;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.game-ui .level-choice:active {
+  transform: translateY(2px);
 }
 .pause-card h2 {
   font-size: 30px;
@@ -576,6 +733,9 @@ body {
   }
   .game-ui .machine-tile:hover {
     border-color: #d9be78;
+  }
+  .game-ui .level-choice:hover {
+    transform: translateY(-2px);
   }
 }
 @media (pointer: coarse) {
@@ -620,14 +780,20 @@ body {
     padding: 5px 12px 5px 6px;
     border-radius: 14px;
   }
+  .project-picture {
+    width: 41px;
+    height: 41px;
+    border-radius: 10px;
+  }
+  .project-title {
+    font-size: 15px;
+  }
   .job-picto {
-    width: 30px;
-    height: 30px;
-    padding: 5px;
-    border-radius: 8px;
+    width: 13px;
+    height: 13px;
   }
   .job-title {
-    font-size: 13px;
+    font-size: 11px;
   }
   .game-ui .machine-tile {
     width: 66px;
@@ -661,6 +827,18 @@ body {
   .game-ui .machine-tile {
     width: 75px;
     height: 60px;
+  }
+  .pause-card {
+    width: min(340px, calc(100vw - 28px));
+    gap: 16px;
+    padding: 20px;
+  }
+  .level-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .level-illustration {
+    width: 72px;
   }
 }
 @media (max-width: 360px) {
@@ -712,19 +890,30 @@ body {
     border-radius: 12px;
   }
   .job-title {
-    font-size: 12px;
+    font-size: 10.5px;
+  }
+  .project-picture {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+  }
+  .project-title {
+    font-size: 14px;
+  }
+  .project-badge {
+    width: 14px;
+    height: 14px;
+    font-size: 9px;
   }
   .job-picto {
-    width: 26px;
-    height: 26px;
-    padding: 4px;
-    border-radius: 7px;
+    width: 12px;
+    height: 12px;
   }
   .job-copy {
     gap: 3px;
   }
   .job-progress i {
-    width: 10px;
+    width: 8px;
     height: 3px;
   }
   .control-hint,
@@ -751,6 +940,24 @@ body {
   .drive-knob i {
     width: 3px;
     height: 3px;
+  }
+  .pause-card {
+    width: min(440px, calc(100vw - 24px));
+    gap: 13px;
+    padding: 16px 21px;
+  }
+  .pause-card h2 {
+    font-size: 24px;
+  }
+  .pause-heading .pause-emblem {
+    width: 32px;
+    border-radius: 9px;
+  }
+  .level-illustration {
+    width: 62px;
+  }
+  .level-name {
+    font-size: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

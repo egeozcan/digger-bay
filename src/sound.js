@@ -73,7 +73,7 @@ export function createSound() {
   function effect(name) {
     if (name === 'select') tone(430, 0, 0.12, 0.11, 'sine', 570)
     if (name === 'start') tone(310, 0, 0.11, 0.085, 'sine', 380)
-    if (name === 'dig' || name === 'load' || name === 'tip') {
+    if (name === 'dig' || name === 'load' || name === 'bank' || name === 'tip') {
       sandSound(name === 'tip' ? 0.54 : 0.32)
       tone(107, 0, 0.24, 0.17, 'triangle', 58)
       tone(name === 'dig' ? 350 : 494, 0.13, 0.24, 0.105)

@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createVehicle } from './vehicles.js'
+import { createChaseCamera } from './chase-camera.js'
 import { createWorld } from './world.js'
 import { createHUD } from './hud.js'
 import { createYardRenderer } from './render.js'
 import { createSound } from './sound.js'
-import { createGame, vehicles } from './game.js'
+import { createGame, sites, vehicles } from './game.js'
 import {
   contactShadow,
   createMarker,
@@ -57,8 +58,10 @@ function start() {
   const icons = portraits(renderer, rigs, scene.environment)
   const sound = createSound()
   let muted = false
+  let savedLevel = 'sandpit'
   try {
     muted = localStorage.getItem('digger-bay-sound') === 'off'
+    savedLevel = localStorage.getItem('digger-bay-level') || 'sandpit'
   } catch {
     /* Optional preference storage. */
   }
@@ -69,27 +72,53 @@ function start() {
   const keys = new Set()
   const joy = new THREE.Vector2()
   let hud
-  const game = createGame({
-    change(state) {
-      hud?.setState({ ...state, muted })
+  const game = createGame(
+    {
+      levelStart(id) {
+        keys.clear()
+        joy.set(0, 0)
+        hud?.release()
+        sound.setPaused(false)
+        sound.drive(0)
+        tracks.reset()
+        particles.reset()
+        world.resetWorksite()
+        try {
+          localStorage.setItem('digger-bay-level', id)
+        } catch {
+          /* Optional preference storage. */
+        }
+      },
+      change(state) {
+        world.setProject(state.levelId, state.builtSteps, state.complete, sites)
+        hud?.setState({ ...state, muted })
+      },
+      select() {
+        sound.effect('select')
+        clearInput()
+      },
+      dig(spot) {
+        world.setDig(spot.depth, spot.x, spot.z)
+        tracks.clearHole(spot)
+      },
+      fill(state, spot) {
+        world.setFill(state, spot.x, spot.z)
+      },
+      contact(action, spot) {
+        particles.burst(action, spot)
+        sound.effect(action)
+        if (action === 'grade') hud.celebrate()
+      },
+      finish(id) {
+        if (id === 'pond') {
+          particles.burst('grade', sites.pond)
+          sound.effect('grade')
+          hud.celebrate()
+        }
+      },
     },
-    select() {
-      sound.effect('select')
-      clearInput()
-    },
-    dig(spot) {
-      world.setDig(spot.depth, spot.x, spot.z)
-      tracks.clearHole(spot)
-    },
-    fill(state, spot) {
-      world.setFill(state, spot.x, spot.z)
-    },
-    contact(action, spot) {
-      particles.burst(action, spot)
-      sound.effect(action)
-      if (action === 'grade') hud.celebrate()
-    },
-  })
+    savedLevel,
+  )
 
   function work() {
     sound.wake()
@@ -126,6 +155,11 @@ function start() {
   }
   hud = createHUD({
     onAction: work,
+    onLevel(id) {
+      sound.wake()
+      game.startLevel(id)
+      sound.effect('select')
+    },
     onSelect: select,
     onSound: toggleSound,
     onPause: pause,
@@ -145,27 +179,14 @@ function start() {
     rig.root.add(soft)
   }
 
-  // This third-person camera keeps the horizon and screen-relative driving
-  // directions steady while the player turns or swaps machines.
-  const forward = new THREE.Vector2(0.61, 0.7924).normalize()
-  const right = new THREE.Vector2(-forward.y, forward.x)
-  const anchor = new THREE.Vector3()
-  const cameraTarget = new THREE.Vector3()
-  const desiredAnchor = new THREE.Vector3()
-  const desiredTarget = new THREE.Vector3()
-  let nearDistance = 11.9,
-    rise = 4.9
+  const chase = createChaseCamera(camera, world.cameraObstacles)
   const yardRenderer = createYardRenderer(renderer, scene, camera)
   let quality = 1,
     redraw = true
   function resize() {
     const w = window.innerWidth,
       h = window.innerHeight
-    camera.aspect = w / h
-    camera.fov = camera.aspect < 0.95 ? 49 : 42
-    nearDistance = camera.aspect < 1 ? 14.0 / Math.sqrt(Math.max(0.49, camera.aspect)) : 15.8
-    rise = nearDistance * 0.306
-    camera.updateProjectionMatrix()
+    chase.resize(w / h)
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.65, Math.sqrt(3200000 / (w * h))) * quality
     renderer.setPixelRatio(pixelRatio)
     renderer.setSize(w, h, false)
@@ -174,18 +195,10 @@ function start() {
   }
   resize()
   window.addEventListener('resize', resize)
-  function moveCamera(initial, dt) {
-    const v = game.fleet[game.active]
-    const ahead = game.active === 'excavator' ? 1.45 : 0.6
-    desiredTarget.set(v.x + Math.sin(v.yaw) * ahead, 2.15, v.z + Math.cos(v.yaw) * ahead)
-    desiredAnchor.set(v.x, 0, v.z)
-    const smoothing = initial ? 1 : 1 - Math.exp(-4.3 * dt)
-    anchor.lerp(desiredAnchor, smoothing)
-    cameraTarget.lerp(desiredTarget, smoothing)
-    camera.position.set(anchor.x - forward.x * nearDistance, rise + 0.6, anchor.z - forward.y * nearDistance)
-    camera.lookAt(cameraTarget)
+  function moveCamera(dt) {
+    chase.update(game.fleet[game.active], dt, rigs[game.active].root.position.y, game.fleet, game.resultFocus)
   }
-  moveCamera(true, 0)
+  moveCamera(0)
 
   function readInput() {
     const x =
@@ -196,8 +209,7 @@ function start() {
       joy.y +
       Number(keys.has('ArrowUp') || keys.has('KeyW')) -
       Number(keys.has('ArrowDown') || keys.has('KeyS'))
-    const scale = 1 / Math.max(1, Math.hypot(x, y))
-    game.steering((right.x * x + forward.x * y) * scale, (right.y * x + forward.y * y) * scale)
+    game.steering(x, y)
   }
   function clearInput() {
     keys.clear()
@@ -332,7 +344,7 @@ function start() {
         rig.update({
           time,
           motion: v.speed / 5,
-          phase: work?.job.action || 'idle',
+          phase: work?.job.phase || work?.job.action || 'idle',
           progress: work?.progress || 0,
           loaded: v.loaded,
           digDepth: work?.digDepth || 0,
@@ -341,8 +353,8 @@ function start() {
       world.update(dt, time)
       mark(game.marker(), time)
       particles.tick(dt)
-      sound.drive(game.fleet[game.active].speed / 5)
-      moveCamera(false, dt)
+      sound.drive(Math.abs(game.fleet[game.active].speed) / 5)
+      moveCamera(dt)
     }
     yardRenderer.render()
     redraw = false

@@ -1,0 +1,112 @@
+import { MathUtils, Vector3 } from 'three'
+
+export function createChaseCamera(camera, scenery = []) {
+  const anchor = new Vector3()
+  const target = new Vector3()
+  const velocity = new Vector3()
+  const offset = new Vector3()
+  const spring = new Vector3()
+  let heading
+  let shoulder
+  let distanceFromCab
+  let previousVehicle, previousYaw
+  let lift = 0
+  let resultView = 0
+
+  function resize(aspect) {
+    camera.aspect = aspect
+    camera.fov = aspect < 0.95 ? 49 : 42
+    camera.updateProjectionMatrix()
+  }
+
+  function update(vehicle, dt, height, fleet, result) {
+    target.set(result?.x ?? vehicle.x, result ? 0 : height, result?.z ?? vehicle.z)
+    // The excavator's long tool sits beyond the cab, so look over its shoulder.
+    const speed = Math.abs(vehicle.speed)
+    const yawChange = vehicle.yaw - previousYaw
+    const turning =
+      dt > 0 && previousVehicle === vehicle
+        ? Math.abs(Math.atan2(Math.sin(yawChange), Math.cos(yawChange))) / dt
+        : 0
+    previousVehicle = vehicle
+    previousYaw = vehicle.yaw
+    const driving = Math.max(MathUtils.smoothstep(speed, 0.3, 3.2), MathUtils.smoothstep(turning, 0.18, 1.5))
+    const desiredShoulder = result
+      ? 0.72
+      : vehicle.type === 'excavator'
+        ? MathUtils.lerp(0.65, 0.23, driving)
+        : 0.19
+    if (heading === undefined) {
+      anchor.copy(target)
+      heading = vehicle.yaw
+      shoulder = desiredShoulder
+    } else {
+      // Critical damping starts a vehicle switch gently and settles without overshoot.
+      const rate = 9
+      const decay = Math.exp(-rate * dt)
+      offset.copy(anchor).sub(target)
+      spring.copy(velocity).addScaledVector(offset, rate)
+      anchor.copy(offset).addScaledVector(spring, dt).multiplyScalar(decay).add(target)
+      velocity.addScaledVector(spring, -rate * dt).multiplyScalar(decay)
+
+      const gap = Math.atan2(Math.sin(vehicle.yaw - heading), Math.cos(vehicle.yaw - heading))
+      const turn = gap * (1 - Math.exp(-7 * dt))
+      heading += MathUtils.clamp(turn, -3.4 * dt, 3.4 * dt)
+      shoulder = MathUtils.damp(shoulder, desiredShoulder, 5, dt)
+    }
+
+    const distance = camera.aspect < 1 ? 13.2 / Math.sqrt(Math.max(0.49, camera.aspect)) : 13.8
+    const backX = -Math.sin(heading + shoulder)
+    const backZ = -Math.cos(heading + shoulder)
+    resultView = MathUtils.damp(resultView, result ? 1 : 0, 3.6, dt)
+    const eyeHeight = distance * 0.4 + 0.48 + 2.7 * resultView
+    // See over a parked machine when turning beside it or switching to its neighbor.
+    let clearance = 0
+    for (const other of Object.values(fleet)) {
+      if (other === vehicle) continue
+      const dx = other.x - anchor.x,
+        dz = other.z - anchor.z
+      const behind = dx * backX + dz * backZ
+      if (behind < 1.8 || behind > distance + 1) continue
+      const across = Math.abs(dx * backZ - dz * backX)
+      const overlap = 1 - MathUtils.smoothstep(across, 1, 3.25)
+      const roof = other.type === 'excavator' ? 3.9 : 3.1
+      const required = 1.8 + ((roof - 1.8) * distance) / behind - eyeHeight
+      clearance = Math.max(clearance, MathUtils.clamp(required, 0, 4.5) * overlap)
+    }
+    lift = MathUtils.damp(lift, clearance, clearance > lift ? 9 : 4, dt)
+    // At tall scenery, bring the camera in front of it along the same rear bearing.
+    // The soft margin starts the approach before a column or tree covers the cab.
+    let available = distance
+    for (const obstacle of scenery) {
+      const dx = obstacle.x - anchor.x,
+        dz = obstacle.z - anchor.z
+      const along = dx * backX + dz * backZ
+      if (along < 0 || along - obstacle.radius > distance + 1) continue
+      const across = Math.abs(dx * backZ - dz * backX)
+      const sightHeight = anchor.y + 1.65 + (eyeHeight + lift - 1.65) * Math.min(along / distance, 1)
+      if (sightHeight > obstacle.height + 0.8) continue
+      const approach = 1 - MathUtils.smoothstep(across - obstacle.radius, 0.55, 2.45)
+      const clearDistance = MathUtils.clamp(along - obstacle.radius - 0.65, 3.6, distance)
+      available = Math.min(available, MathUtils.lerp(distance, clearDistance, approach))
+    }
+    if (distanceFromCab === undefined) distanceFromCab = available
+    distanceFromCab = MathUtils.damp(distanceFromCab, available, available < distanceFromCab ? 16 : 3.8, dt)
+    const close = Math.max(0, 1 - distanceFromCab / distance)
+    camera.position.set(
+      anchor.x + backX * distanceFromCab,
+      anchor.y + eyeHeight + lift + 5.2 * close,
+      anchor.z + backZ * distanceFromCab,
+    )
+    const ahead =
+      ((vehicle.type === 'excavator' ? 1.9 : 1.0) + Math.max(vehicle.speed, 0) * 0.13) * (1 - resultView) * (1 - close)
+    target.set(
+      anchor.x + Math.sin(heading) * ahead,
+      anchor.y + 1.65 - resultView - close * 0.65,
+      anchor.z + Math.cos(heading) * ahead,
+    )
+    camera.lookAt(target)
+  }
+
+  return { resize, update }
+}

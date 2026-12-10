@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Raycaster, Scene, Texture, Vector3 } from 'three'
-import { createGame, scoopDepth } from '../src/game.js'
+import { createGame, scoopDepth, sites } from '../src/game.js'
 import { createWorld } from '../src/world.js'
 import { createVehicle } from '../src/vehicles.js'
 
@@ -9,16 +9,20 @@ function finishStep(game) {
   const stage = game.getState().stage
   game.action()
   for (let frame = 0; frame < 60 * 18 && game.getState().stage === stage; frame++) game.tick(1 / 60)
-  assert.equal(game.getState().stage, (stage + 1) % 4)
+  const state = game.getState()
+  assert.equal(state.stage, state.levelId === 'free' ? (stage + 1) % state.total : stage + 1)
 }
 
 test('two assisted deliveries keep cargo, holes and finished ground in sync', () => {
   const digs = [],
     fills = []
-  const game = createGame({
-    dig: (h) => digs.push({ ...h }),
-    fill: (state, p) => fills.push({ state, ...p }),
-  })
+  const game = createGame(
+    {
+      dig: (h) => digs.push({ ...h }),
+      fill: (state, p) => fills.push({ state, ...p }),
+    },
+    'free',
+  )
   for (let cycle = 0; cycle < 2; cycle++) {
     // Let a child select a different machine before starting a job.
     game.select('dozer')
@@ -94,4 +98,74 @@ test('each scoop leaves a solid dirt floor at the depth used by the vehicles', (
     assert.ok(Math.abs(floor.point.y + scoopDepth * scoops) < 0.01)
     assert.ok(Math.abs(world.groundHeight(x, z) - floor.point.y) < 0.01)
   }
+})
+
+test('picture-button projects finish distinct jobs, wait for Next, and lead into free play', () => {
+  const jobs = [],
+    completed = []
+  const game = createGame({
+    contact: (action, spot) => jobs.push({ action, spot }),
+    finish: (id) => completed.push(id),
+  })
+  for (const [id, actions, next] of [
+    ['sandpit', ['dig', 'load', 'tip', 'grade'], 'pond'],
+    ['pond', ['dig', 'bank'], 'road'],
+    ['road', ['grade', 'grade', 'grade'], 'free'],
+  ]) {
+    assert.equal(game.getState().levelId, id)
+    jobs.length = 0
+    for (const action of actions) {
+      assert.equal(game.getState().action, action)
+      assert.ok(game.marker())
+      finishStep(game)
+    }
+    assert.deepEqual(
+      jobs.map((entry) => entry.action),
+      actions,
+    )
+    if (id === 'pond')
+      assert.deepEqual(
+        jobs.map((entry) => entry.spot),
+        [sites.pond, sites.bank],
+      )
+    if (id === 'road')
+      assert.deepEqual(
+        jobs.map((entry) => entry.spot),
+        sites.road,
+      )
+    for (let frame = 0; frame < 180; frame++) game.tick(1 / 60)
+    assert.equal(game.getState().complete, true)
+    assert.equal(game.marker(), null)
+    assert.ok(game.resultFocus)
+    if (id === 'sandpit') {
+      const dozer = game.fleet.dozer
+      assert.ok(Math.hypot(dozer.x - sites.sandpit.x, dozer.z - sites.sandpit.z) >= 3.74)
+    }
+    game.steering(1, 0)
+    assert.equal(game.resultFocus, null)
+    game.steering(0, 0)
+    game.action()
+    assert.equal(game.getState().levelId, next)
+    assert.equal(game.getState().stage, 0)
+  }
+  assert.deepEqual(completed, ['sandpit', 'pond', 'road'])
+})
+
+test('changing projects from pause clears partial work, cargo and steering', () => {
+  const game = createGame({})
+  finishStep(game)
+  assert.ok(game.fleet.excavator.loaded)
+  game.action()
+  game.tick(0.1)
+  game.setPaused(true)
+  game.startLevel('road')
+  const start = { ...game.fleet.dozer }
+  for (let frame = 0; frame < 180; frame++) game.tick(1 / 60)
+  assert.deepEqual(game.fleet.dozer, start)
+  assert.equal(game.getState().paused, false)
+  assert.equal(game.getState().busy, false)
+  assert.equal(game.fleet.excavator.loaded, false)
+  assert.equal(game.fleet.truck.loaded, false)
+  assert.equal(game.getState().action, 'grade')
+  assert.deepEqual(game.marker(), { ...sites.road[0], y: 0.7, ground: true })
 })

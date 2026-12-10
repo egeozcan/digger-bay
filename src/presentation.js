@@ -147,6 +147,7 @@ export function createParticles(scene) {
   scene.add(mesh)
   function burst(action, spot) {
     const celebration = action === 'grade'
+    const pouring = action === 'load' || action === 'bank'
     const n = celebration ? 28 : 18
     const palette = celebration
       ? ['#ffd051', '#3eb8ac', '#ff8051', '#fff4bd']
@@ -157,10 +158,10 @@ export function createParticles(scene) {
       grains.push({
         x: spot.x + Math.cos(t) * r,
         z: spot.z + Math.sin(t) * r,
-        y: action === 'load' ? 2.45 : action === 'tip' ? 1.32 : 0.27,
+        y: pouring ? 2.45 : action === 'tip' ? 1.32 : 0.27,
         vx: Math.cos(t) * (0.25 + Math.random()) * (celebration ? 3 : 1),
         vz: Math.sin(t) * (0.25 + Math.random()) * (celebration ? 3 : 1),
-        vy: action === 'load' ? 0.15 : (2.1 + Math.random() * 2.5) * (celebration ? 1.35 : 0.74),
+        vy: pouring ? 0.15 : (2.1 + Math.random() * 2.5) * (celebration ? 1.35 : 0.74),
         age: 0,
         size: 0.05 + Math.random() * 0.093,
         thin: celebration ? 0.26 : 0.85,
@@ -192,7 +193,11 @@ export function createParticles(scene) {
       mesh.instanceColor.needsUpdate = true
     }
   }
-  return { burst, tick }
+  function reset() {
+    grains.length = 0
+    mesh.count = 0
+  }
+  return { burst, tick, reset }
 }
 
 export function createTrackMarks(scene) {
@@ -222,7 +227,7 @@ export function createTrackMarks(scene) {
   prints.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   scene.add(prints)
   let next = 0
-  const last = {}
+  let last = {}
   const pose = new THREE.Object3D()
   function stampTracks(vehicle, onSand) {
     const { x, z, yaw, type } = vehicle
@@ -260,5 +265,10 @@ export function createTrackMarks(scene) {
     }
     prints.instanceMatrix.needsUpdate = true
   }
-  return { stamp: stampTracks, clearHole }
+  function reset() {
+    prints.count = 0
+    next = 0
+    last = {}
+  }
+  return { stamp: stampTracks, clearHole, reset }
 }
