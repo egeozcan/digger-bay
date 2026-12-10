@@ -139,14 +139,14 @@ test('sandbox buffer updates cover local edits, surface-only grading, and a fres
   function uploadChanges() {
     let count = 0
     for (const [i, attribute] of attributes.entries()) {
-      if (versions[i] === attribute.version) continue
-      for (const range of attribute.updateRanges) {
-        const { start, count: length } = range
-        uploaded[i].set(attribute.array.subarray(start, start + length), start)
-        count += length
+      if (versions[i] !== attribute.version) {
+        for (const { start, count: length } of attribute.updateRanges) {
+          uploaded[i].set(attribute.array.subarray(start, start + length), start)
+          count += length
+        }
+        versions[i] = attribute.version
+        attribute.clearUpdateRanges()
       }
-      versions[i] = attribute.version
-      attribute.clearUpdateRanges()
       assert.deepEqual(uploaded[i], attribute.array)
     }
     return count
