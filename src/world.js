@@ -333,6 +333,7 @@ export function createWorld(scene, sandMap) {
 
   let sandbox, editableSurface, beachBall
   function setSandboxSand(terrain) {
+    const newTerrain = sandbox !== terrain
     sandbox = terrain
     if (!editableSurface) {
       const { minX, maxX, minZ, maxZ } = sandPatch
@@ -342,7 +343,6 @@ export function createWorld(scene, sandMap) {
       groundMap(geometry)
       geometry.setAttribute('pitInterior', new THREE.BufferAttribute(terrain.worked, 1))
       const material = soilMaterial({ map: sand.map }, true)
-      material.userData.windRipples.value = 1
       editableSurface = put(scene, geometry, material, 0, 0, 0, false)
       editableSurface.name = 'Sandbox sand'
     }
@@ -354,12 +354,40 @@ export function createWorld(scene, sandMap) {
       refreshGround()
     }
     editableSurface.visible = true
+    if (newTerrain) {
+      editableSurface.material.map = sand.map
+      editableSurface.material.userData.windRipples.value = sand.userData.windRipples.value
+    }
     const geometry = editableSurface.geometry
-    const { position, pitInterior } = geometry.attributes
-    for (let i = 0; i < terrain.heights.length; i++) position.setY(i, terrain.heights[i])
+    const { position, normal, pitInterior } = geometry.attributes
     pitInterior.array = terrain.worked
-    position.needsUpdate = pitInterior.needsUpdate = true
-    geometry.computeVertexNormals()
+    pitInterior.needsUpdate = true
+    const { columns, rows, heights } = terrain
+    let left = columns, right = -1, near = rows, far = -1
+    for (let i = 0; i < heights.length; i++) {
+      const y = Math.fround(heights[i])
+      if (position.getY(i) === y) continue
+      position.setY(i, y)
+      const col = i % columns, row = Math.floor(i / columns)
+      left = Math.min(left, col)
+      right = Math.max(right, col)
+      near = Math.min(near, row)
+      far = Math.max(far, row)
+    }
+    if (far < near) return
+    position.needsUpdate = true
+    // A changed height affects the shading at its neighbouring vertices.
+    const up = 2 * sandPatch.spacing
+    for (let row = Math.max(0, near - 1); row <= Math.min(rows - 1, far + 1); row++) {
+      for (let col = Math.max(0, left - 1); col <= Math.min(columns - 1, right + 1); col++) {
+        const i = row * columns + col
+        const nx = heights[col ? i - 1 : i] - heights[col < columns - 1 ? i + 1 : i]
+        const nz = heights[row ? i - columns : i] - heights[row < rows - 1 ? i + columns : i]
+        const length = Math.hypot(nx, up, nz)
+        normal.setXYZ(i, nx / length, up / length, nz / length)
+      }
+    }
+    normal.needsUpdate = true
     geometry.computeBoundingSphere()
   }
 
@@ -389,6 +417,7 @@ export function createWorld(scene, sandMap) {
     return 0
   }
   function setDig(amount, cx = digX, cz = digZ) {
+    if (sandbox) return
     let pit = pits.find((p) => Math.hypot(p.x - cx, p.z - cz) < 4.5)
     if (!pit) {
       openPit(cx, cz)
@@ -463,142 +492,6 @@ export function createWorld(scene, sandMap) {
     groundMap(digSurface)
     digSurface.computeVertexNormals()
     digSurface.computeBoundingSphere()
-  }
-
-  const fillPile = group(fillX, 0, fillZ, 0, scene)
-  fillPile.name = 'Delivered sand'
-  // Soil rolls away from the back of the tipping bed and settles in a rough cone.
-  const moundPositions = [],
-    moundColors = [],
-    moundIndex = []
-  const profile = [
-    [0, 1],
-    [0.22, 0.93],
-    [0.41, 0.7],
-    [0.65, 0.43],
-    [0.82, 0.2],
-    [1, 0],
-  ]
-  for (let j = 0; j < profile.length; j++)
-    for (let i = 0; i < 20; i++) {
-      const [r, h] = profile[j],
-        t = (i * TAU) / 20,
-        edge = 1 + 0.09 * Math.sin(t * 5) + 0.055 * Math.cos(t * 3)
-      const y = h + (0.04 * Math.sin(i * 2.2 + j) + 0.024 * Math.sin(i * 3 - j)) * r
-      moundPositions.push(
-        r * edge * 1.63 * Math.cos(t) - 0.23 * (1 - r),
-        j === profile.length - 1 ? 0.002 : y,
-        r * edge * 1.28 * Math.sin(t),
-      )
-      const col = new THREE.Color('#c89859').offsetHSL(
-        0.008 * Math.cos(t),
-        0,
-        0.033 * Math.sin(t * 2 + j) + 0.02 * h,
-      )
-      moundColors.push(col.r, col.g, col.b)
-      if (j < profile.length - 1) {
-        const a = j * 20 + i,
-          b = j * 20 + ((i + 1) % 20)
-        moundIndex.push(a, b + 20, a + 20, a, b, b + 20)
-      }
-    }
-  const mound = new THREE.BufferGeometry()
-  mound.setIndex(moundIndex)
-  mound.setAttribute('position', new THREE.Float32BufferAttribute(moundPositions, 3))
-  mound.setAttribute('color', new THREE.Float32BufferAttribute(moundColors, 3))
-  mound.computeVertexNormals()
-  put(fillPile, mound, soilMaterial({ vertexColors: true }), 0, 0, 0)
-  for (let i = 0; i < 7; i++) {
-    const t = 0.28 + i * 0.74,
-      r = 1.0 + 0.19 * Math.sin(i * 3.1),
-      sz = 0.12 + 0.08 * Math.abs(Math.sin(i * 1.8))
-    blob(
-      fillPile,
-      Math.cos(t) * r * 1.45,
-      0.039,
-      Math.sin(t) * r * 1.17,
-      sz * 1.56,
-      sz * 0.78,
-      sz,
-      '#c29a68',
-      faceted,
-    )
-  }
-  fillPile.visible = false
-
-  // A low rounded pad of tamped earth. Closely spaced ripples and the warmer
-  // exposed soil at its edges make the dozer's pass visible from the cab.
-  const padPositions = [],
-    padColors = [],
-    padIndex = []
-  const cols = 40,
-    rows = 16
-  for (let row = 0; row <= rows; row++) {
-    const v = (row / rows) * 2 - 1
-    for (let col = 0; col <= cols; col++) {
-      const u = (col / cols) * 2 - 1
-      const edge = 1 - Math.max(Math.abs(u), Math.abs(v))
-      const lip = THREE.MathUtils.smoothstep(edge, 0, 0.24)
-      const x = u * (2.02 - 0.27 * Math.abs(v) ** 4) + 0.04 * Math.sin(v * 4 + u) * lip
-      const z = v * (1.46 - 0.31 * Math.abs(u) ** 4) + 0.05 * Math.cos(u * 6) * v
-      const blade = Math.cos((u * 8 + 0.1 * Math.sin(v * 3)) * Math.PI)
-      const tread = Math.abs(u) > 0.61 && Math.abs(u) < 0.79 ? 1 : 0
-      const height = 0.012 + lip * (0.095 + blade * 0.019 - tread * 0.026)
-      padPositions.push(x, height, z)
-      const color = new THREE.Color('#cea16b').offsetHSL(
-        0,
-        0,
-        (blade * 0.023 - tread * 0.033) * lip + 0.011 * Math.sin(row + col * 1.52),
-      )
-      padColors.push(color.r, color.g, color.b)
-      if (row < rows && col < cols) {
-        const a = row * (cols + 1) + col,
-          b = a + 1,
-          c = a + cols + 1,
-          d = c + 1
-        padIndex.push(a, c, b, b, c, d)
-      }
-    }
-  }
-  const padGeometry = new THREE.BufferGeometry()
-  padGeometry.setAttribute('position', new THREE.Float32BufferAttribute(padPositions, 3))
-  padGeometry.setAttribute('color', new THREE.Float32BufferAttribute(padColors, 3))
-  padGeometry.setIndex(padIndex)
-  padGeometry.computeVertexNormals()
-  const maxPads = 16,
-    gradedSites = []
-  const pads = new THREE.InstancedMesh(
-    padGeometry,
-    soilMaterial({ vertexColors: true }),
-    maxPads,
-  )
-  pads.name = 'Graded sand'
-  pads.count = 0
-  pads.receiveShadow = true
-  scene.add(pads)
-
-  function setFill(state, x = fillX, z = fillZ, fraction = 1) {
-    fillPile.visible = state === 'pile' && fraction > 0
-    if (fillPile.visible) {
-      fillPile.position.set(x, 0, z)
-      const height = Math.sqrt(fraction), width = Math.sqrt(height)
-      fillPile.scale.set(width, height, width)
-    }
-    if (state !== 'flat') return
-    // Overlapping deliveries are one finishing pass. Preserve distant pads
-    // and recycle the oldest only when all sixteen places are occupied.
-    const nearby = gradedSites.findIndex((site) => Math.abs(site.x - x) < 4.06 && Math.abs(site.z - z) < 2.95)
-    if (nearby >= 0) gradedSites.splice(nearby, 1)
-    else if (gradedSites.length === maxPads) gradedSites.shift()
-    gradedSites.push({ x, z })
-    const transform = new THREE.Matrix4()
-    for (let i = 0; i < gradedSites.length; i++) {
-      const site = gradedSites[i]
-      pads.setMatrixAt(i, transform.makeTranslation(site.x, 0, site.z))
-    }
-    pads.count = gradedSites.length
-    pads.instanceMatrix.needsUpdate = true
-    pads.computeBoundingSphere()
   }
 
   // The water is still and graphic, with small glints and a pale fringe at island edges.
@@ -1372,9 +1265,6 @@ export function createWorld(scene, sandMap) {
       top.holes.length = 0
       refreshGround()
     }
-    gradedSites.length = 0
-    pads.count = 0
-    fillPile.visible = false
     projects.setProject('free')
     enterDestination(id)
   }
@@ -1422,7 +1312,6 @@ export function createWorld(scene, sandMap) {
     update,
     setDig,
     setSandboxSand,
-    setFill,
     setCargo,
     groundHeight,
     resetWorksite,

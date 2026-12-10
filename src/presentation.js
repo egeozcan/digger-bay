@@ -93,7 +93,7 @@ export function createMarker(scene) {
 }
 
 export function createParticles(scene, groundHeight, excavator, truck) {
-  const count = 200
+  const count = 340
   const mesh = new THREE.InstancedMesh(
     new THREE.DodecahedronGeometry(1, 0),
     new THREE.MeshStandardMaterial({ roughness: 1 }),
@@ -110,7 +110,7 @@ export function createParticles(scene, groundHeight, excavator, truck) {
   const lip = new THREE.Vector3(), across = new THREE.Vector3()
   const previousLip = new THREE.Vector3(), previousAcross = new THREE.Vector3()
   const source = new THREE.Vector3(), widthAxis = new THREE.Vector3(), floor = new THREE.Vector3()
-  let lastWork, bankDeposit, lastMass = 0
+  let lastWork, lastMass = 0
   mesh.count = 0
   scene.add(mesh)
 
@@ -135,7 +135,7 @@ export function createParticles(scene, groundHeight, excavator, truck) {
   function shedSoil(work, dt) {
     const action = work?.job.action
     const digging = action === 'dig'
-    if (!digging && action !== 'load' && action !== 'bank') {
+    if (!digging && action !== 'load') {
       lastWork = null
       return
     }
@@ -147,7 +147,6 @@ export function createParticles(scene, groundHeight, excavator, truck) {
     across.setFromMatrixColumn(excavator.bucketEdge.matrixWorld, 0).normalize()
     if (lastWork !== work) {
       lastWork = work
-      bankDeposit = action === 'bank' ? { spot: work.target, landed: 0 } : null
       lastMass = 0
       previousLip.copy(lip)
       previousAcross.copy(across)
@@ -167,9 +166,8 @@ export function createParticles(scene, groundHeight, excavator, truck) {
         vz = widthAxis.z * scatter + (lip.z - previousLip.z) * drag
         vy = 1.65 + 1.06 * Math.random()
       } else {
-        const catchY = bedY ?? groundHeight(work.target.x, work.target.z)
         vy = -0.75 - 0.65 * Math.random()
-        const drop = Math.max(0, source.y - catchY)
+        const drop = Math.max(0, source.y - bedY)
         const flight = Math.max(0.1, (vy + Math.sqrt(vy * vy + 2 * gravity * drop)) / gravity)
         const spread = side * (0.34 + 0.26 * Math.random())
         vx = (work.target.x + spread * widthAxis.x - source.x) / flight
@@ -179,7 +177,6 @@ export function createParticles(scene, groundHeight, excavator, truck) {
         x: source.x, y: source.y, z: source.z, vx, vy, vz,
         age: (1 - u) * dt, spin: i, size: 0.020 + Math.random() ** 2.5 * 0.058,
         thin: 0.7 + 0.29 * Math.random(), color: soilColors[i % soilColors.length], floor: bedY,
-        deposit: bankDeposit,
       })
     }
     lastMass = mass
@@ -187,25 +184,16 @@ export function createParticles(scene, groundHeight, excavator, truck) {
     previousAcross.copy(across)
   }
 
-  function tick(dt, work, editableGround = false) {
+  function tick(dt, work, discharged = []) {
     for (const p of grains) p.age += dt
     shedSoil(work, dt)
-    let visible = 0, settled
+    let visible = 0
     for (let i = grains.length - 1; i >= 0; i--) {
       const p = grains[i]
       const x = p.x + p.age * p.vx, z = p.z + p.age * p.vz
       const y = p.y + p.age * (p.vy - gravity * p.age * 0.5)
-      let surface = p.floor ?? groundHeight(x, z)
-      if (!editableGround && p.deposit?.landed) {
-        const height = Math.sqrt(p.deposit.landed / pourCount)
-        const radius = Math.hypot(x - p.deposit.spot.x, z - p.deposit.spot.z)
-        surface += Math.max(0, height - 0.8 * radius)
-      }
+      const surface = p.floor ?? groundHeight(x, z)
       if ((y < surface && p.vy < gravity * p.age) || p.age > 1.8) {
-        if (p.deposit) {
-          p.deposit.landed++
-          settled = p.deposit
-        }
         grains.splice(i, 1)
         continue
       }
@@ -217,18 +205,26 @@ export function createParticles(scene, groundHeight, excavator, truck) {
       mesh.setColorAt(visible, color.set(p.color))
       visible++
     }
+    for (const grain of discharged) {
+      if (grain.age < 0 || visible >= count) continue
+      dummy.position.set(grain.x, grain.y, grain.z)
+      dummy.rotation.set(grain.spin + grain.age * 3, grain.age * 5, grain.spin)
+      dummy.scale.set(grain.size, grain.size * 0.8, grain.size)
+      dummy.updateMatrix()
+      mesh.setMatrixAt(visible, dummy.matrix)
+      mesh.setColorAt(visible, color.set(soilColors[grain.spin % soilColors.length]))
+      visible++
+    }
     mesh.count = visible
-    if (grains.length) {
+    if (visible) {
       mesh.instanceMatrix.needsUpdate = true
       mesh.instanceColor.needsUpdate = true
     }
-    if (settled) return { spot: settled.spot, fraction: settled.landed / pourCount }
   }
   function reset() {
     grains.length = 0
     mesh.count = 0
     lastWork = null
-    bankDeposit = null
     lastMass = 0
   }
   return { celebrate, tick, reset }

@@ -121,6 +121,32 @@ test('bucket cuts follow the teeth and grading pushes the recovered volume ahead
   assert.equal(sand.heightAt(sandPatch.maxX, heap.z), 0)
 })
 
+test('loose backfill slumps the same way below grade while intact banks hold a steeper face', () => {
+  const trench = createSandboxSand({ stockpiles: false }), flat = createSandboxSand({ stockpiles: false })
+  for (let z = -2; z <= 2; z++)
+    for (let x = -2; x <= 2; x++) trench.dig({ x, z }, 0, 3)
+  trench.tick(10)
+  const initial = soilVolume(trench)
+  for (const sand of [trench, flat]) {
+    sand.pile({ x: 0, z: 0 }, 0.3, 0.36)
+    const crest = sand.heightAt(0, 0)
+    sand.tick(1 / 30)
+    const sliding = sand.heightAt(0, 0)
+    sand.tick(10)
+    assert.ok(crest > sliding && sliding > sand.heightAt(0, 0))
+    assert.equal(sand.tick(1), false)
+  }
+  for (let x = -1; x <= 1; x += sandPatch.spacing) {
+    assert.ok(Math.abs(trench.heightAt(x, 0) - pitFloor - flat.heightAt(x, 0)) < 1e-8)
+  }
+  let bankSlope = 0
+  for (let x = 1; x < 5; x += sandPatch.spacing) {
+    bankSlope = Math.max(bankSlope, (trench.heightAt(x + sandPatch.spacing, 0) - trench.heightAt(x, 0)) / sandPatch.spacing)
+  }
+  assert.ok(bankSlope > 1 && bankSlope < 1.2)
+  assert.ok(Math.abs(soilVolume(trench) - initial - 0.3) < 1e-8)
+})
+
 test('a discharged bucket finishes settling after switching cabs and pauses with the yard', () => {
   for (const fps of [15, 60]) {
     let sand
@@ -191,7 +217,11 @@ test('free play works from the selected cab and updates controls as it approache
   useTool(game, 'tip')
   assert.equal(game.getState().canAct, false)
   const dumped = contacts.at(-1)
-  assert.ok(sand.heightAt(dumped.x, dumped.z) > 0.9)
+  // The tailgate stream lands closer to the truck as the pile rises.
+  assert.ok(sand.heightAt(dumped.x, dumped.z) > 0.5)
+  const crest = Math.max(...[-0.5, -0.25, 0, 0.25, 0.5].map(offset =>
+    sand.heightAt(dumped.x + offset * Math.sin(truck.yaw), dumped.z + offset * Math.cos(truck.yaw))))
+  assert.ok(crest > sand.heightAt(dumped.x, dumped.z) + 0.1)
   assert.ok(Math.abs(soilVolume(sand) - initialVolume) < 1e-5)
 
   game.select('excavator')
@@ -243,31 +273,38 @@ test('excavator teeth pull toward the cab through the sand and tip above the tru
 })
 
 test('bank and truck piles build as the sand lands at different render rates', () => {
-  for (const fps of [15, 60]) {
-    const dt = 1 / fps
-    const digger = createVehicle('excavator'), truck = createVehicle('truck')
-    const particles = createParticles(new Scene(), () => 0, digger.parts, truck.parts)
-    const work = { job: { action: 'bank' }, target: { x: 4.1, z: 1.5 } }
-    let bank = 0, tipped = 0, partialBank = false, partialTip = false
-    for (let frame = 0; frame <= 4 * fps; frame++) {
-      const time = frame / fps
-      const progress = Math.min(1, time / 2.45)
-      digger.update({ time, phase: 'load', progress, loaded: progress < 0.66 })
-      const deposit = particles.tick(dt, time < 2.45 ? work : null)
-      if (deposit) {
-        assert.ok(deposit.fraction >= bank)
-        bank = deposit.fraction
-        if (bank > 0 && bank < 1) partialBank = true
+  for (const id of ['pond', 'sandpit']) {
+    let reference
+    for (const fps of [15, 60]) {
+      let sand
+      const game = createGame({ sand: terrain => { sand = terrain } }, id)
+      finishStep(game)
+      if (id === 'sandpit') finishStep(game)
+      driveToWork(game)
+      const cut = soilVolume(sand)
+      assert.ok(cut < 0)
+      game.action()
+      const scene = new Scene()
+      const particles = createParticles(scene, sand.heightAt)
+      let inFlight = false, landing = false
+      for (let frame = 0; frame < 8 * fps; frame++) {
+        game.tick(1 / fps)
+        particles.tick(1 / fps, null, game.grains)
+        const visible = game.grains.filter(g => g.age >= 0)
+        assert.equal(scene.children[0].count, visible.length)
+        if (!game.grains.length) continue
+        const airborne = game.grains.reduce((sum, g) => sum + g.volume, 0)
+        const ground = soilVolume(sand)
+        assert.ok(Math.abs(ground + airborne) < 1e-8)
+        if (visible.length && Math.abs(ground - cut) < 1e-8) inFlight = true
+        if (ground > cut + 0.01 && airborne > 0.01) landing = true
       }
-      truck.update({ time, phase: 'tip', progress: Math.min(1, time / 2.7) })
-      assert.ok(truck.parts.tippedFraction >= tipped)
-      tipped = truck.parts.tippedFraction
-      if (tipped > 0 && tipped < 1) partialTip = true
-      if (progress < 0.55) assert.equal(bank, 0)
+      assert.ok(inFlight && landing)
+      assert.equal(game.grains.length, 0)
+      assert.ok(Math.abs(soilVolume(sand)) < 1e-8)
+      if (reference) assert.deepEqual(sand.heights, reference)
+      reference = sand.heights.slice()
     }
-    assert.ok(partialBank && partialTip)
-    assert.equal(bank, 1)
-    assert.equal(tipped, 1)
   }
 })
 

@@ -1,6 +1,7 @@
+import { Euler, Vector3 } from 'three'
 import { destinations } from './destinations.js'
 import { createBeachBall, rollBeachBall } from './beach-ball.js'
-import { createSandboxSand, insideSand, pitFloor } from './sandbox-sand.js'
+import { bladeSteps, createSandboxSand, insideSand, pitFloor } from './sandbox-sand.js'
 import {
   barriers,
   cones,
@@ -12,15 +13,16 @@ import {
   footprintsOverlap,
   spanHalfLength,
   turningRadius,
+  vehicleGroundPose,
 } from './worksite-geometry.js'
 
 export const scoopDepth = 0.56
 export const vehicles = ['excavator', 'truck', 'dozer', 'forklift', 'crane']
 const scoop = { type: 'excavator', action: 'dig', job: 'Scoop some sand', duration: 1.65, contact: 0.62 }
 const load = { type: 'excavator', action: 'load', job: 'Load the truck', duration: 2.45, contact: 0.66 }
-const tip = { type: 'truck', action: 'tip', job: 'Tip the sand', duration: 2.7, contact: 0.58 }
+const tip = { type: 'truck', action: 'tip', job: 'Tip the sand', duration: 2.7, contact: 0.35 }
 const grade = { type: 'dozer', action: 'grade', job: 'Smooth the pile', duration: 1.55, contact: 0.78 }
-const emptyBucket = { ...load, action: 'bank', phase: 'load', job: 'Empty the bucket' }
+const emptyBucket = { ...load, action: 'bank', phase: 'load', job: 'Empty the bucket', contact: 0.565 }
 const finishGrade = { ...grade, retreat: true, duration: 3.35, contact: 0.39 }
 const pave = { ...finishGrade, job: 'Smooth the gravel' }
 const pickup = { type: 'forklift', action: 'pickup', job: 'Lift a pallet', duration: 1.65, contact: 0.32 }
@@ -71,7 +73,7 @@ const levels = {
     finish: 'Pond ready!',
     jobs: [
       { ...scoop, job: 'Dig the pond' },
-      { ...load, action: 'bank', phase: 'load', job: 'Empty the bucket' },
+      emptyBucket,
     ],
   },
   road: {
@@ -127,8 +129,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
   const fleet = Object.fromEntries(vehicles.map((type) => [type, { type }]))
   let levelId, level, siteBarriers, siteCones, siteEdges
   const holes = []
-  let bucketVolume = 0, truckVolume = 0, pour
-  let sand, ball, parkingSpots, lastFreeAction, lastCanEmpty
+  let bucketVolume = 0, truckVolume = 0, soilTime = 0
+  let free, sand, ball, parkingSpots, lastFreeAction, lastCanEmpty
   let cargo = []
   let active = 'excavator',
     stage = 0,
@@ -197,9 +199,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
     }))
     holes.length = 0
     bucketVolume = truckVolume = 0
-    pour = null
-    sand = id === 'free' ? createSandboxSand() : null
-    ball = sand ? createBeachBall() : null
+    soilTime = 0
+    free = id === 'free'
+    sand = free || id === 'sandpit' || id === 'pond' ? createSandboxSand({ stockpiles: free }) : null
+    ball = free ? createBeachBall() : null
     resultFocus = null
     trip = work = null
     stick = { x: 0, z: 0 }
@@ -268,7 +271,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
       }
     }
     for (const item of cargo) {
-      if (item.carried || item === dockingItem || ((bridgeOpen || sand) && item.kind === 'span')) continue
+      if (item.carried || item === dockingItem || ((bridgeOpen || free) && item.kind === 'span')) continue
       space = Math.min(space, distanceToFootprint(x, z, item, ...cargoFootprints[item.kind]))
     }
     return space - turningRadius[type]
@@ -358,8 +361,9 @@ export function createGame(events, initialLevelId = 'sandpit') {
       if (!openGround(target, 1.1) || sand.heightAt(target.x, target.z) <= pitFloor + 0.01) continue
       const dig = { job: scoop, target, toolYaw: turn }
       if (nearby) return { ...dig, then: transfer, label: load }
+      if (!v.loaded) return dig
       const dump = bucketDump()
-      return dump ? { ...dump, then: dig, label: scoop } : dig
+      return dump && { ...dump, then: dig, label: scoop }
     }
     return bucketDump()
   }
@@ -418,7 +422,6 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
 
   function getState() {
-    const free = levelId === 'free'
     const complete = !free && stage === level.jobs.length
     const tool = free && !work && !trip?.job ? freeTool() : null
     const job = complete
@@ -465,7 +468,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     }
   }
   function select(type) {
-    if (!vehicles.includes(type) || paused || (work && !sand) || type === active) return
+    if (!vehicles.includes(type) || paused || (work && !free) || type === active) return
     work = null
     if (trip) fleet[trip.type].speed = 0
     trip = null
@@ -525,7 +528,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const retreat =
       (job.retreat || job === place) && clearLine(pose, localPoint(pose, 0, -1.35), active) ? 1.35 : 0
     const digDepth = sand ? sand.heightAt(pose.x, pose.z) - sand.heightAt(target.x, target.z) : depth * scoopDepth
-    work = { ...tool, job, age: 0, progress: 0, pose, target, retreat, contact: false, digDepth }
+    work = { ...tool, job, age: 0, progress: 0, pose, target, retreat, contact: false, digDepth, soilStep: 0 }
+    if (sand && job.action === 'grade') {
+      work.bladeHeight = vehicleGroundPose(fleet[active], sand.heightAt).height + (free ? 0 : 0.12)
+    }
     trip = null
     notify()
   }
@@ -695,7 +701,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function action(which) {
     if (paused || work || trip?.job) return
-    if (sand) {
+    if (free) {
       const tool = which === 'bank' && active === 'excavator' ? bucketDump() : freeTool()
       if (tool) useFreeTool(tool)
       return
@@ -713,7 +719,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
 
   function resetVehicles() {
-    if (paused || (work && !sand)) return
+    if (paused || (work && !free)) return
     trip = work = null
     stick = { x: 0, z: 0 }
     // A player may have dug up a parking space or left cargo on it.
@@ -746,7 +752,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
       parked.push(fleet[type])
     }
     resultFocus = null
-    if (!sand) beginTask()
+    if (!free) beginTask()
     notify()
   }
 
@@ -786,8 +792,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   function contact() {
     const action = work.job.action
     if (action === 'dig') {
-      if (sand) bucketVolume = sand.dig(work.target, work.pose.yaw + (work.toolYaw ?? 0), scoopDepth)
-      else {
+      if (!free) {
         let hole = holes.find(h => dist(h, work.target) < 0.5)
         if (!hole) {
           hole = { ...work.target, depth: 0 }
@@ -796,15 +801,20 @@ export function createGame(events, initialLevelId = 'sandpit') {
         hole.depth = Math.min(3, hole.depth + 1)
         events.dig?.(hole)
       }
-      fleet.excavator.loaded = true
     } else if (action === 'bank' || action === 'tip') {
       fleet[active].loaded = false
-      if (sand) {
-        // Soil already in flight finishes landing even if the player switches cabs.
-        pour = { spot: work.target, volume: action === 'tip' ? truckVolume : bucketVolume, age: 0, landed: 0 }
-        if (action === 'tip') truckVolume = 0
-        else bucketVolume = 0
-      } else events.fill?.('pile', work.target)
+      // Keep the discharged load in the world when the operator switches cabs.
+      const tipping = action === 'tip'
+      const machine = fleet[active]
+      const ground = vehicleGroundPose(machine, sand.heightAt)
+      const outlet = tipping ? new Vector3(0, 1.02, -2.32) : new Vector3(4.1, 2.53, 1.5)
+      outlet.applyEuler(new Euler(ground.pitch, machine.yaw, ground.roll, 'YXZ'))
+      const source = { x: machine.x + outlet.x, y: ground.height + outlet.y, z: machine.z + outlet.z }
+      const yaw = tipping ? machine.yaw : Math.atan2(outlet.x, outlet.z)
+      const duration = work.job.duration * (tipping ? 0.29 : 0.15)
+      sand.discharge(source, yaw, tipping, tipping ? truckVolume : bucketVolume, duration)
+      if (tipping) truckVolume = 0
+      else bucketVolume = 0
     } else if (action === 'load') {
       fleet.excavator.loaded = false
       fleet.truck.loaded = true
@@ -818,36 +828,31 @@ export function createGame(events, initialLevelId = 'sandpit') {
       events.cargo?.(cargo)
     } else {
       cycles++
-      if (sand) sand.grade(work.target, work.pose.yaw)
-      else if (levelId === 'road') notify()
-      else events.fill?.('flat', work.target)
+      if (levelId === 'road') notify()
     }
-    if (sand && (action === 'dig' || action === 'grade')) events.sand?.(sand, work.target)
     events.contact?.(action, work.target)
   }
 
   function tick(dt) {
     if (paused) return
+    if (!sand) return update(dt)
+    // Keep tool strokes, airborne loads and avalanches on the same clock.
+    soilTime += dt
+    while (soilTime + 1e-10 >= 1 / 60) {
+      soilTime -= 1 / 60
+      update(1 / 60)
+    }
+  }
+
+  function update(dt) {
     const v = fleet[active]
     const { x, z, yaw } = v
     advance(dt)
-    if (sand) {
-      if (pour) {
-        pour.age += dt
-        // Discharge in fixed portions so frame rate does not change the final slope.
-        const portions = 10
-        const arrived = Math.min(portions, Math.floor(pour.age / 0.055))
-        if (arrived > pour.landed) {
-          while (pour.landed < arrived) {
-            sand.pile(pour.spot, pour.volume / portions)
-            pour.landed++
-          }
-          events.sand?.(sand, pour.spot)
-          if (arrived === portions) pour = null
-        }
-      }
+    const soilMoved = sand?.tick(dt)
+    if (soilMoved) events.sand?.(sand)
+    if (free) {
       rollBeachBall(ball, dt, sand, fleet, cargo)
-      if (!work && !trip?.job && (v.x !== x || v.z !== z || v.yaw !== yaw)) {
+      if (!work && !trip?.job && (soilMoved || v.x !== x || v.z !== z || v.yaw !== yaw)) {
         const state = getState()
         if (state.action !== lastFreeAction || state.canEmpty !== lastCanEmpty) notify()
       }
@@ -879,6 +884,26 @@ export function createGame(events, initialLevelId = 'sandpit') {
         Object.assign(v, localPoint(work.pose, 0, -work.retreat * t * t * (3 - 2 * t)))
         v.speed = (-work.retreat * 6 * t * (1 - t)) / (work.job.duration * 0.29)
       }
+      if (sand && work.job.action === 'dig') {
+        const steps = 8
+        const reach = clamp((work.progress - 0.37) / (work.job.contact - 0.37), 0, 1)
+        const step = Math.floor(reach * steps)
+        if (step > work.soilStep) {
+          const yaw = work.pose.yaw + (work.toolYaw ?? 0)
+          bucketVolume += sand.dig(work.target, yaw, scoopDepth, work.soilStep / steps, step / steps)
+          v.loaded = bucketVolume > 0
+          work.soilStep = step
+          events.sand?.(sand, work.target)
+        }
+      } else if (sand && work.job.action === 'grade') {
+        const pass = Math.min(1, work.progress / (work.job.retreat ? 0.53 : 1))
+        const step = Math.floor(pass * pass * (3 - 2 * pass) * bladeSteps)
+        if (step > work.soilStep) {
+          sand.grade(work.target, work.pose.yaw, work.soilStep, step, work.bladeHeight)
+          work.soilStep = step
+          events.sand?.(sand, work.target)
+        }
+      }
       if (!work.contact && work.progress >= work.job.contact) {
         work.contact = true
         contact()
@@ -891,7 +916,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
           useFreeTool(next)
           return
         }
-        if (!sand) {
+        if (!free) {
           stage++
           if (stage === level.jobs.length) {
             resultFocus = level.focus
@@ -956,7 +981,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
 
   function marker() {
-    if (!station || sand || work || trip?.job || stage === level.jobs.length) return null
+    if (!station || free || work || trip?.job || stage === level.jobs.length) return null
     return { x: station.parking.x, z: station.parking.z, y: 0.07, ground: true, parking: true }
   }
 
@@ -984,6 +1009,9 @@ export function createGame(events, initialLevelId = 'sandpit') {
       return guidance === 'drive' && !paused ? direction : null
     },
     onSand,
+    get grains() {
+      return sand?.grains
+    },
     get ball() {
       return ball
     },

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Raycaster, Scene, Texture, Vector3 } from 'three'
 import { sites } from '../src/game.js'
+import { createSandboxSand } from '../src/sandbox-sand.js'
 import { createWorld } from '../src/world.js'
 
 test('the installed timber deck and its ramps support vehicles above the water', () => {
@@ -28,22 +29,23 @@ test('switching sites restores solid ground and clears delivered material, even 
   const world = createWorld(scene, new Texture())
   const { x, z } = sites.pond
   world.setProject('pond', 1, false, sites)
-  world.setDig(1, x, z)
-  world.setFill('flat', -7, 6)
-  world.setFill('pile', 4.8, 0.35)
+  const terrain = createSandboxSand({ stockpiles: false })
+  const volume = terrain.dig({ x, z }, 0, 0.56)
+  terrain.pile(sites.bank, volume)
+  terrain.tick(2)
+  world.setSandboxSand(terrain)
   assert.ok(world.groundHeight(x, z) < 0)
-  assert.equal(scene.getObjectByName('Graded sand').count, 1)
-  assert.equal(scene.getObjectByName('Delivered sand').visible, true)
+  assert.ok(world.groundHeight(sites.bank.x, sites.bank.z) > 0)
 
   world.resetWorksite()
   scene.updateMatrixWorld(true)
   assert.equal(world.groundHeight(x, z), 0)
   const ray = new Raycaster(new Vector3(x + 0.02, 5, z + 0.02), new Vector3(0, -1, 0))
-  const dirt = ray.intersectObjects(scene.children, false).filter((hit) => hit.object.material.map)
+  const dirt = ray.intersectObjects(scene.children, false).filter((hit) => hit.object.visible && hit.object.material.map)
   assert.ok(dirt.some((hit) => Math.abs(hit.point.y) < 0.001))
   assert.ok(!dirt.some((hit) => hit.object.geometry.hasAttribute('pitInterior')))
-  assert.equal(scene.getObjectByName('Graded sand').count, 0)
-  assert.equal(scene.getObjectByName('Delivered sand').visible, false)
+  assert.equal(world.groundHeight(sites.bank.x, sites.bank.z), 0)
+  assert.equal(scene.getObjectByName('Sandbox sand').visible, false)
   assert.ok(scene.getObjectByName('Construction projects').children.every((part) => !part.visible))
 })
 

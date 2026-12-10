@@ -1220,29 +1220,7 @@ function truck(root, parts) {
     box(frame, 0.134, 0.102, 0.035, x, 0.775, -2.328, colors.silver, 0.012)
     box(reverseLights, 0.116, 0.081, 0.018, x, 0.775, -2.351, '#fff8d8', 0.005, 'reflector')
   }
-  const pourStart = 0.4, pourEnd = 0.62
-  const clodGeometry = new THREE.DodecahedronGeometry(1, 0)
-  const baseColor = new Float32Array(clodGeometry.getAttribute('position').count * 3).fill(1)
-  clodGeometry.setAttribute('color', new THREE.BufferAttribute(baseColor, 3))
-  const grains = new THREE.InstancedMesh(clodGeometry, surfaces.rubber, 168)
-  const grainShape = new THREE.Object3D(), grainColor = new THREE.Color()
-  grains.name = 'spilling sand'
-  grains.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-  grains.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, -2.6), 2)
-  const clods = []
-  for (let i = 0; i < grains.count; i++) {
-    const spread = 0.68 * Math.sin(i * 5.83) + 0.32 * Math.sin(i * 3.17)
-    clods.push({
-      start: mix(pourStart, pourEnd, i / (grains.count - 1)),
-      flight: 0.165 + 0.013 * Math.cos(i * 2.9),
-      x: 0.75 * spread, drift: 0.13 * spread, travel: 0.7 + 0.21 * Math.cos(i * 4.12),
-      size: 0.024 + 0.059 * (0.5 + 0.5 * Math.sin(i * 3.64)) ** 1.8,
-    })
-    grains.setColorAt(i, grainColor.set(['#bc9163', '#ddb481', '#c99f70'][i % 3]))
-  }
-  root.add(grains)
-  const tipAnchor = new THREE.Vector3(), localShift = new THREE.Vector3(), uphill = new THREE.Quaternion()
-  let wasTipping = false, compression = 0, heapFill = 0
+  let compression = 0, heapFill = 0
   return ({ time, motion, turnRate = 0, phase, progress, loaded }) => {
     const dt = roll(time, motion, turnRate)
     const tipping = phase === 'tip'
@@ -1265,30 +1243,6 @@ function truck(root, parts) {
     cargo.position.z = 1.27 - 1.36 * smooth(0.23, 0.64, t)
     cargo.scale.set(footprint * (1 - 0.52 * emptied), fill * (1 - 0.95 * emptied),
       footprint * (1 - 0.85 * emptied))
-    // Sand already in flight stays over the delivery spot as the truck pulls forward.
-    if (tipping && !wasTipping) tipAnchor.copy(root.position)
-    wasTipping = tipping
-    grains.visible = tipping && t >= pourStart && t <= pourEnd + 0.18
-    parts.tippedFraction = t > pourEnd + 0.18 ? 1 : 0
-    if (grains.visible) {
-      localShift.copy(tipAnchor).sub(root.position).applyQuaternion(uphill.copy(root.quaternion).invert())
-      grains.position.copy(localShift)
-      let landed = 0
-      for (let i = 0; i < clods.length; i++) {
-        const clod = clods[i], age = (t - clod.start) / clod.flight
-        landed += clamp((age - 0.96) / 0.04, 0, 1)
-        if (age >= 0 && age < 1) {
-          grainShape.position.set(clod.x + clod.drift * age, 1.07 * (1 - age * age) - 0.2 * age * (1 - age),
-            -2.31 - clod.travel * age)
-          grainShape.rotation.set(3.2 * age + i, 4.1 * age, i)
-          grainShape.scale.setScalar(clod.size)
-        } else grainShape.scale.setScalar(0)
-        grainShape.updateMatrix()
-        grains.setMatrixAt(i, grainShape.matrix)
-      }
-      grains.instanceMatrix.needsUpdate = true
-      parts.tippedFraction = landed / clods.length
-    }
     reverseLights.visible = motion < -0.03
     tractor.position.y = Math.sin(time * 12) * Math.min(1, Math.abs(motion)) * 0.02
   }

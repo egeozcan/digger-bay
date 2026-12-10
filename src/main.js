@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createVehicle } from './vehicles.js'
 import { createChaseCamera } from './chase-camera.js'
+import { vehicleGroundPose } from './worksite-geometry.js'
 import { createWorld } from './world.js'
 import { createHUD } from './hud.js'
 import { createYardRenderer } from './render.js'
@@ -66,6 +67,7 @@ function start() {
   let pointer = null
   let windowFocused = true
   let gamePaused = false
+  let pendingTerrain
   function syncSound() {
     sound.setPaused(gamePaused || document.hidden || !windowFocused)
   }
@@ -81,6 +83,7 @@ function start() {
         sound.tool(undefined, 0)
         tracks.reset()
         particles.reset()
+        pendingTerrain = null
         world.resetWorksite(id)
         try {
           localStorage.setItem('digger-bay-level', id)
@@ -102,22 +105,19 @@ function start() {
         clearInput()
       },
       sand(terrain, spot) {
-        world.setSandboxSand(terrain)
+        pendingTerrain = terrain
         if (spot) tracks.clearHole(spot)
       },
       dig(spot) {
         world.setDig(spot.depth, spot.x, spot.z)
         tracks.clearHole(spot)
       },
-      fill(state, spot) {
-        // The visible piles form as the falling sand reaches them.
-        if (state === 'flat') world.setFill(state, spot.x, spot.z)
-      },
       cargo(items) {
         world.setCargo(items)
       },
       contact(action, spot) {
         sound.effect(action)
+        if (action === 'bank' || action === 'tip') tracks.clearHole(spot)
         if (action === 'grade') {
           particles.celebrate(spot)
           if (game.getState().levelId !== 'free') hud.celebrate()
@@ -404,24 +404,16 @@ function start() {
         game.tick(step)
         remaining -= step
       }
+      if (pendingTerrain) {
+        world.setSandboxSand(pendingTerrain)
+        pendingTerrain = null
+      }
       for (const type of vehicles) {
         const rig = rigs[type],
           v = game.fleet[type]
-        const c = Math.cos(v.yaw),
-          s = Math.sin(v.yaw)
-        const heightAt = (x, z) => world.groundHeight(v.x + c * x + s * z, v.z - s * x + c * z)
-        const axle = type === 'truck' ? 1.7 : 1.27
-        const fl = heightAt(-1, axle),
-          fr = heightAt(1, axle)
-        const rl = heightAt(-1, -axle),
-          rr = heightAt(1, -axle)
-        rig.root.position.set(v.x, (fl + fr + rl + rr) / 4, v.z)
-        rig.root.rotation.set(
-          Math.atan2(rl + rr - fl - fr, axle * 4),
-          v.yaw,
-          Math.atan2(fr + rr - fl - rl, 4),
-          'YXZ',
-        )
+        const ground = vehicleGroundPose(v, world.groundHeight)
+        rig.root.position.set(v.x, ground.height, v.z)
+        rig.root.rotation.set(ground.pitch, v.yaw, ground.roll, 'YXZ')
         tracks.stamp(v, game.onSand)
         const work = type === game.active ? game.work : null
         const yawChange = v.yaw - previousYaw[type]
@@ -441,16 +433,12 @@ function start() {
           yaw: v.yaw,
           baseY: (work?.target.y ?? 0) - (levelId === 'free' ? rig.root.position.y : 0),
         })
-        if (levelId !== 'free' && work?.job.action === 'tip' && rig.parts.tippedFraction > 0) {
-          world.setFill('pile', work.target.x, work.target.z, rig.parts.tippedFraction)
-        }
       }
       world.update(dt, time, game.ball)
       const marker = game.marker()
       if (marker?.parking) marker.y += world.groundHeight(marker.x, marker.z)
       mark(marker, time)
-      const deposit = particles.tick(dt, game.work, levelId === 'free')
-      if (deposit && levelId !== 'free') world.setFill('pile', deposit.spot.x, deposit.spot.z, deposit.fraction)
+      particles.tick(dt, game.work, game.grains)
       sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
       sound.tool(game.work?.job.action, game.work?.progress || 0)
       moveCamera(dt)

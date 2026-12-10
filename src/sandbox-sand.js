@@ -4,7 +4,14 @@ const { minX, maxX, minZ, maxZ, spacing } = sandPatch
 const columns = (maxX - minX) / spacing + 1
 const rows = (maxZ - minZ) / spacing + 1
 const cellArea = spacing * spacing
-const repose = 0.72 // rise per metre of run for loose sand
+const looseSlope = 0.67 // rise per metre of run
+const bankSlope = 1.18
+const stepTime = 1 / 30
+export const bladeSteps = 10
+const neighbours = [
+  [-1, 0], [1, 0], [0, -1], [0, 1],
+  [-1, -1], [1, -1], [-1, 1], [1, 1],
+].map(([x, z]) => ({ x, z, offset: z * columns + x, run: spacing * Math.hypot(x, z) }))
 export const pitFloor = -1.68
 const smooth = n => {
   const t = Math.min(1, Math.max(0, n))
@@ -15,9 +22,26 @@ export function insideSand({ x, z }, margin = 0.5) {
   return x >= minX + margin && x <= maxX - margin && z >= minZ + margin && z <= maxZ - margin
 }
 
-export function createSandboxSand() {
-  const heights = new Float32Array(columns * rows)
+export function createSandboxSand({ stockpiles = true } = {}) {
+  const heights = new Float64Array(columns * rows)
   const worked = new Float32Array(heights.length)
+  // Excavation lowers the intact bed. Anything placed or slumped on top is loose,
+  // including backfill below the original surface.
+  const bed = new Float64Array(heights.length)
+  const flow = new Float64Array(heights.length)
+  const weights = new Float64Array(neighbours.length)
+  const grains = []
+  let active, elapsed = 0
+
+  function wake(col, row) {
+    if (!active) active = { left: col, right: col, near: row, far: row }
+    else {
+      active.left = Math.min(active.left, col)
+      active.right = Math.max(active.right, col)
+      active.near = Math.min(active.near, row)
+      active.far = Math.max(active.far, row)
+    }
+  }
 
   // The perimeter stays at island height. Integrate and distribute on the
   // same interior vertices so a tool near the edge retains its whole load.
@@ -31,41 +55,100 @@ export function createSandboxSand() {
         apply(row * columns + col, minX + col * spacing - x, minZ + row * spacing - z)
   }
 
-  function settle(point, radius) {
-    // Transfer the excess to the downhill neighbour. Packed banks can hold a
-    // steeper face than loose spoil. Each exchange conserves material.
-    const left = Math.max(1, Math.floor((point.x - radius - minX) / spacing))
-    const right = Math.min(columns - 2, Math.ceil((point.x + radius - minX) / spacing))
-    const near = Math.max(1, Math.floor((point.z - radius - minZ) / spacing))
-    const far = Math.min(rows - 2, Math.ceil((point.z + radius - minZ) / spacing))
-    function slide(i, j, run) {
-      const drop = heights[i] - heights[j]
-      const limit = (Math.max(heights[i], heights[j]) > 0 ? repose : 1.18) * run
-      if (Math.abs(drop) <= limit + 0.001) return false
-      const transfer = (drop - Math.sign(drop) * limit) / 2
-      heights[i] -= transfer
-      heights[j] += transfer
-      const disturbed = Math.min(1, Math.abs(transfer) * 5)
-      worked[i] = Math.max(worked[i], disturbed)
-      worked[j] = Math.max(worked[j], disturbed)
-      return true
-    }
-    for (let pass = 0; pass < 24; pass++) {
-      let moved = false
-      for (let row = near; row <= far; row++) {
-        for (let col = left; col <= right; col++) {
-          const i = row * columns + col
-          if (col < right && slide(i, i + 1, spacing)) moved = true
-          if (row < far && slide(i, i + columns, spacing)) moved = true
-          if (row < far && col < right && slide(i, i + columns + 1, spacing * Math.SQRT2)) moved = true
-          if (row < far && col > left && slide(i, i + columns - 1, spacing * Math.SQRT2)) moved = true
+  function settleStep() {
+    // All fluxes see the same surface. Splitting a column's outflow among
+    // downhill faces avoids favouring a scan direction or spending it twice.
+    const { left, right, near, far } = active
+    active = null
+    for (let row = Math.max(1, near - 1); row <= Math.min(rows - 2, far + 1); row++) {
+      for (let col = Math.max(1, left - 1); col <= Math.min(columns - 2, right + 1); col++) {
+        const i = row * columns + col, loose = heights[i] - bed[i]
+        let total = 0, strongest = 0
+        for (let n = 0; n < neighbours.length; n++) {
+          const { x, z, offset, run } = neighbours[n]
+          let excess = 0
+          if (col + x > 0 && col + x < columns - 1 && row + z > 0 && row + z < rows - 1) {
+            const below = heights[i + offset]
+            const spill = Math.min(loose, heights[i] - below - looseSlope * run)
+            const shear = bed[i] - below - bankSlope * run
+            excess = Math.max(0, spill) + Math.max(0, shear)
+          }
+          // A thin film on a steep face can slide off completely.
+          weights[n] = excess > 0.001 ? excess / run : 0
+          strongest = Math.max(strongest, excess)
+          total += weights[n]
+        }
+        if (!total) continue
+        const out = Math.min(0.10, strongest * 0.44, heights[i] - pitFloor)
+        flow[i] -= out
+        bed[i] = Math.min(bed[i], heights[i] - out)
+        for (let n = 0; n < neighbours.length; n++) {
+          if (weights[n]) flow[i + neighbours[n].offset] += out * weights[n] / total
         }
       }
-      if (!moved) break
+    }
+    for (let row = Math.max(1, near - 2); row <= Math.min(rows - 2, far + 2); row++) {
+      for (let col = Math.max(1, left - 2); col <= Math.min(columns - 2, right + 2); col++) {
+        const i = row * columns + col, change = flow[i]
+        if (!change) continue
+        heights[i] += change
+        worked[i] = Math.min(1, worked[i] + Math.abs(change) * 5)
+        flow[i] = 0
+        wake(col, row)
+      }
+    }
+    return !!active
+  }
+
+  function discharge(source, yaw, tipping, volume, duration) {
+    const s = Math.sin(yaw), c = Math.cos(yaw)
+    const count = 144
+    for (let i = 0; i < count; i++) {
+      const t = (i + 0.5) / count
+      const side = ((i * 89 % count) + 0.5) / count * 2 - 1
+      const scatter = Math.sin(i * 2.4)
+      const width = side * (tipping ? 0.76 : 0.45)
+      const speed = tipping ? -1.85 + 0.4 * scatter : 0.12 * scatter
+      grains.push({
+        x: source.x + c * width, z: source.z - s * width,
+        y: source.y + (tipping ? 0 : 0.32 * (1 - t) ** 2),
+        vx: s * speed + c * side * 0.23, vz: c * speed - s * side * 0.23,
+        vy: -0.75 - 0.35 * Math.cos(i * 1.7), age: -duration * t,
+        volume: volume * (smooth((i + 1) / count) - smooth(i / count)),
+        size: 0.026 + 0.051 * Math.sin(Math.PI * t) * (0.5 + 0.5 * scatter),
+        spin: i,
+      })
     }
   }
 
-  function dig(point, yaw, depth) {
+  function tick(dt) {
+    let changed = false
+    for (let i = grains.length - 1; i >= 0; i--) {
+      const grain = grains[i]
+      grain.age += dt
+      if (grain.age <= 0) continue
+      const step = Math.min(grain.age, dt)
+      grain.x += grain.vx * step
+      grain.z += grain.vz * step
+      grain.y += (grain.vy - 0.5 * 9.81 * step) * step
+      grain.vy -= 9.81 * step
+      if (grain.y > heightAt(grain.x, grain.z)) continue
+      pile(grain, grain.volume, 0.36)
+      grains.splice(i, 1)
+      changed = true
+    }
+    if (active) {
+      elapsed += dt
+      while (active && elapsed + 1e-10 >= stepTime) {
+        elapsed -= stepTime
+        if (settleStep()) changed = true
+      }
+      if (!active) elapsed = 0
+    }
+    return changed
+  }
+
+  function dig(point, yaw, depth, from = 0, to = 1) {
     const s = Math.sin(yaw), c = Math.cos(yaw)
     let volume = 0
     visit(point, 2.45, (i, dx, dz) => {
@@ -73,69 +156,68 @@ export function createSandboxSand() {
       const r = Math.hypot(across / 1.42, along / 2.17)
       const bite = 1 - smooth((r - 0.30) / 0.70)
       if (!bite) return
-      const cut = Math.min(heights[i] - pitFloor, depth * bite)
+      const entry = 0.62 * (1 - along / 2.17) / 2
+      const swept = smooth((to - entry) / 0.38) - smooth((from - entry) / 0.38)
+      if (!swept) return
+      const cut = Math.min(heights[i] - pitFloor, depth * bite * swept)
       heights[i] -= cut
+      bed[i] = Math.min(bed[i], heights[i])
+      wake(i % columns, Math.floor(i / columns))
       worked[i] = Math.max(worked[i], Math.sqrt(bite))
       volume += cut * cellArea
     })
-    settle(point, 4)
     return volume
   }
 
-  function pile(point, volume) {
+  function pile(point, volume, radius = 0.6) {
     if (volume <= 0) return
-    // Start with a cone of the delivered volume, then let its sides slump
-    // onto the existing terrain. Overlapping loads spread at their feet.
-    const height = Math.cbrt(3 * volume * repose * repose / Math.PI)
-    const radius = Math.max(spacing * 1.5, height / repose)
+    // The stream lands in a small footprint. The slope solver carries the
+    // delivered volume out to the toe, following the terrain under the stream.
     const footprint = []
     let total = 0
-    visit(point, radius * 1.25, (i, dx, dz) => {
-      const angle = Math.atan2(dz, dx)
-      const apron = 1 + 0.07 * Math.cos(3 * angle + point.x) + 0.04 * Math.sin(5 * angle + point.z)
-      const r = Math.hypot(dx * 0.94, dz * 1.06) / (radius * apron)
-      if (r >= 1) return
-      const w = 1 - r
-      footprint.push([i, w])
-      total += w
+    const impact = {
+      x: Math.max(minX + spacing, Math.min(maxX - spacing, point.x)),
+      z: Math.max(minZ + spacing, Math.min(maxZ - spacing, point.z)),
+    }
+    visit(impact, radius, (i, dx, dz) => {
+      const weight = Math.max(0, 1 - (dx * dx + dz * dz) / (radius * radius))
+      if (weight > 0) {
+        footprint.push([i, weight])
+        total += weight
+      }
     })
     for (const [i, weight] of footprint) {
       const added = volume * weight / (total * cellArea)
       heights[i] += added
       worked[i] = Math.max(worked[i], smooth(added / 0.12))
+      wake(i % columns, Math.floor(i / columns))
     }
-    settle(point, radius + 3 + Math.max(0, heightAt(point.x, point.z)) / repose)
   }
 
-  function grade(point, yaw) {
+  function grade(point, yaw, from = 0, to = bladeSteps, bladeHeight = 0) {
     const s = Math.sin(yaw), c = Math.cos(yaw)
-    const swath = [], windrow = []
-    let moved = 0, total = 0
-    visit(point, 3.8, (i, dx, dz) => {
-      const across = c * dx - s * dz, along = s * dx + c * dz
-      const blade = smooth((1.66 - Math.abs(across)) / 0.48)
-      const pass = blade * smooth((1.62 - Math.abs(along)) / 0.45)
-      if (pass > 0) {
-        swath.push([i, pass])
-        moved += Math.max(0, heights[i]) * pass
-      }
-      const weight = blade * Math.max(0, 1 - Math.abs(along - 1.95) / 0.85)
-      if (weight > 0) {
-        windrow.push([i, weight])
-        total += weight
-      }
-    })
-    if (!total) return
-    for (const [i, pass] of swath) {
-      heights[i] -= Math.max(0, heights[i]) * pass
-      worked[i] = Math.max(worked[i], 0.8 * pass)
+    const stride = 2.55 / bladeSteps
+    for (let step = from; step < to; step++) {
+      const reach = -1.35 + (step + 1) * stride
+      const blade = { x: point.x + reach * s, z: point.z + reach * c }
+      const pushed = []
+      visit(blade, 1.8, (i, dx, dz) => {
+        const across = c * dx - s * dz, along = s * dx + c * dz
+        if (along < -stride - 0.18 || along > 0.19) return
+        const edge = smooth((1.62 - Math.abs(across)) / 0.28)
+        if (!edge) return
+        worked[i] = Math.max(worked[i], 0.8 * edge)
+        const removed = Math.max(0, heights[i] - bladeHeight) * edge
+        if (!removed) return
+        heights[i] -= removed
+        bed[i] = Math.min(bed[i], heights[i])
+        wake(i % columns, Math.floor(i / columns))
+        // Push along the blade's travel, allowing a little spill at either corner.
+        const side = across * (1 + 0.09 * (Math.abs(across) / 1.62) ** 2)
+        pushed.push({ x: blade.x + c * side + s * 0.56, z: blade.z - s * side + c * 0.56, volume: removed * cellArea })
+      })
+      for (const soil of pushed) pile(soil, soil.volume, 0.36)
     }
-    for (const [i, weight] of windrow) {
-      const added = moved * weight / total
-      heights[i] += added
-      worked[i] = Math.max(worked[i], smooth(added / 0.12))
-    }
-    settle(point, 5)
   }
 
   // Interpolate on the same pair of triangles as the visible sand surface.
@@ -148,8 +230,11 @@ export function createSandboxSand() {
     return dx + dz <= 1 ? a + dx * (b - a) + dz * (c - a) : d + (1 - dx) * (c - d) + (1 - dz) * (b - d)
   }
 
-  pile({ x: -6, z: 5.2 }, 3.6)
-  pile({ x: -4.4, z: 5.5 }, 2.1)
-  pile({ x: 7.5, z: 6.4 }, 2.4)
-  return { heights, worked, columns, rows, dig, pile, grade, heightAt }
+  if (stockpiles) {
+    pile({ x: -6, z: 5.2 }, 3.6, 1.5)
+    pile({ x: -4.4, z: 5.5 }, 2.1, 1.2)
+    pile({ x: 7.5, z: 6.4 }, 2.4, 1.3)
+    while (active) settleStep()
+  }
+  return { heights, worked, columns, rows, dig, pile, grade, discharge, grains, tick, heightAt }
 }

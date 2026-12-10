@@ -50,6 +50,20 @@ export function distanceToFootprint(x, z, body, halfWidth, halfLength) {
   return Math.hypot(Math.max(0, across), Math.max(0, along)) + Math.min(0, Math.max(across, along))
 }
 
+// Four contact patches determine the chassis height and tilt on worked ground.
+export function vehicleGroundPose(vehicle, heightAt) {
+  const c = Math.cos(vehicle.yaw), s = Math.sin(vehicle.yaw)
+  const sample = (x, z) => heightAt(vehicle.x + c * x + s * z, vehicle.z - s * x + c * z)
+  const axle = vehicle.type === 'truck' ? 1.7 : 1.27
+  const fl = sample(-1, axle), fr = sample(1, axle)
+  const rl = sample(-1, -axle), rr = sample(1, -axle)
+  return {
+    height: (fl + fr + rl + rr) / 4,
+    pitch: Math.atan2(rl + rr - fl - fr, axle * 4),
+    roll: Math.atan2(fr + rr - fl - rl, 4),
+  }
+}
+
 // Test the two axes of each rotated rectangle for a separating gap.
 export function footprintsOverlap(a, sizeA, b, sizeB) {
   const turn = b.yaw - a.yaw
