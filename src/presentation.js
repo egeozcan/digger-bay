@@ -41,53 +41,6 @@ export function contactShadow(width, length) {
   return mesh
 }
 
-export function portraits(renderer, rigs, environment) {
-  const studio = new THREE.Scene()
-  studio.environment = environment
-  studio.environmentIntensity = 0.45
-  lightScene(studio, false)
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 65)
-  const icons = {}
-  renderer.setPixelRatio(1)
-  renderer.setSize(236, 150, false)
-  renderer.setClearColor(0, 0)
-  const corners = new THREE.Vector3()
-  const bounds = new THREE.Box3()
-  for (const [type, rig] of Object.entries(rigs)) {
-    const model = rig.root
-    studio.add(model)
-    model.updateMatrixWorld(true)
-    const center = bounds.setFromObject(model, true).getCenter(new THREE.Vector3())
-    camera.position.copy(center).add(new THREE.Vector3(-12, 5.4, 5.6))
-    camera.lookAt(center)
-    camera.updateMatrixWorld(true)
-    // Fit the painted geometry to the icon instead of padding its bounding box.
-    const screenBounds = new THREE.Box2()
-    model.traverseVisible((part) => {
-      if (!part.isMesh) return
-      const position = part.geometry.getAttribute('position')
-      const transform = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, part.matrixWorld)
-      for (let i = 0; i < position.count; i += 5) {
-        corners.fromBufferAttribute(position, i).applyMatrix4(transform)
-        screenBounds.expandByPoint(corners)
-      }
-    })
-    const size = screenBounds.getSize(new THREE.Vector2())
-    const midpoint = screenBounds.getCenter(new THREE.Vector2())
-    const ratio = 236 / 150,
-      half = Math.max(size.y, size.x / ratio) * 0.535
-    camera.left = midpoint.x - half * ratio
-    camera.right = midpoint.x + half * ratio
-    camera.top = midpoint.y + half
-    camera.bottom = midpoint.y - half
-    camera.updateProjectionMatrix()
-    renderer.render(studio, camera)
-    icons[type] = renderer.domElement.toDataURL('image/png')
-    studio.remove(model)
-  }
-  return icons
-}
-
 export function createMarker(scene) {
   const root = new THREE.Group()
   const dotted = new THREE.Group()

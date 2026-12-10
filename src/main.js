@@ -7,14 +7,7 @@ import { createHUD } from './hud.js'
 import { createYardRenderer } from './render.js'
 import { createSound } from './sound.js'
 import { createGame, sites, vehicles } from './game.js'
-import {
-  contactShadow,
-  createMarker,
-  createParticles,
-  createTrackMarks,
-  lightScene,
-  portraits,
-} from './presentation.js'
+import { contactShadow, createMarker, createParticles, createTrackMarks, lightScene } from './presentation.js'
 
 const canvas = document.querySelector('#world')
 let renderer
@@ -53,9 +46,6 @@ function start() {
   lightScene(scene)
   const world = createWorld(scene)
   const rigs = Object.fromEntries(vehicles.map((t) => [t, createVehicle(t)]))
-  for (const rig of Object.values(rigs))
-    rig.update({ time: 0, motion: 0, phase: 'idle', progress: 0, loaded: false })
-  const icons = portraits(renderer, rigs, scene.environment)
   const sound = createSound()
   let muted = false
   let savedLevel = 'sandpit'
@@ -180,7 +170,6 @@ function start() {
       readInput()
     },
   })
-  hud.setIcons(icons)
   hud.setState({ ...game.getState(), muted })
 
   for (const type of vehicles) {

@@ -264,7 +264,15 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
   workButton.addEventListener('click', () => {
     if (!state.busy && !state.paused) onAction()
   })
-  machineButtons.forEach((button) => button.addEventListener('click', () => onSelect(button.dataset.machine)))
+  for (const button of machineButtons) {
+    const type = button.dataset.machine
+    const image = new Image()
+    image.alt = ''
+    image.draggable = false
+    image.onload = () => button.querySelector('.machine-picture').replaceChildren(image)
+    image.src = new URL(`./portraits/${type}.webp`, import.meta.url).href
+    button.addEventListener('click', () => onSelect(type))
+  }
   pause.addEventListener('click', onPause)
   resume.addEventListener('click', onPause)
   sound.addEventListener('click', onSound)
@@ -374,18 +382,6 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
     }
   }
 
-  function setIcons(sources) {
-    for (const button of machineButtons) {
-      const source = sources[button.dataset.machine]
-      if (!source) continue
-      const image = new Image()
-      image.alt = ''
-      image.draggable = false
-      image.onload = () => button.querySelector('.machine-picture').replaceChildren(image)
-      image.src = source
-    }
-  }
-
   function celebrate() {
     const card = find('job-card')
     clearTimeout(celebrationTimer)
@@ -419,5 +415,5 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
     muted: false,
     busy: false,
   })
-  return { setState, setIcons, release, celebrate }
+  return { setState, release, celebrate }
 }
