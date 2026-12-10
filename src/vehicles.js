@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { craneReachOffset } from './worksite-geometry.js'
 import { soilMaterial } from './soil-material.js'
+import { setCavityCoordinates } from './vehicle-cavities.js'
+import { vehicleFinishes } from './vehicle-materials.js'
 import { createCargo } from './cargo.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -30,17 +32,8 @@ const surfaces = {
   soil: soilMaterial({ vertexColors: true }),
   reflector: new THREE.MeshBasicMaterial({ vertexColors: true }),
   paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.12 }),
-  rubber: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89 }),
-  metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.48 }),
-  glass: new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.22,
-    metalness: 0.12,
-    transparent: true,
-    opacity: 0.53,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  }),
+  ...vehicleFinishes,
+  impact: vehicleFinishes.enamel,
 }
 const axisY = new THREE.Vector3(0, 1, 0)
 const v = (p) => new THREE.Vector3(...p)
@@ -64,10 +57,11 @@ function part(parent, geometry, color, x = 0, y = 0, z = 0, surface = 'paint') {
   const m = new THREE.Mesh(geometry, surfaces[surface])
   m.position.set(x, y, z)
   m.userData.tint = new THREE.Color(color)
+  m.userData.exposed = surface === 'impact' || surface === 'wall' || surface === 'cast'
   parent.add(m)
   return m
 }
-function box(parent, width, height, length, x, y, z, color, radius = 0.045, surface = 'paint') {
+function box(parent, width, height, length, x, y, z, color, radius = 0.045, surface = 'enamel') {
   const r = Math.min(radius, width * 0.45, height * 0.45, length * 0.45)
   return part(
     parent,
@@ -102,7 +96,7 @@ function axle(parent, x, y, z, radius, width, color, surface = 'metal', sides = 
   return segment(parent, [x - width / 2, y, z], [x + width / 2, y, z], radius, color, surface, sides)
 }
 // A rounded, extruded side silhouette, described by forward distance and height.
-function profile(parent, points, width, x, y, z, color, radius = 0.07, bevel = 0.025, surface = 'paint') {
+function profile(parent, points, width, x, y, z, color, radius = 0.07, bevel = 0.025, surface = 'enamel') {
   const s = new THREE.Shape()
   for (let i = 0; i < points.length; i++) {
     const p = new THREE.Vector2(...points[i]),
@@ -136,24 +130,87 @@ function ellipsoid(parent, x, y, z, rx, ry, rz, color, surface = 'paint') {
 function pane(parent, vertices, color = colors.glass) {
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(vertices.flat(), 3))
+  const u = 2 * (parent.userData.probe % 2), v = 2 * (1 - Math.floor(parent.userData.probe / 2))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([u, v, u + 1, v, u + 1, v + 1, u, v + 1], 2))
   g.setIndex([0, 1, 2, 0, 2, 3])
   g.computeVertexNormals()
   return part(parent, g, color, 0, 0, 0, 'glass')
 }
-function batch(parent) {
+const decalCell = { excavator: 0, truck: 1, dozer: 2, forklift: 3, crane: 4, caution: 5, plate: 6, step: 7 }
+function marking(parent, label, width, height, x, y, z, yaw, pitch = 0) {
+  const geom = new THREE.PlaneGeometry(width, height)
+  const uv = geom.getAttribute('uv'), cell = decalCell[label]
+  for (let i = 0; i < uv.count; i++) {
+    // Inset half a texel to keep adjacent atlas cells out of the filtered edge.
+    uv.setXY(i, (cell % 4 + 0.002 + 0.996 * uv.getX(i)) / 4,
+      (1 - Math.floor(cell / 4) + 0.004 + 0.992 * uv.getY(i)) / 2)
+  }
+  const decal = part(parent, geom, '#ffffff', x, y, z, 'marking')
+  decal.rotation.set(pitch, yaw, 0, 'YXZ')
+  return decal
+}
+
+function addPanelCoordinates(geom, exposed) {
+  geom.computeBoundingBox()
+  const { min, max } = geom.boundingBox
+  const p = geom.getAttribute('position'), panel = new Uint8Array(p.count * 4)
+  const uv = new Float32Array(p.count * 2)
+  for (let i = 0; i < p.count; i++) {
+    panel[4 * i] = 255 * (p.getX(i) - min.x) / (max.x - min.x || 1)
+    panel[4 * i + 1] = 255 * (p.getY(i) - min.y) / (max.y - min.y || 1)
+    panel[4 * i + 2] = 255 * (p.getZ(i) - min.z) / (max.z - min.z || 1)
+    panel[4 * i + 3] = exposed ? 255 : 36
+    uv[2 * i] = p.getY(i) - min.y
+    uv[2 * i + 1] = max.y - p.getY(i)
+  }
+  geom.setAttribute('panelCoords', new THREE.BufferAttribute(panel, 4, true))
+  geom.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+}
+
+function batch(parent, vehicle) {
   const batches = new Map()
   for (const child of [...parent.children]) {
     if (child.isInstancedMesh) continue
     if (!child.isMesh) {
-      batch(child)
+      batch(child, vehicle)
       continue
     }
     child.updateMatrix()
     const geom = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry
+    if (child.material === surfaces.bearing) {
+      // The cylinder is still in its native Y-up frame before batching.
+      const pos = geom.getAttribute('position'), uv = new Float32Array(pos.count * 2)
+      const r = child.userData.bearingRadius
+      for (let i = 0; i < pos.count; i++) {
+        uv[2 * i] = pos.getX(i) / r
+        uv[2 * i + 1] = pos.getZ(i) / r
+      }
+      geom.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    }
     geom.applyMatrix4(child.matrix)
+    const keepUv = [surfaces.glass, surfaces.marking, surfaces.bearing, surfaces.lens, surfaces.chrome, surfaces.rope].includes(child.material)
     for (const attr of Object.keys(geom.attributes))
-      if (attr !== 'position' && attr !== 'normal') geom.deleteAttribute(attr)
-    const n = geom.getAttribute('position').count,
+      if (attr !== 'position' && attr !== 'normal' && !(attr === 'uv' && keepUv)) geom.deleteAttribute(attr)
+    const pos = geom.getAttribute('position')
+    if (child.material.defines?.PANEL_WEAR) addPanelCoordinates(geom, child.userData.exposed)
+    if (child.material === surfaces.tire || child.material === surfaces.hub) {
+      // Map the sidewall in radii so molded markings fit every wheel size.
+      const uv = new Float32Array(pos.count * 2)
+      for (let i = 0; i < pos.count; i++) {
+        uv[2 * i] = pos.getY(i) / parent.userData.radius
+        uv[2 * i + 1] = pos.getZ(i) / parent.userData.radius
+      }
+      geom.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+      const offset = new Uint8Array(pos.count * 2)
+      const u = Math.round(255 * THREE.MathUtils.euclideanModulo(parent.position.z * 0.713 + parent.position.x * 0.37, 1))
+      const v = Math.round(255 * THREE.MathUtils.euclideanModulo(parent.position.x * 0.819 - parent.position.z * 0.29, 1))
+      for (let i = 0; i < pos.count; i++) {
+        offset[2 * i] = u
+        offset[2 * i + 1] = v
+      }
+      geom.setAttribute('grimeOffset', new THREE.BufferAttribute(offset, 2, true))
+    }
+    const n = pos.count,
       array = new Float32Array(n * 3),
       tint = child.userData.tint
     for (let i = 0; i < n; i++) tint.toArray(array, i * 3)
@@ -164,22 +221,24 @@ function batch(parent) {
     if (geom !== child.geometry) child.geometry.dispose()
   }
   for (const [material, geometries] of batches) {
-    const m = new THREE.Mesh(mergeGeometries(geometries), material)
-    m.castShadow = material !== surfaces.glass
-    m.receiveShadow = m.castShadow
+    const geometry = mergeGeometries(geometries)
+    if (vehicle && material.userData.cavityShading) setCavityCoordinates(geometry, vehicle, parent.name)
+    const m = new THREE.Mesh(geometry, material)
+    m.castShadow = material !== surfaces.glass && material !== surfaces.marking
+    m.receiveShadow = material !== surfaces.glass
     parent.add(m)
     for (const g of geometries) g.dispose()
   }
 }
-function rail(parent, points, color = colors.silver, radius = 0.035) {
-  for (let i = 1; i < points.length; i++) segment(parent, points[i - 1], points[i], radius, color)
-  for (const point of points.slice(1, -1)) ellipsoid(parent, ...point, radius, radius, radius, color, 'metal')
+function rail(parent, points, color = colors.silver, radius = 0.035, surface = 'metal') {
+  for (let i = 1; i < points.length; i++) segment(parent, points[i - 1], points[i], radius, color, surface)
+  for (const point of points.slice(1, -1)) ellipsoid(parent, ...point, radius, radius, radius, color, surface)
 }
 function lamp(parent, x, y, z, w = 0.28) {
   box(parent, w, 0.19, 0.13, x, y, z, colors.black)
-  box(parent, w * 0.83, 0.13, 0.035, x, y, z + 0.071, '#d3cab0', 0.022)
+  box(parent, w * 0.83, 0.13, 0.035, x, y, z + 0.071, '#d3cab0', 0.022, 'lens')
   for (const side of [-1, 1])
-    box(parent, w * 0.31, 0.086, 0.023, x + side * w * 0.188, y, z + 0.091, '#fff4cc', 0.012)
+    box(parent, w * 0.31, 0.086, 0.023, x + side * w * 0.188, y, z + 0.091, '#fff4cc', 0.012, 'lens')
 }
 // A soft flare on the reflector face sweeps past the viewer once per revolution.
 const beaconFlare = new THREE.Mesh(
@@ -203,8 +262,8 @@ beaconFlare.rotation.x = -0.35
 
 function beacon(parent, x, y, z) {
   segment(parent, [x, y, z], [x, y + 0.07, z], 0.125, colors.black)
-  segment(parent, [x, y + 0.06, z], [x, y + 0.2, z], 0.095, '#ff9625', 'paint', 14, 0.079)
-  ellipsoid(parent, x, y + 0.19, z, 0.08, 0.045, 0.08, '#ffd64c')
+  segment(parent, [x, y + 0.06, z], [x, y + 0.2, z], 0.095, '#ff9625', 'lens', 14, 0.079)
+  ellipsoid(parent, x, y + 0.19, z, 0.08, 0.045, 0.08, '#ffd64c', 'lens')
   const rotor = group(parent, 'beacon reflector', x, y + 0.13, z)
   part(rotor, new THREE.CylinderGeometry(0.084, 0.1, 0.14, 12, 1, true, -1.25, 2.5), '#fff3a0', 0, 0, 0, 'reflector')
   return rotor
@@ -242,18 +301,18 @@ function tracks(parent, halfStraight = 1.33, radius = 0.5, centerX = 1.05, width
     return mesh
   }
   const shoe = new THREE.Group()
-  box(shoe, width + 0.065, 0.046, 0.211, 0, 0, 0, colors.tread, 0, 'metal')
-  box(shoe, width + 0.097, 0.035, 0.047, 0, 0.034, -0.035, '#69766e', 0, 'metal')
+  box(shoe, width + 0.065, 0.046, 0.211, 0, 0, 0, colors.tread, 0, 'shoe')
+  box(shoe, width + 0.097, 0.035, 0.047, 0, 0.034, -0.035, '#69766e', 0, 'shoe')
   const pads = instances(shoe, count * 2, 'moving track pads')
 
   const casting = new THREE.Group()
-  axle(casting, 0, 0, 0, 1, 0.18, '#7b8880')
-  axle(casting, 0.105, 0, 0, 0.81, 0.08, colors.dark)
-  axle(casting, 0.162, 0, 0, 0.51, 0.10, '#8a9588')
-  axle(casting, 0.23, 0, 0, 0.23, 0.09, colors.steel, 'metal', 8)
+  axle(casting, 0, 0, 0, 1, 0.18, '#7b8880', 'bearing').userData.bearingRadius = 1
+  axle(casting, 0.105, 0, 0, 0.81, 0.08, colors.dark, 'bearing').userData.bearingRadius = 1
+  axle(casting, 0.162, 0, 0, 0.51, 0.10, '#8a9588', 'bearing').userData.bearingRadius = 1
+  axle(casting, 0.23, 0, 0, 0.23, 0.09, colors.steel, 'bearing', 8).userData.bearingRadius = 1
   for (let i = 0; i < 5; i++) {
     const a = i * Math.PI * 2 / 5
-    axle(casting, 0.16, 0.66 * Math.cos(a), 0.66 * Math.sin(a), 0.082, 0.046, colors.silver, 'metal', 6)
+    axle(casting, 0.16, 0.66 * Math.cos(a), 0.66 * Math.sin(a), 0.082, 0.046, colors.silver, 'bearing', 6).userData.bearingRadius = 1
   }
   const rollers = instances(casting, 12, 'crawler road wheels')
   const pose = new THREE.Object3D()
@@ -353,11 +412,12 @@ function operatorHead(parent, name, y, z, skin) {
   }
   return head
 }
-function cab(parent, x, floor, z, w, h, depth, body, roof, controls = 'levers') {
+function cab(parent, x, floor, z, w, h, depth, body, roof, probe, controls = 'levers') {
   const cabin = group(parent, 'cab', x, floor, z),
     side = w / 2,
     back = -depth / 2,
     front = depth / 2
+  cabin.userData.probe = probe
   const roofFront = front - 0.16,
     roofBack = back + 0.06
   box(cabin, w + 0.08, 0.24, depth + 0.07, 0, 0.05, 0, body, 0.085)
@@ -483,9 +543,11 @@ function earth(parent, x, y, z, halfWidth, height, halfLength) {
   return load
 }
 function joint(parent, x, y, z, r, w) {
-  axle(parent, x, y, z, r, w, colors.yellowDark, 'paint')
-  axle(parent, x, y, z, r * 0.73, w + 0.085, colors.black)
-  axle(parent, x, y, z, r * 0.37, w + 0.13, colors.silver, 'metal', 12)
+  for (const [radius, width, tint, sides] of [
+    [r, w, colors.yellowDark, 18],
+    [r * 0.73, w + 0.085, colors.black, 18],
+    [r * 0.37, w + 0.13, colors.silver, 12],
+  ]) axle(parent, x, y, z, radius, width, tint, 'bearing', sides).userData.bearingRadius = r
 }
 function ram(parent, start, child, finish, barrelRadius, sleeveLength, telescopic = false) {
   const base = v(start),
@@ -500,7 +562,7 @@ function ram(parent, start, child, finish, barrelRadius, sleeveLength, telescopi
   segment(barrel, [0, sleeveLength - gland, 0], [0, sleeveLength, 0], barrelRadius * 1.13, colors.black)
   axle(barrel, 0, 0, 0, barrelRadius * 0.84, barrelRadius * 2.4, colors.steel, 'metal', 12)
   segment(barrel, [0, gland * 1.5, 0], [0, gland * 2.3, 0], barrelRadius * 1.05, colors.steel)
-  segment(rod, [0, -sleeveLength, 0], [0, 0, 0], barrelRadius * 0.52, colors.silver, 'metal', 12)
+  segment(rod, [0, -sleeveLength, 0], [0, 0, 0], barrelRadius * 0.52, colors.silver, 'chrome', 12)
   axle(rod, 0, 0, 0, barrelRadius * 0.83, barrelRadius * 2.3, colors.steel, 'metal', 12)
   let stage
   if (telescopic) {
@@ -527,9 +589,9 @@ function excavator(root, parts) {
   segment(chassis, [0, 1.05, -0.04], [0, 1.18, -0.04], 0.91, colors.steel, 'metal', 30)
   const upper = group(root, 'slewing house', 0, 1.13, -0.04)
   box(upper, 2.45, 0.29, 2.94, 0, 0.13, -0.04, colors.black, 0.13)
-  box(upper, 2.48, 0.16, 2.8, 0, 0.28, -0.11, colors.yellowDark, 0.075)
+  box(upper, 2.48, 0.16, 2.8, 0, 0.28, -0.11, colors.yellowDark, 0.075, 'impact')
   // The rounded rear counterweight overhangs the revolving frame.
-  box(upper, 2.46, 0.74, 1.27, 0, 0.61, -0.89, colors.yellow, 0.21)
+  box(upper, 2.46, 0.74, 1.27, 0, 0.61, -0.89, colors.yellow, 0.21, 'cast')
   box(upper, 2.27, 0.12, 1.04, 0, 0.97, -0.9, colors.yellowLight, 0.058)
   box(upper, 1.63, 0.18, 0.07, 0, 0.58, -1.527, colors.black, 0.032)
   box(upper, 0.64, 0.07, 0.08, 0, 0.58, -1.563, colors.cream, 0.025)
@@ -555,10 +617,12 @@ function excavator(root, parts) {
   box(upper, 0.67, 0.036, 0.49, -0.55, 1.047, -0.94, colors.yellowDark, 0.018)
   box(upper, 0.6, 0.032, 0.42, -0.55, 1.073, -0.94, colors.yellowLight, 0.015)
   rail(upper, [[-0.7, 1.08, -1.03], [-0.7, 1.145, -1.03], [-0.43, 1.145, -1.03], [-0.43, 1.08, -1.03]], colors.dark, 0.023)
+  marking(upper, 'excavator', 0.82, 0.22, 0, 0.79, -1.528, Math.PI)
+  marking(upper, 'caution', 0.26, 0.13, -0.62, 0.795, -1.528, Math.PI)
   stripes(upper, -1.239, 0.62, -1.27, 3)
   stripes(upper, 1.239, 0.62, -1.31, 2)
   exhaust(upper, 0.94, 0.94, -0.95, 0.63)
-  cab(upper, -0.67, 0.37, 0.25, 0.99, 1.58, 1.38, colors.yellow, colors.yellowLight)
+  cab(upper, -0.67, 0.37, 0.25, 0.99, 1.58, 1.38, colors.yellow, colors.yellowLight, 0)
   parts.beacon = beacon(upper, -0.94, 2.04, -0.12)
   rail(
     upper,
@@ -572,7 +636,7 @@ function excavator(root, parts) {
     colors.silver,
     0.031,
   )
-  box(upper, 0.28, 0.1, 0.91, -1.17, 0.27, 0.31, colors.steel, 0.031)
+  box(upper, 0.28, 0.1, 0.91, -1.17, 0.27, 0.31, colors.steel, 0.031, 'deck')
   rail(
     upper,
     [
@@ -599,7 +663,7 @@ function excavator(root, parts) {
     [0.15, 0.26],
     [-0.18, 0.17],
   ]
-  profile(boom, boomShape, 0.39, 0, 0, 0, colors.yellow, 0.08, 0.045)
+  profile(boom, boomShape, 0.39, 0, 0, 0, colors.yellow, 0.08, 0.045, 'impact')
   profile(
     boom,
     [
@@ -799,7 +863,7 @@ function excavator(root, parts) {
     [-0.33, -0.15],
     [-0.18, 0.05],
   ]
-  profile(bucket, shell, 1.03, 0, 0, 0, colors.black, 0.09, 0.029, 'metal')
+  profile(bucket, shell, 1.03, 0, 0, 0, colors.black, 0.09, 0.029, 'bucket')
   const cheek = [
     [-0.4, -0.05],
     [-0.23, 0.12],
@@ -813,10 +877,10 @@ function excavator(root, parts) {
     [-0.51, -0.34],
   ]
   for (const side of [-1, 1]) {
-    profile(bucket, cheek, 0.063, side * 0.53, 0, 0, colors.tread, 0.07, 0.024, 'metal')
+    profile(bucket, cheek, 0.063, side * 0.53, 0, 0, colors.tread, 0.07, 0.024, 'bucket')
     // Bolt-on side cutters protect the cheek and follow the slope down to the teeth.
     profile(bucket, [[0.08, -0.21], [0.21, -0.31], [0.71, -0.705], [0.66, -0.739], [0.47, -0.66], [0.12, -0.40]],
-      0.034, side * 0.584, 0, 0, colors.steel, 0.017, 0.005, 'metal')
+      0.034, side * 0.584, 0, 0, colors.steel, 0.017, 0.005, 'bucket')
     for (const [z, y] of [[0.183, -0.36], [0.47, -0.602]]) {
       axle(bucket, side * 0.61, y, z, 0.034, 0.025, colors.silver, 'metal', 6)
     }
@@ -840,7 +904,7 @@ function excavator(root, parts) {
       'metal',
     )
   }
-  box(bucket, 1.16, 0.11, 0.21, 0, -0.753, 0.72, colors.steel, 0.036, 'metal')
+  box(bucket, 1.16, 0.11, 0.21, 0, -0.753, 0.72, colors.steel, 0.036, 'bucket')
   for (let i = 0; i < 5; i++)
     profile(
       bucket,
@@ -858,13 +922,13 @@ function excavator(root, parts) {
       colors.silver,
       0.019,
       0.01,
-      'metal',
+      'bucket',
     )
   joint(bucket, 0, 0, 0, 0.14, 0.68)
   // Replaceable wear runners follow the curve around the back of the bucket.
   for (const x of [-0.36, 0, 0.36]) {
     profile(bucket, [[-0.46, -0.13], [-0.545, -0.38], [-0.42, -0.65], [-0.11, -0.835], [0.28, -0.9],
-      [0.33, -0.864], [-0.07, -0.77], [-0.35, -0.61], [-0.48, -0.38]], 0.093, x, 0, 0, colors.steel, 0.024, 0.005, 'metal')
+      [0.33, -0.864], [-0.07, -0.77], [-0.35, -0.61], [-0.48, -0.38]], 0.093, x, 0, 0, colors.steel, 0.024, 0.005, 'bucket')
   }
   // The cylinder acts on a rocker. Its two cheeks and the short bucket link
   // meet on a floating pin, found at the intersection of two equal-radius arcs.
@@ -998,7 +1062,7 @@ function tire(parent, side, x, y, z, radius) {
     [0.31, 0.5],
     [0.31, -0.5],
   ].map(([r, n]) => new THREE.Vector2(r * radius, n * w))
-  const tire = part(wheel, new THREE.LatheGeometry(points, 24), colors.rubber, 0, 0, 0, 'rubber')
+  const tire = part(wheel, new THREE.LatheGeometry(points, 24), colors.rubber, 0, 0, 0, 'tire')
   tire.rotation.z = -Math.PI / 2
   // Paired lugs sweep back across the crown and taper onto each shoulder.
   const block = new THREE.BoxGeometry(1, 1, 1).toNonIndexed()
@@ -1018,11 +1082,11 @@ function tire(parent, side, x, y, z, radius) {
   const lugs = new THREE.BufferGeometry()
   lugs.setAttribute('position', new THREE.Float32BufferAttribute(tread, 3))
   lugs.computeVertexNormals()
-  part(wheel, lugs, colors.tread, 0, 0, 0, 'rubber')
-  axle(wheel, side * w * 0.52, 0, 0, radius * 0.61, 0.052, colors.black)
-  axle(wheel, side * w * 0.575, 0, 0, radius * 0.51, 0.064, colors.cream, 'paint')
-  axle(wheel, side * w * 0.64, 0, 0, radius * 0.3, 0.054, colors.steel)
-  axle(wheel, side * w * 0.71, 0, 0, radius * 0.17, 0.054, colors.dark)
+  part(wheel, lugs, colors.tread, 0, 0, 0, 'tire')
+  axle(wheel, side * w * 0.52, 0, 0, radius * 0.61, 0.052, colors.black, 'hub')
+  axle(wheel, side * w * 0.575, 0, 0, radius * 0.51, 0.064, colors.cream, 'hub')
+  axle(wheel, side * w * 0.64, 0, 0, radius * 0.3, 0.054, colors.steel, 'hub')
+  axle(wheel, side * w * 0.71, 0, 0, radius * 0.17, 0.054, colors.dark, 'hub')
   for (let i = 0; i < 6; i++) {
     const a = (i * Math.PI) / 3
     axle(
@@ -1033,11 +1097,12 @@ function tire(parent, side, x, y, z, radius) {
       radius * 0.067,
       0.028,
       colors.silver,
-      'metal',
+      'hub',
       6,
     )
   }
   wheel.rotation.order = 'YXZ'
+  wheel.rotation.x = z * 1.71 + side
   wheel.userData.radius = radius
   return wheel
 }
@@ -1078,14 +1143,14 @@ function truck(root, parts) {
     box(frame, 0.48, 0.51, 0.075, s * 1.03, 0.47, -2.12, colors.rubber, 0.016, 'rubber')
     box(frame, 0.43, 0.06, 0.033, s * 1.03, 0.66, -2.17, colors.silver, 0.005)
     box(frame, 0.39, 0.2, 0.105, s * 0.86, 0.77, -2.32, colors.dark, 0.036)
-    box(frame, 0.17, 0.123, 0.03, s * 0.82, 0.775, -2.381, '#e34b38', 0.018)
-    box(frame, 0.09, 0.123, 0.03, s * 0.97, 0.775, -2.381, colors.orange, 0.014)
+    box(frame, 0.17, 0.123, 0.03, s * 0.82, 0.775, -2.381, '#e34b38', 0.018, 'lens')
+    box(frame, 0.09, 0.123, 0.03, s * 0.97, 0.775, -2.381, colors.orange, 0.014, 'lens')
   }
   box(frame, 0.51, 0.16, 0.04, 0, 0.77, -2.333, colors.dark, 0.017)
   box(frame, 0.43, 0.093, 0.018, 0, 0.77, -2.36, colors.cream, 0.005)
   const tractor = group(frame, 'truck cab and bonnet')
   box(tractor, 2.06, 0.36, 1.92, 0, 1.09, 1.27, colors.red, 0.14)
-  cab(tractor, 0, 1.23, 0.9, 1.78, 1.29, 1.03, colors.red, colors.cream, 'wheel')
+  cab(tractor, 0, 1.23, 0.9, 1.78, 1.29, 1.03, colors.red, colors.cream, 1, 'wheel')
   box(tractor, 1.82, 0.48, 1.0, 0, 1.32, 1.8, colors.red, 0.14)
   box(tractor, 1.32, 0.105, 0.68, 0, 1.56, 1.81, colors.redLight, 0.05)
   box(tractor, 0.91, 0.26, 0.062, 0, 1.28, 2.29, colors.dark, 0.025)
@@ -1115,14 +1180,8 @@ function truck(root, parts) {
   }
   parts.beacon = beacon(tractor, 0.65, 2.6, 0.65)
   const bed = group(frame, 'tipping bed', 0, 1.18, -2.07)
-  box(bed, 2.25, 0.17, 2.91, 0, 0.025, 1.27, colors.yellowDark, 0.075)
-  box(bed, 2.04, 0.023, 2.72, 0, 0.116, 1.23, '#a8804a', 0.006)
-  // The paths worn into the floor follow the direction the load slides.
-  for (let i = 0; i < 7; i++) {
-    const length = 1.1 + 0.65 * Math.cos(i * 2.1)
-    box(bed, 0.027 + 0.012 * (i % 3), 0.009, length, (i - 3) * 0.253, 0.13,
-      0.07 + 0.5 * length + (i % 3) * 0.16, '#c6a674', 0, 'metal')
-  }
+  box(bed, 2.25, 0.17, 2.91, 0, 0.025, 1.27, colors.yellowDark, 0.075, 'impact')
+  box(bed, 2.04, 0.023, 2.72, 0, 0.116, 1.23, '#977b57', 0.006, 'bed')
   for (const x of [-0.62, 0.62]) {
     box(bed, 0.13, 0.16, 2.49, x, -0.093, 1.19, colors.bed, 0.022)
     box(bed, 0.2, 0.055, 2.51, x, -0.156, 1.19, colors.yellowDark, 0.012)
@@ -1145,7 +1204,7 @@ function truck(root, parts) {
   ]
   for (const side of [-1, 1]) {
     const x = 1.09 * side
-    profile(bed, wall, 0.13, x, 0.037, 0, colors.bed, 0.043, 0.027)
+    profile(bed, wall, 0.13, x, 0.037, 0, colors.bed, 0.043, 0.027, 'wall')
     rail(
       bed,
       [
@@ -1158,6 +1217,7 @@ function truck(root, parts) {
       ],
       colors.yellowLight,
       0.066,
+      'rail',
     )
     for (let i = 0; i < 4; i++) {
       const z = 0.14 + i * 0.61
@@ -1176,12 +1236,17 @@ function truck(root, parts) {
         colors.yellowDark,
         0.025,
         0.014,
+        'wall',
       )
     }
-    box(bed, 0.09, 0.11, 2.67, side * 1.16, 0.12, 1.18, colors.yellowLight, 0.043)
+    box(bed, 0.09, 0.11, 2.67, side * 1.16, 0.12, 1.18, colors.yellowLight, 0.043, 'impact')
   }
+  for (const side of [-1, 1]) {
+    marking(bed, 'truck', 0.355, 0.17, side * 1.185, 0.61, 1.224, side * Math.PI / 2)
+  }
+  marking(frame, 'plate', 0.421, 0.138, 0, 0.77, -2.372, Math.PI)
   const gate = group(bed, 'gravity tailgate', 0, 0.975, -0.205)
-  box(gate, 2.09, 0.88, 0.13, 0, -0.48, 0, colors.bed, 0.043)
+  box(gate, 2.09, 0.88, 0.13, 0, -0.48, 0, colors.bed, 0.043, 'impact')
   box(gate, 2.14, 0.11, 0.17, 0, -0.11, -0.01, colors.yellowLight, 0.03)
   box(gate, 2.13, 0.12, 0.14, 0, -0.85, -0.023, colors.yellowDark, 0.023)
   for (const side of [-1, 1]) {
@@ -1251,7 +1316,7 @@ function dozer(root, parts) {
   const chassis = group(root, 'dozer undercarriage'),
     moveTracks = tracks(chassis, 1.04, 0.47, 0.94, 0.64)
   const body = group(root, 'dozer body')
-  box(body, 2.1, 0.29, 2.64, 0, 1.0, 0, colors.teal, 0.115)
+  box(body, 2.1, 0.29, 2.64, 0, 1.0, 0, colors.teal, 0.115, 'impact')
   box(body, 1.85, 0.56, 1.44, 0, 1.26, -0.53, colors.green, 0.15)
   box(body, 1.49, 0.73, 1.75, 0, 1.4, 0.63, colors.green, 0.14)
   box(body, 1.27, 0.12, 1.4, 0, 1.757, 0.61, colors.greenLight, 0.056)
@@ -1259,7 +1324,7 @@ function dozer(root, parts) {
   for (let i = 0; i < 6; i++)
     box(body, 0.086, 0.446, 0.09, -0.46 + i * 0.185, 1.42, 1.531, colors.teal, 0.028)
   for (const s of [-1, 1]) {
-    box(body, 0.56, 0.14, 2.54, s * 0.98, 1.079, 0, colors.greenLight, 0.064)
+    box(body, 0.56, 0.14, 2.54, s * 0.98, 1.079, 0, colors.greenLight, 0.064, 'deck')
     box(body, 0.036, 0.34, 0.72, s * 0.744, 1.44, 0.78, colors.dark, 0.02)
     for (let i = 0; i < 5; i++)
       box(body, 0.055, 0.34, 0.047, s * 0.77, 1.44, 0.49 + i * 0.14, colors.teal, 0.015).rotation.x = 0.2
@@ -1279,7 +1344,11 @@ function dozer(root, parts) {
     stripes(body, s * 0.929, 1.29, -1.04, 3, colors.cream)
     lamp(body, s * 0.58, 1.66, 1.48, 0.21)
   }
-  cab(body, 0, 1.36, -0.57, 1.41, 1.37, 1.18, colors.green, colors.cream)
+  for (const side of [-1, 1]) {
+    marking(body, 'dozer', 0.39, 0.14, side * 0.747, 1.55, 0.17, side * Math.PI / 2)
+    marking(body, 'step', 0.28, 0.53, side * 1.10, 0.955, -0.4, 0, -Math.PI / 2)
+  }
+  cab(body, 0, 1.36, -0.57, 1.41, 1.37, 1.18, colors.green, colors.cream, 2)
   parts.beacon = beacon(body, -0.54, 2.81, -0.88)
   exhaust(body, 0.51, 1.75, 0.52, 0.68)
   segment(body, [-0.42, 1.79, 0.65], [-0.42, 2.11, 0.65], 0.083, colors.black)
@@ -1357,7 +1426,7 @@ function dozer(root, parts) {
     [0.0, 0.64],
     [0.09, 0.79],
   ]
-  profile(blade, bladeSection, 2.99, 0, 0, 0, colors.green, 0.06, 0.045)
+  profile(blade, bladeSection, 2.99, 0, 0, 0, colors.green, 0.06, 0.045, 'blade')
   for (const side of [-1, 1]) {
     // A broad replaceable corner bit wraps each end of the cutting edge.
     profile(blade, [[-0.18, 0.03], [-0.018, 0.06], [0.20, -0.25], [0.451, -0.34],
@@ -1413,7 +1482,7 @@ function dozer(root, parts) {
     const support = box(blade, 0.065, 0.33, 0.066, x, 0.965, -0.029, colors.teal, 0.011)
     support.rotation.x = -0.29
   }
-  const edge = box(blade, 3.19, 0.14, 0.19, 0, -0.415, 0.31, colors.silver, 0.03, 'metal')
+  const edge = box(blade, 3.19, 0.14, 0.19, 0, -0.415, 0.31, colors.silver, 0.03, 'lip')
   edge.rotation.x = -0.19
   for (let i = 0; i < 7; i++)
     segment(
@@ -1509,9 +1578,10 @@ function forklift(root, parts) {
     blue,
     0.12,
     0.075,
+    'cast',
   )
   box(body, 1.64, 0.15, 0.77, 0, 1.43, -1.03, sky, 0.074)
-  box(body, 1.46, 0.19, 0.16, 0, 0.65, -1.62, navy, 0.07)
+  box(body, 1.46, 0.19, 0.16, 0, 0.65, -1.62, navy, 0.07, 'impact')
   // Recessed cooling grille and a captive recovery pin in the rear casting.
   box(body, 0.93, 0.31, 0.066, 0, 1.08, -1.638, colors.dark, 0.045)
   for (let i = 0; i < 3; i++)
@@ -1528,6 +1598,10 @@ function forklift(root, parts) {
       box(body, 0.16, 0.021, 0.041, s * 0.82, 0.662, -0.21 + i * 0.115, colors.black, 0.004)
     box(body, 0.46, 0.13, 0.98, s * 0.74, 1.05, 0.72, blue, 0.06)
   }
+  for (const side of [-1, 1]) {
+    marking(body, 'forklift', 0.59, 0.22, side * 0.856, 1.09, -0.79, side * Math.PI / 2)
+    marking(body, 'step', 0.19, 0.55, side * 0.80, 0.658, 0.04, 0, -Math.PI / 2)
+  }
   const wheels = []
   for (const s of [-1, 1]) {
     wheels.push(tire(body, s, s * 0.83, 0.543, 0.72, 0.51))
@@ -1536,9 +1610,9 @@ function forklift(root, parts) {
   const roll = animateWheels(wheels, 'rear')
 
   // LPG bottle with clamp straps and valve, across the back of the machine.
-  axle(body, 0, 1.63, -1.08, 0.22, 1.13, colors.cream, 'paint', 20)
+  axle(body, 0, 1.63, -1.08, 0.22, 1.13, colors.cream, 'bottle', 20)
   for (const s of [-1, 1]) {
-    ellipsoid(body, s * 0.56, 1.63, -1.08, 0.11, 0.209, 0.209, colors.cream)
+    ellipsoid(body, s * 0.56, 1.63, -1.08, 0.11, 0.209, 0.209, colors.cream, 'bottle')
     axle(body, s * 0.33, 1.63, -1.08, 0.233, 0.07, colors.steel)
     box(body, 0.08, 0.12, 0.12, s * 0.33, 1.51, -1.28, colors.dark, 0.018)
   }
@@ -1653,7 +1727,7 @@ function forklift(root, parts) {
   box(mast, 1.25, 0.2, 0.24, 0, 0.42, 1.15, colors.black, 0.055)
   segment(mast, [0, 0.47, 1.12], [0, 1.68, 1.12], 0.095, blue, 'paint')
   segment(mast, [0, 1.58, 1.12], [0, 1.73, 1.12], 0.11, colors.black)
-  segment(inner, [0, 1.29, 1.12], [0, pulleyY, 1.12], 0.061, colors.silver)
+  segment(inner, [0, 1.29, 1.12], [0, pulleyY, 1.12], 0.061, colors.silver, 'chrome')
   axle(inner, 0, pulleyY, pulleyZ, 0.065, 0.89, colors.steel)
 
   // Both ends of each leaf chain are pinned. The crosshead travels half as
@@ -1720,7 +1794,7 @@ function forklift(root, parts) {
       colors.steel,
       0.023,
       0.013,
-      'metal',
+      'fork',
     )
   }
   box(carriage, 1.35, 0.11, 0.15, 0, 1.14, 1.37, colors.black, 0.026)
@@ -1762,7 +1836,7 @@ function crane(root, parts) {
   const carrier = group(root, 'rough terrain crane carrier')
   box(carrier, 1.97, 0.41, 3.98, 0, 0.78, 0, colors.black, 0.14)
   box(carrier, 2.18, 0.25, 3.95, 0, 1.01, 0, orange, 0.11)
-  box(carrier, 1.83, 0.13, 3.6, 0, 1.17, 0, colors.steel, 0.055)
+  box(carrier, 1.83, 0.13, 3.6, 0, 1.17, 0, colors.steel, 0.055, 'deck')
   const wheels = [],
     stabilizers = []
   for (const z of [-1.83, 1.83])
@@ -1770,9 +1844,9 @@ function crane(root, parts) {
   for (const s of [-1, 1]) {
     for (const z of [-1.23, 1.23]) {
       wheels.push(tire(carrier, s, s * 1.065, 0.624, z, 0.59))
-      box(carrier, 0.6, 0.13, 1.15, s * 0.99, 1.21, z, orange, 0.058)
+      box(carrier, 0.6, 0.13, 1.15, s * 0.99, 1.21, z, orange, 0.058, 'impact')
     }
-    box(carrier, 0.27, 0.11, 0.75, s * 1.1, 0.64, 0, colors.silver, 0.035, 'metal')
+    box(carrier, 0.27, 0.11, 0.75, s * 1.1, 0.64, 0, colors.silver, 0.035, 'deck')
     for (const z of [-1.83, 1.83]) {
       const arm = group(carrier, 'telescoping stabilizer', s * 1.01, 0, z)
       box(arm, 1.12, 0.159, 0.21, -s * 0.32, 0.8, 0, colors.steel, 0.016, 'metal')
@@ -1780,8 +1854,8 @@ function crane(root, parts) {
       segment(arm, [s * 0.22, 0.43, 0], [s * 0.22, 0.91, 0], 0.085, lightOrange, 'paint')
       segment(arm, [s * 0.22, 0.443, 0], [s * 0.22, 0.505, 0], 0.099, colors.dark)
       const jack = group(arm, 'stabilizer jack', s * 0.22, 0, 0)
-      segment(jack, [0, 0.23, 0], [0, 0.58, 0], 0.051, colors.silver)
-      box(jack, 0.42, 0.09, 0.35, 0, 0.216, 0, colors.black, 0.035)
+      segment(jack, [0, 0.23, 0], [0, 0.58, 0], 0.051, colors.silver, 'chrome')
+      box(jack, 0.42, 0.09, 0.35, 0, 0.216, 0, colors.black, 0.035, 'impact')
       segment(jack, [0, 0.25, 0], [0, 0.29, 0], 0.096, colors.steel, 'metal', 10)
       stabilizers.push({ arm, jack, side: s })
     }
@@ -1812,8 +1886,8 @@ function crane(root, parts) {
   const pivotY = 1.36
   const upper = group(root, 'crane slewing house', 0, pivotY, 0)
   parts.turret = upper
-  box(upper, 1.99, 0.25, 2.68, 0, 0.13, -0.09, red, 0.095)
-  box(upper, 2.02, 0.72, 0.94, 0, 0.53, -1.0, orange, 0.175)
+  box(upper, 1.99, 0.25, 2.68, 0, 0.13, -0.09, red, 0.095, 'impact')
+  box(upper, 2.02, 0.72, 0.94, 0, 0.53, -1.0, orange, 0.175, 'cast')
   box(upper, 1.89, 0.12, 0.77, 0, 0.88, -1.0, lightOrange, 0.046)
   box(upper, 1.4, 0.17, 0.065, 0, 0.56, -1.483, colors.cream, 0.031)
   for (let i = 0; i < 5; i++)
@@ -1823,7 +1897,7 @@ function crane(root, parts) {
   for (let i = 0; i < 6; i++)
     box(upper, 0.057, 0.27, 0.05, 1.039, 0.55, -0.69 + i * 0.127, red, 0.013).rotation.x = 0.12
   exhaust(upper, 0.76, 0.8, -0.81, 0.53)
-  cab(upper, -0.7, 0.29, 0.39, 0.91, 1.38, 1.24, orange, colors.cream)
+  cab(upper, -0.7, 0.29, 0.39, 0.91, 1.38, 1.24, orange, colors.cream, 3)
   parts.beacon = beacon(upper, -0.98, 1.75, 0.02)
   rail(
     upper,
@@ -1867,9 +1941,9 @@ function crane(root, parts) {
     0.046,
   )
   box(boom, 0.67, 0.61, 0.2, 0, 0.015, 2.71, red, 0.045)
-  box(middle, 0.46, 0.43, 2.42, 0, 0.025, 3.19, lightOrange, 0.048)
+  box(middle, 0.46, 0.43, 2.42, 0, 0.025, 3.19, lightOrange, 0.048, 'slide')
   box(middle, 0.52, 0.48, 0.16, 0, 0.025, 4.35, red, 0.035)
-  box(fly, 0.33, 0.31, boomLength - 3.7, 0, 0.026, (boomLength + 3.7) / 2, colors.cream, 0.045)
+  box(fly, 0.33, 0.31, boomLength - 3.7, 0, 0.026, (boomLength + 3.7) / 2, colors.cream, 0.045, 'slide')
   for (const s of [-1, 1]) {
     // Replaceable bronze slider shoes and visible extension marks.
     box(boom, 0.085, 0.106, 0.19, s * 0.264, -0.157, 2.81, colors.black, 0.014)
@@ -1933,6 +2007,10 @@ function crane(root, parts) {
   axle(boom, 0, 0, 0, 0.135, 0.82, colors.black)
   axle(fly, 0, 0, boomLength, 0.143, 0.49, colors.dark)
   axle(fly, 0, 0, boomLength, 0.077, 0.59, colors.silver)
+  for (const side of [-1, 1]) {
+    marking(boom, 'crane', 0.71, 0.24, side * 0.323, 0.015, 2.11, side * Math.PI / 2)
+    marking(upper, 'caution', 0.24, 0.12, side * 0.63, 0.76, -1.472, Math.PI)
+  }
   const piston = ram(upper, [0, 0.26, 0.88], boom, [0, -0.22, 2.01], 0.135, 1.15)
   const drum = group(upper, 'hoist winch drum', 0, 1.09, -1.02)
   axle(drum, 0, 0, 0, 0.195, 0.71, colors.steel)
@@ -1952,11 +2030,11 @@ function crane(root, parts) {
   segment(upper, [0, 1.292, -1.02], [0, 1.15, -0.766], 0.025, colors.dark)
   segment(boom, [0, 0.438, -0.1], [0, 0.37, 2.77], 0.025, colors.dark)
   const boomRope = group(boom, 'top hoist rope', 0, 0.37, 2.77)
-  segment(boomRope, [0, 0, 0], [0, 1, 0], 0.025, colors.dark, 'metal', 8)
+  segment(boomRope, [0, 0, 0], [0, 1, 0], 0.025, colors.dark, 'rope', 8)
 
   const lines = [-0.087, 0.087].map((x) => {
     const line = group(upper, 'hoist cable', x, 0, radius)
-    segment(line, [0, 0, 0], [0, 1, 0], 0.025, colors.dark, 'metal', 8)
+    segment(line, [0, 0, 0], [0, 1, 0], 0.025, colors.dark, 'rope', 8)
     return line
   })
   const hook = group(upper, 'crane hook', 0, 0, radius)
@@ -2064,7 +2142,7 @@ export function createVehicle(type) {
   root.name = type
   const parts = {}
   const animate = builders[type](root, parts)
-  batch(root)
+  batch(root, type)
   const head = root.getObjectByName('cab operator head')
   let lastLookTime = 0, lookIntoTurn = 0
   parts.beacon.add(beaconFlare.clone())

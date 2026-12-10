@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createVehicle } from './vehicles.js'
+import { captureCabReflection, loadVehicleTextures } from './vehicle-materials.js'
 import { createChaseCamera } from './chase-camera.js'
 import { vehicleGroundPose } from './worksite-geometry.js'
 import { createWorld } from './world.js'
@@ -31,6 +32,7 @@ try {
 if (renderer) start()
 
 function start() {
+  loadVehicleTextures()
   renderer.toneMapping = THREE.NeutralToneMapping
   renderer.toneMappingExposure = 1.05
   renderer.shadowMap.enabled = true
@@ -382,6 +384,7 @@ function start() {
     )
   }
 
+  let reflectedLevel
   const previousYaw = {}
   let lastTime,
     time = 0,
@@ -435,6 +438,14 @@ function start() {
         })
       }
       world.update(dt, time, game.ball)
+      if (reflectedLevel !== levelId) {
+        const eye = rigs[game.active].root.position.clone()
+        eye.y += 2.1
+        for (const rig of Object.values(rigs)) rig.root.visible = false
+        captureCabReflection(renderer, scene, eye)
+        for (const rig of Object.values(rigs)) rig.root.visible = true
+        reflectedLevel = levelId
+      }
       const marker = game.marker()
       if (marker?.parking) marker.y += world.groundHeight(marker.x, marker.z)
       mark(marker, time)
