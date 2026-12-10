@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { ballRadius } from './beach-ball.js'
 import { sandPatch } from './sandbox-sand.js'
 import { scoopDepth } from './game.js'
+import { createLevelScenery } from './level-worlds.js'
+import { paintLevelGround } from './level-ground.js'
 import { createProjects } from './projects.js'
 import { createCargo, spanDeckHeight, spanHalfLength } from './cargo.js'
 import { barriers, cones, rockGardens } from './worksite-geometry.js'
@@ -162,6 +164,9 @@ export function createWorld(scene, sandMap) {
   const rng = randomSequence(7205)
   const between = (a, b) => a + (b - a) * rng()
   const cameraObstacles = []
+  const coast = new THREE.Group()
+  coast.name = 'Digger Bay coast'
+  scene.add(coast)
   const fixed = new THREE.Group()
   scene.add(fixed)
   const palette = new Map()
@@ -251,7 +256,9 @@ export function createWorld(scene, sandMap) {
     const z = 2 + Math.sign(Math.sin(t)) * Math.abs(Math.sin(t)) ** 0.84 * 21 * edge
     coastline.push(new THREE.Vector2(x, z))
   }
-  const top = new THREE.Shape(coastline.map((v) => new THREE.Vector2(v.x, -v.y)))
+  const island = new THREE.Shape(coastline.map((v) => new THREE.Vector2(v.x, -v.y)))
+  const mainland = new THREE.Shape().moveTo(-130, -130).lineTo(-130, 130).lineTo(130, 130).lineTo(130, -130)
+  let top = island
   const segments = 48
   function cutRadius(t) {
     return digRadius * (1 + 0.045 * Math.cos(3 * t) + 0.03 * Math.sin(5 * t + 0.3))
@@ -1189,7 +1196,7 @@ export function createWorld(scene, sandMap) {
     [-9, 36, 6.6, 0.33],
   ]) {
     const [x, z] = fromView(u, v),
-      p = group(x, h, z, 0.56, scene)
+      p = group(x, h, z, 0.56, coast)
     p.scale.setScalar(s)
     const left = group(0, 0, 0, 0, p),
       rightWing = group(0, 0, 0, 0, p)
@@ -1287,11 +1294,54 @@ export function createWorld(scene, sandMap) {
   for (const { mat, cast, parts } of batches.values()) {
     const geo = mergeGeometries(parts, false)
     if (!geo) throw new Error('Could not batch yard geometry.')
-    put(scene, geo, mat, 0, 0, 0, cast)
+    put(coast, geo, mat, 0, 0, 0, cast)
     for (const part of parts) part.dispose()
   }
 
+  const shoreObstacles = [...cameraObstacles]
+  const beachMap = sand.map
+  const skies = {
+    free: ['#d0e7f2', '#91caf0', '#4a95dc', '#c0dcec'],
+    sandpit: ['#ffdcba', '#eebcc0', '#8bb8e2', '#f1d6c6'],
+    pond: ['#e6efd3', '#b5dbca', '#83b8c2', '#cfdfc4'],
+    road: ['#f4d6b7', '#bed2de', '#90b3d4', '#d8cec5'],
+    depot: ['#d3e2ef', '#96c8ea', '#5697d1', '#c4d7e2'],
+    bridge: ['#ece8ee', '#b9c9e2', '#879cca', '#c8cbd7'],
+  }
+  let levelId = 'free', scenery, localTime = 0, finishedAt = null
+  function enterDestination(id) {
+    localTime = 0
+    finishedAt = null
+    if (levelId === id) {
+      scenery?.update(0, null)
+      return
+    }
+    if (scenery) {
+      scene.remove(scenery.root)
+      scenery.dispose()
+      if (sand.map !== beachMap) sand.map.dispose()
+    }
+    levelId = id
+    coast.visible = id === 'free'
+    scenery = coast.visible ? null : createLevelScenery(id)
+    if (scenery) scene.add(scenery.root)
+    cameraObstacles.splice(0, cameraObstacles.length, ...(scenery?.obstacles ?? shoreObstacles))
+    top = coast.visible ? island : mainland
+    sand.map = digMat.map = coast.visible ? beachMap : (sandMap ?? paintLevelGround(id, surfaceSize))
+    const [low, mid, high, fog] = skies[id]
+    skyMat.uniforms.low.value.set(low)
+    skyMat.uniforms.mid.value.set(mid)
+    skyMat.uniforms.high.value.set(high)
+    scene.fog.color.set(fog)
+    refreshGround()
+  }
+
   const projects = createProjects(scene)
+  function setProject(id, stage, complete, sites) {
+    projects.setProject(id, stage, complete, sites)
+    if (!complete) finishedAt = null
+    else if (finishedAt === null) finishedAt = localTime
+  }
   const cargoMeshes = new Map()
   function setCargo(items) {
     const present = new Set()
@@ -1320,7 +1370,7 @@ export function createWorld(scene, sandMap) {
       }
     }
   }
-  function resetWorksite() {
+  function resetWorksite(id = levelId) {
     setCargo([])
     sandbox = null
     if (editableSurface) editableSurface.visible = false
@@ -1338,6 +1388,7 @@ export function createWorld(scene, sandMap) {
     pads.count = 0
     fillPile.visible = false
     projects.setProject('free')
+    enterDestination(id)
   }
 
   function update(dt, time, ball) {
@@ -1363,6 +1414,11 @@ export function createWorld(scene, sandMap) {
       beachBall.rotation.set(ball.rollX, 0, ball.rollZ)
     }
     projects.update(time)
+    if (scenery) {
+      localTime += dt
+      scenery.update(localTime, finishedAt)
+      return
+    }
     for (const { p, left, rightWing, x, z, h, phase } of birds) {
       const swing = Math.sin(time * 1.8 + phase) * 0.24
       left.rotation.z = -swing
@@ -1382,7 +1438,7 @@ export function createWorld(scene, sandMap) {
     setCargo,
     groundHeight,
     resetWorksite,
-    setProject: projects.setProject,
+    setProject,
     cameraObstacles,
   }
 }

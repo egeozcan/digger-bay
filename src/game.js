@@ -1,3 +1,4 @@
+import { destinations } from './destinations.js'
 import { createBeachBall, rollBeachBall } from './beach-ball.js'
 import { createSandboxSand, insideSand } from './sandbox-sand.js'
 import {
@@ -74,7 +75,7 @@ const levels = {
     ],
   },
   road: {
-    title: 'Bay Road',
+    title: 'City Road',
     number: 3,
     next: 'depot',
     focus: sites.road[1],
@@ -124,7 +125,7 @@ function localPoint(v, x, z) {
 
 export function createGame(events, initialLevelId = 'sandpit') {
   const fleet = Object.fromEntries(vehicles.map((type) => [type, { type }]))
-  let levelId, level
+  let levelId, level, siteBarriers, siteCones, siteEdges
   const holes = []
   let sand, ball, parkingSpots, lastFreeAction, lastCanEmpty
   let cargo = []
@@ -144,6 +145,9 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (!Object.hasOwn(levels, id)) return
     levelId = id
     level = levels[id]
+    siteBarriers = id === 'free' ? barriers : []
+    siteCones = id === 'free' ? cones : []
+    siteEdges = destinations[id]?.edges ?? rockGardens
     for (const [i, type] of vehicles.entries()) {
       const [x, z, yaw] = start[i]
       Object.assign(fleet[type], { x, z, yaw, loaded: false, speed: 0, cargoKind: null, beaconOn: false })
@@ -217,6 +221,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
       x <= bounds.maxX &&
       z >= bounds.minZ &&
       z <= bounds.maxZ &&
+      (levelId === 'free' || siteEdges.every(([cx, cz]) =>
+        Math.hypot(x - cx, z - cz) >= 1.4 + radius[type] + margin)) &&
       vehicles.every(
         (other) =>
           other === type ||
@@ -229,11 +235,11 @@ export function createGame(events, initialLevelId = 'sandpit') {
   // firm ground and measure parked equipment in its actual orientation.
   function travelClearance(x, z, type, dockingItem) {
     let space = Infinity
-    for (const edge of barriers) {
+    for (const edge of siteBarriers) {
       space = Math.min(space, distanceToFootprint(x, z, edge, 1.3, 0.33))
     }
-    for (const [cx, cz, scale] of cones) space = Math.min(space, Math.hypot(x - cx, z - cz) - 0.39 * scale)
-    for (const [cx, cz] of rockGardens) space = Math.min(space, Math.hypot(x - cx, z - cz) - 1.6)
+    for (const [cx, cz, scale] of siteCones) space = Math.min(space, Math.hypot(x - cx, z - cz) - 0.39 * scale)
+    for (const [cx, cz] of siteEdges) space = Math.min(space, Math.hypot(x - cx, z - cz) - 1.6)
     const bridgeOpen = levelId === 'bridge' && stage === level.jobs.length
     const center = sites.bridge.destination
     const onBridge =
@@ -326,8 +332,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
   function openGround(point, margin = 0.4) {
     const { x, z } = point
     if (!insideSand(point, margin)) return false
-    if (barriers.some(b => distanceToFootprint(x, z, b, 1.3, 0.33) <= margin)) return false
-    if (rockGardens.some(([cx, cz]) => Math.hypot(x - cx, z - cz) <= 1.2 + margin)) return false
+    if (siteBarriers.some(b => distanceToFootprint(x, z, b, 1.3, 0.33) <= margin)) return false
+    if (siteEdges.some(([cx, cz]) => Math.hypot(x - cx, z - cz) <= 1.2 + margin)) return false
     return vehicles.every(type => type === active || distanceToFootprint(x, z, fleet[type], ...halfFootprint[type]) > margin) &&
       cargo.every(item => item.carried || distanceToFootprint(x, z, item, ...cargoFootprints[item.kind]) > margin)
   }
@@ -715,8 +721,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
       if (sand && Math.abs(sand.heightAt(pose.x, pose.z)) > 0.2) return false
       if (holes.some(h => distanceToFootprint(h.x, h.z, pose, ...size) < 2.2)) return false
       if (parked.some(v => footprintsOverlap(pose, size, v, halfFootprint[v.type]))) return false
-      if (barriers.some(b => footprintsOverlap(pose, size, b, [1.3, 0.33]))) return false
-      if (rockGardens.some(([x, z]) => distanceToFootprint(x, z, pose, ...size) < 1.3)) return false
+      if (siteBarriers.some(b => footprintsOverlap(pose, size, b, [1.3, 0.33]))) return false
+      if (siteEdges.some(([x, z]) => distanceToFootprint(x, z, pose, ...size) < 1.3)) return false
       return cargo.every(item => item.carried || !footprintsOverlap(pose, size, item, cargoFootprints[item.kind]))
     }
     function findBerth(type) {

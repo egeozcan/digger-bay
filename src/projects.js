@@ -165,7 +165,7 @@ export function createProjects(scene) {
   })
   pond.add(duck)
 
-  const road = project('Bay road')
+  const road = project('City road')
   const unfinished = model('Chalk guides and gravel', ({ box, stone }) => {
     for (const side of [-1, 1])
       for (let i = 0; i < 4; i++) {

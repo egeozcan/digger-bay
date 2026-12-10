@@ -1,4 +1,5 @@
 import './style.css'
+import { destinations } from './destinations.js'
 
 const machines = [
   { id: 'excavator', name: 'Digger', label: 'Excavator' },
@@ -23,7 +24,7 @@ const actionNames = {
 const levelNames = {
   sandpit: 'Sandpit',
   pond: 'Duck Pond',
-  road: 'Bay Road',
+  road: 'City Road',
   depot: 'Supply Depot',
   bridge: 'Bridge Build',
   free: 'Free Play',
@@ -33,7 +34,7 @@ function icon(paths, viewBox = '0 0 32 32') {
   return `<svg viewBox="${viewBox}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`
 }
 
-// Each project uses the same illustration on the job card and in the chooser.
+// The job card illustrates the project. The chooser shows the place where it happens.
 const levelArt = {
   sandpit: icon(
     '<ellipse cx="32" cy="51" rx="27" ry="5" fill="#e2bb79" stroke="none"/><g stroke="#9e662e" stroke-width="2"><path fill="#edb65f" d="m9 47 2-23h5v4h4v-4h5l1 24Zm29 1 1-24h5v4h4v-4h5l2 24Z"/><path fill="#ffce73" d="m21 49 2-31h5v4h5v-4h5l2 31Z"/><path fill="#a76b38" d="M27 49v-7a4 4 0 0 1 8 0v7"/><path d="M31 17V4" stroke="#546463"/><path fill="#f37856" stroke="#bc5739" d="m32 4 12 3-12 5Z"/></g><path stroke="#f8d995" stroke-width="2" d="M13 33h6m22 3h7m-22-9h7"/><g stroke="#945a3f" stroke-width="1.8"><path fill="#f08559" d="M43 40h15l-2 12H46Z"/><path d="M46 39c0-8 9-8 9 0" fill="none"/></g>',
@@ -136,6 +137,7 @@ const directionGlyph = icon(
   '<path d="m6 22 10-17 10 17-10-4Z" fill="#58b9ab" fill-opacity=".72" stroke="#fffcee" stroke-width="1.8"/><path d="m10 25 6-2.5 6 2.5" stroke="#fffcee" stroke-width="2.1"/>',
 )
 
+const destinationPicture = id => new URL(`./destinations/${id}.webp`, import.meta.url).href
 const portrait = (type) => new URL(`./portraits/${type}.webp`, import.meta.url).href
 const stepLabel = (index, total) => `Step ${Math.min(index + 1, total)} of ${total}`
 const titleForSound = (muted) => (muted ? 'Turn sound on' : 'Mute sound')
@@ -153,6 +155,7 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
         <div class="job-summary">
           <div class="project-picture" aria-hidden="true"><span class="project-art"></span><span class="project-badge"></span></div>
           <div class="job-copy">
+            <span class="world-name" hidden></span>
             <strong class="project-title"></strong>
             <div class="job-line"><span class="job-picto" aria-hidden="true"></span><span class="job-title"></span></div>
             <div class="job-progress"></div>
@@ -210,11 +213,14 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
           ${Object.entries(levelNames)
             .map(
               ([id, name], index) => `
-            <button type="button" class="level-choice" data-level="${id}" aria-label="${name}">
-              <span class="level-illustration" aria-hidden="true">${levelArt[id]}</span>
+            <button type="button" class="level-choice" data-level="${id}" aria-label="${destinations[id] ? name + ' at ' + destinations[id].name : name}">
+              ${destinations[id]
+                ? `<img class="destination-picture" src="${destinationPicture(id)}" alt="">`
+                : `<span class="level-illustration" aria-hidden="true">${levelArt[id]}</span>`}
               <span class="level-choice-badge" aria-hidden="true">${id === 'free' ? '∞' : index + 1}</span>
               <span class="level-replay" aria-hidden="true">${icons.replay}</span>
               <span class="level-name">${name}</span>
+              ${destinations[id] ? '<span class="world-name">' + destinations[id].name + '</span>' : ''}
             </button>`,
             )
             .join('')}
@@ -350,6 +356,9 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
     ) {
       const card = find('job-card')
       card.dataset.level = levelId
+      const worldName = find('world-name')
+      worldName.textContent = destinations[levelId]?.name ?? ''
+      worldName.hidden = !worldName.textContent
       find('job-line').hidden = jobProgress.hidden = levelId === 'free'
       card.classList.toggle('project-complete', complete)
       find('project-title').textContent = levelTitle || levelNames[levelId]

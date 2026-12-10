@@ -1,0 +1,553 @@
+import * as THREE from 'three'
+import { createPaintedProp as model } from './cargo.js'
+import { destinations } from './destinations.js'
+import { sites } from './game.js'
+
+const tau = Math.PI * 2
+const cream = '#fff0d0'
+const dark = '#344f59'
+const seaGreen = '#398d8a'
+const coral = '#df6654'
+const gold = '#e9b151'
+
+// Repeated props share one geometry and draw call. Level changes release the outgoing scenery.
+export function createLevelScenery(id) {
+  const root = new THREE.Group()
+  root.name = destinations[id].name
+  const obstacles = []
+  function place(prop, placements, radius = 0, height = 0) {
+    const mesh = placements.length === 1 ? prop : new THREE.InstancedMesh(prop.geometry, prop.material, placements.length)
+    mesh.name = prop.name
+    mesh.castShadow = mesh.receiveShadow = true
+    const pose = new THREE.Object3D()
+    placements.forEach(([x, z, yaw = 0, scale = 1, y = 0], i) => {
+      pose.position.set(x, y, z)
+      pose.rotation.y = yaw
+      pose.scale.setScalar(scale)
+      pose.updateMatrix()
+      if (mesh.isInstancedMesh) mesh.setMatrixAt(i, pose.matrix)
+      else mesh.applyMatrix4(pose.matrix)
+      if (radius) obstacles.push({ x, z, radius: radius * scale, height: y + height * scale })
+    })
+    root.add(mesh)
+    return mesh
+  }
+  const builders = { sandpit: pier, pond: marsh, road: city, depot: airport, bridge: mountains }
+  const update = builders[id](root, place, destinations[id].edges)
+  update(0, null)
+  const clouds = model('Cloud bank', ({ stone }) => {
+    for (const [x, y, w, h] of [[-3, 0, 2.8, 0.9], [-0.8, 0.6, 2.7, 1.65], [1.4, 1, 2.2, 1.95], [3.7, 0, 2.8, 1.1]]) {
+      stone('#fff5df', x, y, 0, w, h, w * 0.72, x)
+    }
+  })
+  place(clouds, Array.from({ length: 12 }, (_, i) => {
+    const a = i * tau / 12
+    return [72 * Math.cos(a), 72 * Math.sin(a), a, 1 + (i % 3) * 0.46, 9 + (i % 4) * 2.8]
+  })).castShadow = false
+  function dispose() {
+    const geometries = new Set()
+    root.traverse(node => {
+      if (node.isInstancedMesh) node.dispose()
+      if (node.geometry) geometries.add(node.geometry)
+    })
+    geometries.forEach(geo => geo.dispose())
+  }
+  return { root, obstacles, update, dispose }
+}
+
+function pier(root, place, edges) {
+  const wheel = new THREE.Group()
+  wheel.name = 'Ferris wheel'
+  wheel.position.set(-31, 0, 1)
+  wheel.rotation.y = 1.1
+  wheel.scale.setScalar(0.66)
+  root.add(wheel)
+  const hub = 8.8, radius = 7.6
+  wheel.add(model('Wheel trestles', ({ box, beam, tube }) => {
+    box('#b78461', 0, 0.21, 0, 11.6, 0.42, 5.2)
+    for (const side of [-1, 1]) {
+      for (const foot of [-4.3, 4.3]) {
+        box(cream, foot, 0.55, side * 1.95, 1.2, 0.4, 0.92)
+        beam(seaGreen, [foot, 0.73, side * 1.95], [0, hub, side * 1.25], 0.24)
+      }
+      beam('#76bdb0', [-3.1, 2.8, side * 1.76], [3.1, 2.8, side * 1.76], 0.12)
+    }
+    tube(gold, 0, hub, 0, 0.42, 0.42, 3.3, Math.PI / 2)
+  }))
+  const rim = model('Wheel spokes', ({ hoop, beam, tube }) => {
+    for (const z of [-0.76, 0.76]) {
+      hoop(coral, 0, 0, z, radius, 0.16)
+      hoop(gold, 0, 0, z, radius - 0.68, 0.086)
+      for (let i = 0; i < 12; i++) {
+        const a = i * tau / 12
+        beam(cream, [0, 0, z], [radius * Math.cos(a), radius * Math.sin(a), z], 0.07)
+        tube(gold, radius * Math.cos(a), radius * Math.sin(a), 0, 0.11, 0.11, 1.8, Math.PI / 2)
+      }
+    }
+    tube(coral, 0, 0, 0, 0.72, 0.72, 2.18, Math.PI / 2)
+  })
+  rim.position.y = hub
+  wheel.add(rim)
+  const cabins = [coral, '#59a8aa', gold].map(tint => model('Wheel gondola', ({ box, tube }) => {
+    box(tint, 0, -0.75, 0, 1.42, 0.64, 1.28)
+    for (const x of [-0.6, 0.6]) for (const z of [-0.52, 0.52]) {
+      tube(cream, x, -0.21, z, 0.04, 0.04, 0.61)
+    }
+    box(tint, 0, 0.11, 0, 1.51, 0.14, 1.35)
+  }))
+  const baskets = Array.from({ length: 12 }, (_, i) => {
+    const cabin = cabins[i % 3].clone()
+    wheel.add(cabin)
+    return cabin
+  })
+  function booth(color) {
+    return model('Striped midway booth', ({ box, tube, globe }) => {
+      box(color, 0, 1.05, 0, 3.45, 2.1, 2.3)
+      box(dark, 0, 1.48, 1.16, 2.81, 0.93, 0.08)
+      box(cream, 0, 1, 1.35, 3.34, 0.13, 0.46)
+      for (let i = 0; i < 9; i++) {
+        const x = (i - 4) * 0.43
+        box(i % 2 ? color : cream, x, 2.28, 0.1, 0.43, 0.16, 3.1, 0.09)
+        box(i % 2 ? color : cream, x, 2.05, 1.62, 0.43, 0.27, 0.12)
+      }
+      for (let i = 0; i < 4; i++) globe([gold, coral, '#72bdb8', cream][i], i * 0.44 - 0.66, 1.25, 1.18, 0.17, 0.19, 0.14)
+      tube(gold, 0, 2.93, 0, 0.07, 0.07, 1.1)
+      globe(color, 0, 3.54, 0, 0.43, 0.43, 0.23)
+    })
+  }
+  place(booth(coral), [[-10, 20, Math.PI, 1.25], [-34, -6.5, 1.4], [23, 8, -1.6, 1.24]], 2, 3.6)
+  place(booth(seaGreen), [[-4.5, 20, Math.PI, 1.25], [-34, 8, 1.6], [23, 2.6, -1.6, 1.24]], 2, 3.6)
+  const flags = model('Midway bunting', ({ tube, beam, face, globe }) => {
+    for (const x of [-4.8, 4.8]) {
+      tube('#bd855c', x, 2.55, 0, 0.095, 0.13, 5.1)
+      globe(gold, x, 5.15, 0, 0.19, 0.19, 0.19)
+    }
+    const y = x => 4.18 + 0.9 * (x / 4.8) ** 2
+    for (let i = 0; i < 9; i++) {
+      const x = -4.8 + i * 9.6 / 9, end = x + 9.6 / 9
+      beam(dark, [x, y(x), 0], [end, y(end), 0], 0.026)
+      const a = [x + 0.15, y(x + 0.15), 0], b = [end - 0.12, y(end - 0.12), 0], c = [x + 0.7, y(x) - 0.79, 0.13]
+      const tint = [coral, cream, seaGreen, gold][i % 4]
+      face(tint, a, b, c)
+      face(tint, c, b, a)
+    }
+  })
+  place(flags, [[5, 18], [14.65, 18], [-19.5, -4, 1.43], [-19.5, 6, 1.7]])
+  const islands = model('Barrier island', ({ stone, tube, globe }) => {
+    stone('#d1b594', 0, -0.67, 0, 9.5, 1.84, 5.1)
+    stone('#91ac8b', -0.5, 0.1, 0.1, 7.8, 1.31, 4.4)
+    for (const x of [-3.1, -1, 2.6]) {
+      tube('#947a60', x, 1.63, 0, 0.11, 0.18, 1.38)
+      globe('#7da389', x, 2.66 + x * 0.12, 0, 1.14, 1.52, 1.12)
+    }
+  })
+  place(islands, [[-62, -23, -0.7, 1.2], [-55, 28, 0.7, 1.2], [-6, 61], [47, 36, 0.8, 1.4], [42, -38], [-9, -54, 2.1, 1.7]])
+  const umbrella = model('Beach parasol', ({ tube, face, box }) => {
+    tube('#9c7658', 0, 1.3, 0, 0.047, 0.067, 2.6)
+    for (let i = 0; i < 10; i++) {
+      const a = i * tau / 10, b = (i + 1) * tau / 10
+      const edge = angle => [1.32 * Math.cos(angle), 2.24, 1.32 * Math.sin(angle)]
+      face(i % 2 ? coral : cream, [0, 2.84, 0], edge(b), edge(a))
+    }
+    tube('#c9925e', 0, 1.02, 0, 0.86, 0.86, 0.15)
+    for (const x of [-0.9, 0.9]) box('#c7966c', x, 0.48, 0, 0.42, 0.19, 1.25)
+  })
+  place(umbrella, [...edges, [-9, -15], [6, -15], [16, 12]], 1.32, 2.85)
+  return time => {
+    const angle = time * 0.115
+    rim.rotation.z = angle
+    baskets.forEach((cab, i) => {
+      const a = angle + i * tau / baskets.length
+      cab.position.set(radius * Math.cos(a), hub + radius * Math.sin(a), 0)
+    })
+  }
+}
+
+function marsh(root, place, edges) {
+  const willow = model('Willow tree', ({ tube, beam, stone }) => {
+    tube('#80684b', 0, 2.1, 0, 0.27, 0.51, 4.2, 0, 0, 0.07)
+    for (let i = 0; i < 8; i++) {
+      const a = i * 2.4, x = 1.45 * Math.cos(a), z = 1.45 * Math.sin(a)
+      beam('#826a4e', [0, 2.1, 0], [x, 4.2, z], 0.14)
+      stone(['#78964e', '#93ac5d', '#a8bb67'][i % 3], x, 4.55 + 0.45 * Math.sin(i), z, 1.75, 1.36, 1.5, a)
+      stone('#88a45b', x * 1.55, 3.35, z * 1.53, 0.62, 1.38, 0.65, a)
+    }
+  })
+  const trees = [[-18, 11], [-21, -11], [17.6, 17], [20, 1], [1, 21], [-10, -16], [13, -16]]
+  for (let i = 0; i < 28; i++) {
+    const a = i * tau / 28
+    trees.push([42 * Math.cos(a), 42 * Math.sin(a), a, 0.85 + (i % 4) * 0.22])
+  }
+  place(willow, trees, 2.7, 6)
+  const reeds = model('Cattail bed', ({ stone, beam, globe }) => {
+    stone('#859d66', 0, 0.09, 0, 1.47, 0.22, 1.12)
+    for (let i = 0; i < 11; i++) {
+      const x = Math.cos(i * 2.4) * (0.25 + i * 0.066), z = Math.sin(i * 2.4) * 0.75
+      const y = 1 + 0.38 * Math.sin(i)
+      beam('#698547', [x, 0.1, z], [x + 0.12, y, z], 0.033)
+      globe('#8e6243', x + 0.12, y, z, 0.075, 0.18, 0.075)
+      beam('#94ac55', [x, 0.1, z], [x - 0.32, y * 0.65, z + 0.16], 0.059)
+    }
+  })
+  place(reeds, [...edges, ...Array.from({ length: 22 }, (_, i) => {
+    const a = i * tau / 22
+    return [25 * Math.cos(a), 24 * Math.sin(a) + 2, a, 0.85 + 0.16 * (i % 3)]
+  })])
+  const mill = new THREE.Group()
+  mill.position.set(-23, 0, 2)
+  mill.rotation.y = 1.28
+  mill.scale.setScalar(0.83)
+  root.add(mill)
+  mill.add(model('Marsh drainage mill', ({ tube, box }) => {
+    tube('#c99e78', 0, 3.5, 0, 1.59, 2.37, 7, 0, 0, 0, 16)
+    tube(coral, 0, 7.75, 0, 0.12, 2.06, 1.75)
+    for (const y of [2.4, 4.7]) {
+      box(cream, 0, y, 1.95 - y * 0.09, 0.67, 0.81, 0.33)
+      box('#568187', 0, y, 2.12 - y * 0.09, 0.47, 0.58, 0.08)
+    }
+    tube('#8b6950', 0, 1.04, 0, 2.48, 2.51, 0.25)
+  }))
+  const sails = model('Windmill sails', ({ beam, box, globe }) => {
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2, c = Math.cos(a), s = Math.sin(a)
+      beam('#836548', [0, 0, 0], [c * 4.8, s * 4.8, 0], 0.087)
+      box(cream, c * 3.11 - s * 0.31, s * 3.11 + c * 0.31, 0, 3.35, 0.65, 0.12, 0, 0, a)
+      for (let j = 0; j < 5; j++) {
+        const r = 1.68 + j * 0.69
+        box('#c19b6d', c * r - s * 0.31, s * r + c * 0.31, 0.07, 0.055, 0.65, 0.08, 0, 0, a)
+      }
+    }
+    globe(gold, 0, 0, 0.16, 0.4, 0.4, 0.24)
+  })
+  sails.position.set(0, 6.7, 2.28)
+  mill.add(sails)
+  const walk = model('Marsh boardwalk', ({ box, tube }) => {
+    for (let i = -10; i <= 10; i++) box(i % 3 ? '#af8c61' : '#c29c72', i * 0.49, 0.63, 0, 0.46, 0.19, 1.94)
+    for (const x of [-4.9, 0, 4.9]) for (const z of [-0.92, 0.92]) tube('#916e4f', x, 0.91, z, 0.075, 0.095, 1.82)
+    box('#c9a677', 0, 1.64, 0.92, 10.1, 0.09, 0.09)
+  })
+  place(walk, [[-19.8, 9.4, Math.PI / 2], [-19.8, -0.9, Math.PI / 2], [6, 22], [16.3, 22]])
+  const ducks = model('Marsh mallards', ({ globe }) => {
+    for (const [x, z, s] of [[0, 0, 1], [-1, -0.75, 0.72], [-1.6, 0.25, 0.68]]) {
+      globe('#ab8966', x, 0.2 * s, z, 0.56 * s, 0.27 * s, 0.29 * s)
+      globe('#46806d', x + 0.37 * s, 0.52 * s, z, 0.23 * s, 0.26 * s, 0.22 * s)
+      globe(gold, x + 0.6 * s, 0.48 * s, z, 0.16 * s, 0.055 * s, 0.09 * s)
+    }
+  })
+  root.add(ducks)
+  return time => {
+    sails.rotation.z = time * 0.32
+    ducks.position.set(4 + 5.2 * Math.sin(time * 0.13), 0.02, 25 + 1.7 * Math.cos(time * 0.13))
+    ducks.rotation.y = Math.atan2(1.7 * Math.sin(time * 0.13), 5.2 * Math.cos(time * 0.13))
+  }
+}
+
+function city(root, place, edges) {
+  const fronts = ['#ce846b', '#e3b66b', '#89a9a0', '#a28f9d']
+  function shop(i) {
+    return model('Tramway shopfront', ({ box, tube }) => {
+      const wall = fronts[i], floors = 2 + i % 2, h = 2.85 + floors * 1.65
+      box(wall, 0, h / 2, 0, 5.85, h, 5.1)
+      box(cream, 0, h, 0, 6.05, 0.25, 5.35)
+      box(wall, 0, h + 0.26, 0, 5.76, 0.31, 5.02)
+      box('#ccbba5', 1.2, h + 0.58, -0.5, 1.46, 0.5, 1.1)
+      for (let floor = 0; floor < floors; floor++) {
+        const y = 3.49 + floor * 1.64
+        for (const x of [-1.87, 0, 1.87]) {
+          box('#f1d9ae', x, y, 2.56, 1.17, 1.32, 0.12)
+          box('#526e79', x, y, 2.635, 0.93, 1.13, 0.065)
+          box('#e4cda9', x, y + 0.15, 2.68, 0.94, 0.076, 0.065)
+          box(cream, x, y - 0.66, 2.65, 1.31, 0.12, 0.23)
+        }
+      }
+      box('#f1dfb8', 0, 1.12, 2.59, 5.36, 2.23, 0.13)
+      box('#577b82', -0.67, 1.21, 2.69, 3.42, 1.35, 0.11)
+      box('#476772', 1.72, 0.98, 2.7, 0.96, 1.95, 0.11)
+      for (let j = 0; j < 10; j++) {
+        const tint = j % 2 ? ['#a65040', '#587b67', '#477e8c', '#9d6d51'][i] : cream
+        box(tint, (j - 4.5) * 0.55, 2.49, 2.89, 0.55, 0.13, 1.06, 0.21)
+        box(tint, (j - 4.5) * 0.55, 2.28, 3.39, 0.55, 0.22, 0.1)
+      }
+      tube('#8e715a', -2.12, h + 0.6, -1.32, 0.16, 0.16, 0.96)
+    })
+  }
+  for (let i = 0; i < 4; i++) {
+    place(shop(i), [
+      [-20.25 + i * 6.45, 28.7, Math.PI], [5.55 + i * 6.45, 28.7, Math.PI],
+      [26.9, -10 + i * 7.6, -Math.PI / 2], [-27, -10 + i * 7.6, Math.PI / 2],
+      [-13 + i * 8.3, -23.5, 0],
+    ], 3.4, 8)
+  }
+  for (let i = 0; i < 3; i++) {
+    const tower = model('Downtown skyline', ({ box, tube }) => {
+      const h = 11 + i * 3.5, w = 5.7 + i
+      box(['#84949f', '#9a979a', '#7e9ca4'][i], 0, h / 2, 0, w, h, w)
+      box('#a7acaa', 0, h + 0.9, 0, w - 0.9, 1.8, w - 0.9)
+      box('#879398', 0, h + 2.1, 0, w - 2.1, 1, w - 2.1)
+      for (let y = 1.5; y < h; y += 1.7) {
+        for (const side of [-1, 1]) {
+          box('#607d8b', 0, y, side * w / 2, w - 0.7, 0.65, 0.09)
+          box('#6e8793', side * w / 2, y, 0, 0.09, 0.65, w - 0.7)
+        }
+      }
+      if (i === 2) tube('#75828a', 0, h + 4.1, 0, 0.055, 0.12, 3.8)
+    })
+    place(tower, Array.from({ length: 10 }, (_, j) => {
+      const a = (3 * j + i) * tau / 30
+      return [53 * Math.cos(a), 51 * Math.sin(a), a, 0.8 + (j % 4) * 0.12]
+    }))
+  }
+  const planter = model('Street planter', ({ box, stone, tube }) => {
+    box('#aba69a', 0, 0.25, 0, 1.9, 0.5, 1.65)
+    box('#d3cbbb', 0, 0.53, 0, 2, 0.12, 1.75)
+    box('#815f46', 0, 0.60, 0, 1.72, 0.035, 1.48)
+    tube('#8e7056', 0, 1.36, 0, 0.115, 0.15, 1.68)
+    stone('#659572', 0, 2.56, 0, 1.11, 1.27, 1.05)
+    stone('#84aa78', -0.24, 3.14, 0.04, 0.85, 0.93, 0.77)
+  })
+  place(planter, [...edges, [-16, 14], [16, 13], [14, -11], [-17, -10]], 1.15, 4)
+  const rail = model('Streetcar rails', ({ box }) => {
+    for (const z of [-0.73, 0.73]) {
+      box('#50575a', 0, 0.017, z, 102, 0.034, 0.16)
+      box('#b1b1a6', 0, 0.04, z, 102, 0.03, 0.07)
+    }
+  })
+  place(rail, [[0, 22.95]])
+  const tram = model('City streetcar', ({ box, tube, beam }) => {
+    box('#354f50', 0, 0.47, 0, 6.5, 0.53, 1.8)
+    box(coral, 0, 1.42, 0, 6.95, 1.49, 2.05)
+    box(cream, 0, 2.18, 0, 6.79, 1.12, 1.99)
+    box('#614f4a', 0, 2.8, 0, 7.16, 0.2, 2.21)
+    box('#aba496', 0, 2.96, 0, 4.75, 0.18, 1.41)
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 7; i++) box('#4b7078', (i - 3) * 0.88, 2.21, side, 0.72, 0.8, 0.045)
+      box('#54717b', side * 3.41, 2.22, 0, 0.08, 0.79, 1.52)
+      box(gold, 0, 1.58, side * 1.04, 6.85, 0.1, 0.046)
+      tube(cream, side * 3.49, 1.17, 0, 0.16, 0.16, 0.09, 0, 0, Math.PI / 2)
+    }
+    beam(dark, [-0.8, 3.07, 0], [1.01, 4.35, 0], 0.056)
+    beam(dark, [1.01, 4.35, 0], [-0.55, 4.93, 0], 0.056)
+  })
+  root.add(tram)
+  const pole = model('Tram wire mast', ({ tube, beam }) => {
+    tube('#657675', 0, 2.68, 0, 0.081, 0.14, 5.36)
+    beam('#616d6d', [0, 5.3, 0], [0, 5, -2.5], 0.065)
+  })
+  place(pole, [[-34, 25.4], [-17, 25.4], [0, 25.4], [17, 25.4], [34, 25.4]])
+  place(model('Tram contact wire', ({ box }) => box('#736f66', 0, 4.95, 0, 104, 0.038, 0.036)), [[0, 22.95]])
+  const crossings = [[sites.road[0].x - 2.8, -12.9], [sites.road[0].x + 2.8, 17.4, Math.PI]]
+  place(model('Crossing signals', ({ tube, box }) => {
+    tube('#5d706b', 0, 1.34, 0, 0.085, 0.14, 2.68)
+    box(dark, 0, 2.87, 0, 0.58, 1.39, 0.42)
+    for (const y of [2.51, 2.87, 3.23]) tube('#293f45', 0, y, 0.218, 0.154, 0.154, 0.07, Math.PI / 2)
+  }), crossings)
+  const lamps = [[gold, 2.87], ['#73d99b', 2.51]].map(([color, y]) =>
+    place(model('Crossing light', ({ globe }) => globe(color, 0, y, 0.27, 0.14, 0.14, 0.065)), crossings))
+  return (time, finishedAt) => {
+    tram.position.set(38 * Math.sin(time * 0.075), 0, 22.95)
+    lamps[0].visible = finishedAt === null
+    lamps[1].visible = finishedAt !== null
+  }
+}
+
+function airport(root, place, edges) {
+  const tower = model('Airport control tower', ({ box, tube, globe }) => {
+    tube('#bbc4be', 0, 4.6, 0, 1.1, 1.56, 9.2, 0, 0, 0, 8)
+    tube(seaGreen, 0, 7.51, 0, 1.23, 1.27, 0.39, 0, 0, 0, 8)
+    tube(cream, 0, 9.39, 0, 2.35, 1.18, 0.82, 0, 0, 0, 8)
+    tube('#518694', 0, 10.51, 0, 2.59, 2.22, 1.51, 0, 0, 0, 8)
+    tube('#eef1dc', 0, 11.39, 0, 2.72, 2.8, 0.31, 0, 0, 0, 8)
+    tube('#648089', 0, 11.63, 0, 2.18, 2.72, 0.21, 0, 0, 0, 8)
+    for (let i = 0; i < 8; i++) {
+      const a = i * tau / 8
+      box('#d7e2d7', 2.34 * Math.sin(a), 10.53, 2.34 * Math.cos(a), 0.12, 1.6, 0.2, 0, a)
+    }
+    tube(dark, 0.57, 12.45, -0.4, 0.049, 0.089, 1.7)
+    globe(coral, 0.57, 13.31, -0.4, 0.13, 0.13, 0.13)
+  })
+  place(tower, [[-7.9, 36.1, 0, 0.78]], 2.8, 13.4)
+  const terminal = model('Glass terminal', ({ box, tube }) => {
+    box('#afc6c6', 0, 2.28, 0, 17.4, 4.53, 5.9)
+    box('#588895', 0, 2.74, 0, 17.55, 2.96, 5.98)
+    for (let i = -8; i <= 8; i++) {
+      for (const side of [-1, 1]) box('#cde0d9', i, 2.74, side * 3, 0.095, 3.01, 0.12)
+    }
+    for (let i = -3; i <= 3; i++) {
+      box(cream, i * 2.64, 4.8 + 0.16 * (i % 2), 0, 2.77, 0.25, 7.5, 0, 0, i % 2 ? 0.1 : -0.1)
+    }
+    for (const x of [-6.6, 0, 6.6]) {
+      box('#94adb0', x, 2.44, -4.01, 1.48, 1.16, 3.2)
+      box('#577782', x, 2.5, -5.68, 1.52, 1.21, 0.46)
+      tube('#738688', x, 1.05, -5.4, 0.19, 0.25, 2.1)
+    }
+  })
+  place(terminal, [[12, 41], [-29, -15, 0.87]], 9, 5.2)
+  const hangar = model('Aircraft hangar', ({ box }) => {
+    box('#849aa1', 0, 2.05, 0, 7.7, 4.1, 6.1)
+    box('#576f7c', 0, 1.95, 3.09, 6.17, 3.8, 0.07)
+    for (let i = 0; i < 7; i++) box('#728a95', 0, 0.33 + i * 0.52, 3.16, 5.95, 0.43, 0.04)
+    for (const sign of [-1, 1]) box(cream, sign * 2.04, 4.57, 0, 4.35, 0.23, 6.62, 0, 0, -sign * 0.19)
+    box(gold, 0, 3.83, 3.18, 7.26, 0.24, 0.11)
+  })
+  place(hangar, [[23, 7, -Math.PI / 2], [23, -4, -Math.PI / 2], [-26, 10, Math.PI / 2], [8, -23]], 4.8, 5.2)
+  const trolley = model('Baggage cart', ({ box, tube }) => {
+    box('#d7ad55', 0, 0.53, 0, 2.05, 0.2, 1.21)
+    for (const x of [-0.71, 0.71]) for (const z of [-0.59, 0.59]) tube(dark, x, 0.28, z, 0.24, 0.24, 0.16, Math.PI / 2)
+    box('#63989b', -0.44, 0.98, 0, 0.84, 0.72, 0.81)
+    box('#c48152', 0.46, 0.86, 0, 0.77, 0.48, 0.86)
+    for (const x of [-0.65, -0.22]) box(cream, x, 1.35, 0, 0.07, 0.035, 0.81)
+  })
+  place(trolley, edges)
+  const jet = model('Skylark airliner', ({ globe, box, face, tube }) => {
+    globe('#f6f1dc', 0, 1.27, 0, 5.65, 0.94, 0.99)
+    globe('#527f92', 4.46, 1.49, 0, 0.65, 0.35, 0.66)
+    for (const [x, z] of [[3.65, 0], [-0.75, -0.78], [-0.75, 0.78]]) {
+      box('#708187', x, 0.45, z, 0.1, 0.47, 0.1)
+      tube(dark, x, 0.24, z, 0.24, 0.24, 0.22, Math.PI / 2)
+    }
+    for (const side of [-1, 1]) {
+      for (let i = -3; i <= 3; i++) globe('#537788', i * 0.71, 1.57, side * (0.94 - i * i * 0.012), 0.18, 0.17, 0.06)
+      const wing = (x, y, span, chord, sweep, color) => {
+        const a = [x, y, 0], b = [x - chord, y, 0], tip = [x - sweep, y + 0.25, side * span]
+        face(color, a, b, tip)
+        face(color, tip, b, a)
+      }
+      wing(1.7, 1.03, 5.83, 3.35, 3.92, '#d6ded9')
+      wing(-3.23, 1.37, 2.22, 1.37, 2.07, seaGreen)
+      globe(seaGreen, -0.1, 0.88, side * 2.57, 1.06, 0.38, 0.38)
+      tube(dark, 0.83, 0.88, side * 2.57, 0.24, 0.24, 0.055, 0, 0, Math.PI / 2)
+      box(coral, -2.12, 1.37, side * 5.55, 0.5, 0.45, 0.10, 0, 0, -0.29)
+    }
+    const a = [-2.74, 1.56, 0], b = [-4.94, 1.45, 0], c = [-5.24, 3.88, 0]
+    face(seaGreen, a, b, c)
+    face(seaGreen, c, b, a)
+    globe(gold, -4.68, 2.69, 0, 0.22, 0.24, 0.035)
+  })
+  place(jet.clone(), [[12, 34.8, 0.23, 0.78], [-30, 18, 1.1, 0.69]])
+  const hills = model('Distant farmland', ({ stone, tube }) => {
+    stone('#83a57c', 0, -0.55, 0, 12.6, 3.1, 7.4)
+    for (const [x, z, y] of [[-5, 1, 2.3], [0, -1.6, 2.55], [2, 0.5, 2.5]]) {
+      tube('#769477', x, y + 0.94, z, 0, 0.93, 2.1, 0, 0, 0, 7)
+    }
+  })
+  place(hills, Array.from({ length: 19 }, (_, i) => {
+    const a = i * tau / 19
+    return [71 * Math.cos(a), 70 * Math.sin(a), -a + 1.57, 0.86 + (i % 4) * 0.22]
+  }))
+  const lights = model('Runway edge lights', ({ tube, globe }) => {
+    for (const z of [-4.25, 4.25]) {
+      tube('#536976', 0, 0.21, z, 0.09, 0.13, 0.42)
+      globe(gold, 0, 0.46, z, 0.16, 0.1, 0.16)
+    }
+  })
+  place(lights, Array.from({ length: 17 }, (_, i) => [(i - 8) * 4.7, 30]))
+  jet.name = 'Departing cargo plane'
+  root.add(jet)
+  return (time, finishedAt) => {
+    // Taxi into position, then accelerate from that exact spot when the last pallet arrives.
+    const taxiX = -23 + 15 * (1 - Math.exp(-(finishedAt ?? time) / 8))
+    const roll = finishedAt === null ? 0 : (time - finishedAt) ** 2 * 1.3
+    jet.visible = roll < 138
+    if (!jet.visible) return
+    const lift = Math.max(0, roll - 7) * 0.22
+    jet.position.set(taxiX + roll, 0.025 + lift, 29.8)
+    jet.rotation.z = Math.min(0.16, roll * 0.009)
+  }
+}
+
+function mountains(root, place, edges) {
+  function peak(variant) {
+    return model('Snowcapped ridge', ({ face }) => {
+      const rock = ['#818393', '#8f8d96', '#787f8a', '#a2999b'], snow = ['#e5e9e9', '#f9f4e7', '#d2dce4']
+      const foot = [], belt = [], cap = []
+      const tip = [1.5 - variant, 13 + variant * 1.45, variant - 1]
+      for (let i = 0; i < 10; i++) {
+        const a = i * tau / 10, r = 0.87 + 0.15 * Math.cos(i * 3 + variant)
+        const x = 14 * Math.cos(a) * r, z = 12 * Math.sin(a) * r
+        foot.push([x, -0.5, z])
+        belt.push([x * 0.73, 4.3 + 0.7 * Math.cos(i), z * 0.72])
+        const t = 0.48 + 0.11 * Math.sin(i * 2.4 + variant)
+        cap.push([tip[0] * t + x * (1 - t), tip[1] * t, tip[2] * t + z * (1 - t)])
+      }
+      for (let i = 0; i < 10; i++) {
+        const j = (i + 1) % 10
+        face('#838e87', foot[i], belt[i], foot[j])
+        face('#94988c', foot[j], belt[i], belt[j])
+        face(rock[i % 4], belt[i], cap[i], belt[j])
+        face(rock[(i + 1) % 4], belt[j], cap[i], cap[j])
+        face(snow[i % 3], tip, cap[j], cap[i])
+      }
+    })
+  }
+  for (let k = 0; k < 3; k++) {
+    place(peak(k), Array.from({ length: 7 }, (_, j) => {
+      const i = j * 3 + k, a = i * tau / 21
+      return [(58 + (i % 3) * 5) * Math.cos(a), (56 + (i % 4) * 3) * Math.sin(a), a, 0.8 + 0.15 * (i % 4)]
+    }))
+  }
+  const pine = model('Silver fir', ({ tube }) => {
+    tube('#81674e', 0, 0.92, 0, 0.14, 0.23, 1.84)
+    for (let j = 0; j < 3; j++) {
+      const r = 1.38 - j * 0.29, h = 2.72 - j * 0.39, y = 2.03 + j * 0.97
+      tube(['#3f7468', '#508a77', '#6c9b82'][j], 0, y, 0, 0, r, h, 0, 0.3 * j, 0, 7)
+      tube('#d7e3da', 0, y + h * 0.22, 0, 0, r * 0.58, h * 0.57, 0, 0.3 * j, 0, 7)
+    }
+  })
+  const trees = []
+  for (let i = 0; i < 82; i++) {
+    const a = i * 2.4, r = 25.5 + (i % 9) * 1.8
+    trees.push([r * Math.cos(a), r * Math.sin(a) + 2.2, a, 0.69 + (i % 5) * 0.22])
+  }
+  place(pine, trees, 1.25, 4.9)
+  const cairn = model('Trail cairn', ({ stone, box }) => {
+    stone('#989591', 0, 0.25, 0, 1.19, 0.59, 0.91)
+    stone('#a7a5a0', -0.09, 0.87, 0, 0.81, 0.48, 0.65, 0.7)
+    stone('#b4b1a6', 0.04, 1.35, 0, 0.57, 0.31, 0.49, 1.6)
+    box(cream, 0.06, 1.28, 0.43, 0.32, 0.13, 0.055)
+    box(coral, 0.06, 1.39, 0.43, 0.32, 0.1, 0.055)
+  })
+  place(cairn, edges)
+  const chalet = model('Alpine lift station', ({ box, tube }) => {
+    box('#a57755', 0, 1.67, 0, 5.8, 3.34, 3.63)
+    for (let i = 0; i < 6; i++) box('#b78a64', 0, i * 0.5 + 0.25, 0, 5.93, 0.15, 3.72)
+    for (const sign of [-1, 1]) {
+      box('#8b695c', 0, 3.84, sign * 1.11, 6.62, 0.33, 2.66, sign * 0.41)
+      box('#e4e6d9', 0, 4.03, sign * 1.11, 6.67, 0.17, 2.68, sign * 0.41)
+      box(cream, sign * 1.65, 1.85, 1.88, 1.25, 1.23, 0.12)
+      box('#567d86', sign * 1.65, 1.85, 1.961, 1.01, 0.99, 0.06)
+    }
+    box('#695947', 0, 1.06, 1.92, 1.02, 2.12, 0.12)
+    tube('#9a8979', -1.7, 4.39, 0.7, 0.23, 0.27, 1.69, 0, 0, 0, 6)
+  })
+  place(chalet, [[-19, 21, 2.6], [20, 24.5, -2.7], [-22, -9, 1.2]], 3.4, 5)
+  const liftZ = 23.2, reach = 20
+  const cableY = x => 6.2 + 1.75 * (x / reach) ** 2
+  const line = model('Cableway', ({ tube, beam, box }) => {
+    for (const x of [-reach, reach]) {
+      tube('#667e79', x, 3.91, 0, 0.17, 0.38, 7.82)
+      box('#81918a', x, 7.78, 0, 0.78, 0.36, 2.49)
+    }
+    for (const z of [-0.95, 0.95]) {
+      for (let i = 0; i < 20; i++) {
+        const x = -reach + 2 * i
+        beam('#4d5e60', [x, cableY(x), z], [x + 2, cableY(x + 2), z], 0.055)
+      }
+    }
+  })
+  place(line, [[0, liftZ]])
+  const cars = [coral, '#428c8d'].map(tint => {
+    const car = model('Cable car', ({ box, beam }) => {
+      box(tint, 0, -1.99, 0, 1.8, 0.79, 1.53)
+      box('#426b79', 0, -1.2, 0, 1.74, 0.85, 1.47)
+      for (const x of [-0.83, 0, 0.83]) for (const z of [-0.73, 0.73]) box(cream, x, -1.18, z, 0.068, 0.86, 0.08)
+      box(tint, 0, -0.75, 0, 1.91, 0.19, 1.62)
+      beam(dark, [0, -0.67, 0], [0, 0, 0], 0.083)
+    })
+    root.add(car)
+    return car
+  })
+  return time => cars.forEach((car, i) => {
+    const side = i ? -1 : 1, x = side * reach * Math.sin(time * 0.095 + 0.42)
+    car.position.set(x, cableY(x), liftZ + side * 0.95)
+  })
+}

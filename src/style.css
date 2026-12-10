@@ -275,6 +275,13 @@ body {
   width: 75%;
   height: 75%;
 }
+.world-name {
+  color: #46646a;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.045em;
+  line-height: 1.1;
+}
 .project-title {
   font-size: 17px;
   font-weight: 900;
@@ -838,6 +845,12 @@ body {
 }
 .level-choice[aria-current='true'] .level-replay {
   display: block;
+}
+.destination-picture {
+  width: 100%;
+  aspect-ratio: 1.8;
+  object-fit: cover;
+  border-radius: 9px;
 }
 .level-illustration {
   width: 94%;

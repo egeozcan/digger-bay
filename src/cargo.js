@@ -44,6 +44,22 @@ export function createPaintedProp(name, draw) {
     if (!poles.has(key)) poles.set(key, new THREE.CylinderGeometry(top, bottom, 1, sides))
     shape(poles.get(key), color, x, y, z, 1, height, 1, rx, ry, rz)
   }
+  function beam(color, a, b, radius) {
+    const dir = new THREE.Vector3().fromArray(b).sub(new THREE.Vector3().fromArray(a))
+    const length = dir.length()
+    const rotation = new THREE.Euler().setFromQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()),
+    )
+    tube(color, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2,
+      radius, radius, length, rotation.x, rotation.y, rotation.z, 7)
+  }
+  function face(color, a, b, c) {
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c], 3))
+    geo.computeVertexNormals()
+    shape(geo, color, 0, 0, 0)
+    geo.dispose()
+  }
   function hoop(color, x, y, z, rad, width, rx = 0, ry = 0, rz = 0, arc = TAU) {
     const torus = new THREE.TorusGeometry(rad, width, 6, 32, arc)
     shape(torus, color, x, y, z, 1, 1, 1, rx, ry, rz)
@@ -87,7 +103,7 @@ export function createPaintedProp(name, draw) {
     shape(geometry, color, x, 0, z, length, height, depth, 0, direction > 0 ? 0 : Math.PI)
     geometry.dispose()
   }
-  draw({ box, globe, stone, tube, hoop, flag, ramp })
+  draw({ box, globe, stone, tube, hoop, flag, ramp, beam, face })
   const geometry = mergeGeometries(parts, false)
   parts.forEach((part) => part.dispose())
   const mesh = new THREE.Mesh(geometry, paint)

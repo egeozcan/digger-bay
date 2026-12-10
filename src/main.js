@@ -81,7 +81,7 @@ function start() {
         sound.tool(undefined, 0)
         tracks.reset()
         particles.reset()
-        world.resetWorksite()
+        world.resetWorksite(id)
         try {
           localStorage.setItem('digger-bay-level', id)
         } catch {

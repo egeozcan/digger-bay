@@ -83,3 +83,43 @@ test('scenery shows each built section, retains the completed project, and reuse
   world.setProject('pond', 2, true, sites)
   assert.equal(visible('Rubber duck')[0], duck)
 })
+
+test('travelling and replaying restore the destination scenery, then the original Free Play coast', () => {
+  const scene = new Scene()
+  const world = createWorld(scene, new Texture())
+  const coast = scene.getObjectByName('Digger Bay coast')
+  const originalFog = scene.fog.color.clone()
+  const cameraObstacles = world.cameraObstacles
+  const coastalObstacles = [...cameraObstacles]
+  let previous
+  for (const [id, landmark] of [
+    ['sandpit', 'Ferris wheel'], ['pond', 'Windmill sails'], ['road', 'City streetcar'],
+    ['depot', 'Departing cargo plane'], ['bridge', 'Cable car'],
+  ]) {
+    world.resetWorksite(id)
+    world.setProject(id, 0, false, sites)
+    const prop = scene.getObjectByName(landmark)
+    assert.ok(prop)
+    assert.equal(coast.visible, false)
+    assert.notDeepEqual(cameraObstacles, coastalObstacles)
+    if (previous) assert.equal(scene.getObjectByName(previous), undefined)
+    if (id === 'depot') {
+      world.update(12, 12)
+      const runway = prop.position.y
+      world.setProject(id, 4, true, sites)
+      world.update(4, 16)
+      assert.ok(prop.position.y > runway + 1)
+      world.resetWorksite(id)
+      world.update(0, 16)
+      assert.equal(scene.getObjectByName(landmark), prop)
+      assert.equal(prop.position.y, runway)
+    }
+    previous = landmark
+  }
+  world.resetWorksite('free')
+  assert.equal(scene.getObjectByName(previous), undefined)
+  assert.equal(coast.visible, true)
+  assert.deepEqual(scene.fog.color, originalFog)
+  assert.equal(world.cameraObstacles, cameraObstacles)
+  assert.deepEqual(cameraObstacles, coastalObstacles)
+})

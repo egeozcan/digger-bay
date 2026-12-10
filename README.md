@@ -1,6 +1,6 @@
 # Digger Bay
 
-A third-person construction playground built with Three.js. Drive an excavator, dump truck, bulldozer, forklift, or mobile crane around a coastal worksite.
+A third-person construction playground built with Three.js. Drive an excavator, dump truck, bulldozer, forklift, or mobile crane across five themed worlds or around the coastal Free Play yard.
 
 [Play Digger Bay](https://egeozcan.github.io/digger-bay/)
 
@@ -23,7 +23,7 @@ Open the local address printed by Vite. A phone or tablet on the same Wi-Fi can 
 - **Tap Horn** for a short honk. **Tap Beacon** to switch the rotating amber roof light on or off. Each machine keeps its own beacon setting when you switch vehicles.
 - **Watch the task preview** to see the machine and tool in action. Choose its picture, then follow the translucent arrow to the parking ring. You can steer there or tap the ring to drive to it.
 - **Work** when the yellow button lights up. Tap it or press Space and the machine lines up its tool for the job. If you get stuck, the preview plays again and the matching vehicle picture lights up.
-- **Build a project.** Make a sandcastle, dig a duck pond, pave a road, deliver two pallets to a supply depot, or hoist a bridge over water. The yellow button becomes a Next arrow when the project is ready.
+- **Build a project.** Build a sandcastle beside the Ferris wheel at Sunwheel Pier, dig a duck pond at Willow Marsh, or pave a street in Tramway City. Deliver two pallets at Skylark Airport to send a plane on its way, then hoist a bridge beneath the cable cars at Summit Pass. The yellow button becomes a Next arrow when the project is ready.
 - **Pick or replay a level** using its picture in the pause menu. The browser remembers which level to open the next time. Reopening or replaying starts that project from its first task.
 - **Free Play** gives you the whole yard. Scoop wherever the bucket reaches, join cuts into trenches, and empty the bucket to build mounds. Beside an empty truck, the excavator offers **Load**. Drive the truck to your own dump site and spread the sand with the dozer.
 - Lift pipe, timber, and crate pallets with the forklift. Swing a bridge span over a trench with the crane or push the striped beach ball around with any machine. Each vehicle keeps its load when you switch.
