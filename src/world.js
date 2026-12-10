@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { scoopDepth } from './game.js'
 import { createProjects } from './projects.js'
+import { createCargo } from './cargo.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const TAU = Math.PI * 2
@@ -332,6 +333,8 @@ export function createWorld(scene, sandMap) {
   const ringDepths = [1, 0.99, 0.91, 0.72, 0.5, 0.3, 0.095, 0]
 
   function groundHeight(x, z) {
+    const bridgeSurface = projects.groundHeight(x, z)
+    if (bridgeSurface !== undefined) return bridgeSurface
     for (const pit of pits) {
       const dx = x - pit.x,
         dz = z - pit.z
@@ -1252,7 +1255,36 @@ export function createWorld(scene, sandMap) {
   }
 
   const projects = createProjects(scene)
+  const cargoMeshes = new Map()
+  function setCargo(items) {
+    const present = new Set()
+    for (const item of items) {
+      present.add(item.id)
+      let mesh = cargoMeshes.get(item.id)
+      if (mesh && mesh.userData.kind !== item.kind) {
+        scene.remove(mesh)
+        mesh = undefined
+      }
+      if (!mesh) {
+        mesh = createCargo(item.kind)
+        mesh.userData.kind = item.kind
+        mesh.userData.cargoId = item.id
+        cargoMeshes.set(item.id, mesh)
+        scene.add(mesh)
+      }
+      mesh.visible = !item.carried
+      mesh.position.set(item.x, item.y ?? 0, item.z)
+      mesh.rotation.y = item.yaw ?? 0
+    }
+    for (const [id, mesh] of cargoMeshes) {
+      if (!present.has(id)) {
+        scene.remove(mesh)
+        cargoMeshes.delete(id)
+      }
+    }
+  }
   function resetWorksite() {
+    setCargo([])
     if (pits.length) {
       for (const { mesh, surface } of pits) {
         scene.remove(mesh)
@@ -1281,5 +1313,14 @@ export function createWorld(scene, sandMap) {
       )
     }
   }
-  return { update, setDig, setFill, groundHeight, resetWorksite, setProject: projects.setProject, cameraObstacles }
+  return {
+    update,
+    setDig,
+    setFill,
+    setCargo,
+    groundHeight,
+    resetWorksite,
+    setProject: projects.setProject,
+    cameraObstacles,
+  }
 }

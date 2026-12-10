@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCargo } from './cargo.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -772,6 +773,7 @@ function tire(parent, side, x, y, z, radius) {
       6,
     )
   }
+  wheel.userData.radius = radius
   return wheel
 }
 function truck(root) {
@@ -874,12 +876,9 @@ function truck(root) {
   box(bed, 2.4, 0.12, 0.48, 0, 1.25, 2.8, colors.yellowLight, 0.05)
   const cargo = earth(bed, 0, 0.39, 1.27, 2.08, 1.72, 2.79)
   const tipRam = ram(root, [0, 0.86, -0.88], bed, [0, -0.08, 1.92], 0.14)
-  let lastTime,
-    wheelAngle = 0
+  const roll = animateWheels(wheels)
   return ({ time, motion, phase, progress, loaded }) => {
-    const dt = clamp(time - (lastTime ?? time), 0, 0.1)
-    lastTime = time
-    wheelAngle = (wheelAngle + (motion * 5 * dt) / 0.525) % (2 * Math.PI)
+    roll(time, motion)
     const tip = phase === 'tip' ? pulse(progress, 0, 0.43, 0.69, 1) : 0
     bed.rotation.x = -0.96 * tip
     tipRam()
@@ -887,7 +886,6 @@ function truck(root) {
     cargo.position.z = 1.27 - (phase === 'tip' ? smooth(0.46, 0.72, progress) * 0.72 : 0)
     cargo.scale.setScalar(phase === 'tip' ? 1 - smooth(0.53, 0.73, progress) * 0.95 : 1)
     tractor.position.y = Math.sin(time * 12) * Math.min(1, Math.abs(motion)) * 0.02
-    for (const w of wheels) w.rotation.x = wheelAngle
   }
 }
 function dozer(root) {
@@ -1034,15 +1032,451 @@ function dozer(root) {
     hydraulics.forEach((update) => update())
   }
 }
-const builders = { excavator, truck, dozer }
+function animateWheels(wheels) {
+  let previous
+  return (time, motion) => {
+    const dt = clamp(time - (previous ?? time), 0, 0.1)
+    previous = time
+    for (const wheel of wheels)
+      wheel.rotation.x = (wheel.rotation.x + (motion * 5 * dt) / wheel.userData.radius) % (2 * Math.PI)
+  }
+}
+
+function forklift(root, parts) {
+  const blue = '#3683cc',
+    sky = '#6eace3',
+    navy = '#285680'
+  const body = group(root, 'forklift counterweight and undercarriage')
+  box(body, 1.52, 0.34, 2.56, 0, 0.54, -0.1, colors.black, 0.12)
+  // The deep cast rear counterweight slopes down into the open cab floor.
+  profile(
+    body,
+    [
+      [-1.55, 0.59],
+      [-1.59, 1.14],
+      [-1.42, 1.43],
+      [-0.65, 1.45],
+      [-0.43, 1.24],
+      [-0.35, 0.93],
+      [0.47, 0.84],
+      [0.75, 1.06],
+      [1.08, 1.05],
+      [1.1, 0.6],
+    ],
+    1.56,
+    0,
+    0,
+    0,
+    blue,
+    0.12,
+    0.075,
+  )
+  box(body, 1.64, 0.15, 0.77, 0, 1.43, -1.03, sky, 0.074)
+  box(body, 1.46, 0.19, 0.16, 0, 0.65, -1.62, navy, 0.07)
+  box(body, 0.97, 0.17, 0.047, 0, 1.02, -1.662, navy, 0.02)
+  for (const s of [-1, 1]) {
+    box(body, 0.16, 0.12, 0.077, s * 0.6, 1.17, -1.634, '#ff8366', 0.026)
+    box(body, 0.2, 0.11, 0.07, s * 0.54, 0.76, -1.674, colors.cream, 0.024)
+    stripes(body, s * 0.847, 1.11, -1.28, 3, colors.cream)
+    box(body, 0.22, 0.11, 0.7, s * 0.8, 0.6, 0.04, colors.steel, 0.036, 'metal')
+    box(body, 0.46, 0.13, 0.98, s * 0.74, 1.05, 0.72, blue, 0.06)
+  }
+  const wheels = []
+  for (const s of [-1, 1]) {
+    wheels.push(tire(body, s, s * 0.83, 0.543, 0.72, 0.51))
+    wheels.push(tire(body, s, s * 0.8, 0.436, -0.99, 0.4))
+  }
+  const roll = animateWheels(wheels)
+
+  // LPG bottle with clamp straps and valve, across the back of the machine.
+  axle(body, 0, 1.63, -1.08, 0.22, 1.13, colors.cream, 'paint', 20)
+  for (const s of [-1, 1]) {
+    ellipsoid(body, s * 0.56, 1.63, -1.08, 0.11, 0.209, 0.209, colors.cream)
+    axle(body, s * 0.33, 1.63, -1.08, 0.233, 0.07, colors.steel)
+    box(body, 0.08, 0.12, 0.12, s * 0.33, 1.51, -1.28, colors.dark, 0.018)
+  }
+  rail(
+    body,
+    [
+      [0.63, 1.65, -1.08],
+      [0.69, 1.65, -1.08],
+      [0.69, 1.49, -0.91],
+      [0.53, 1.44, -0.8],
+    ],
+    colors.black,
+    0.025,
+  )
+
+  // An open overhead guard leaves the operator and the pallet visible from behind.
+  for (const s of [-1, 1]) {
+    rail(
+      body,
+      [
+        [s * 0.68, 1.12, -0.69],
+        [s * 0.68, 2.38, -0.69],
+        [s * 0.67, 2.64, -0.56],
+        [s * 0.65, 2.64, 0.65],
+        [s * 0.67, 2.53, 0.81],
+        [s * 0.72, 0.98, 0.79],
+      ],
+      navy,
+      0.059,
+    )
+    box(body, 0.13, 0.105, 1.52, s * 0.67, 2.68, 0.04, colors.cream, 0.045)
+    lamp(body, s * 0.57, 2.59, 0.77, 0.22)
+    rail(
+      body,
+      [
+        [s * 0.72, 1.24, 0.71],
+        [s * 0.77, 1.45, 0.66],
+        [s * 0.77, 1.55, 0.53],
+      ],
+      colors.silver,
+      0.03,
+    )
+  }
+  for (let i = 0; i < 5; i++) box(body, 1.38, 0.094, 0.155, 0, 2.69, -0.55 + i * 0.295, colors.cream, 0.04)
+  beacon(body, -0.54, 2.75, -0.53)
+  box(body, 0.56, 0.14, 0.56, 0, 1.14, -0.07, colors.black, 0.065)
+  box(body, 0.58, 0.48, 0.16, 0, 1.38, -0.31, colors.black, 0.066).rotation.x = -0.14
+  ellipsoid(body, 0, 1.52, -0.035, 0.25, 0.32, 0.19, '#e98137')
+  ellipsoid(body, 0, 1.87, 0.0, 0.16, 0.2, 0.15, '#c98e60')
+  ellipsoid(body, 0, 2.025, -0.005, 0.193, 0.143, 0.186, colors.yellow)
+  ellipsoid(body, 0, 1.974, 0.025, 0.218, 0.039, 0.207, colors.yellowLight)
+  for (const s of [-1, 1]) {
+    segment(body, [s * 0.18, 1.65, 0.0], [s * 0.22, 1.49, 0.2], 0.076, '#e98137', 'paint')
+    segment(body, [s * 0.22, 1.49, 0.2], [s * 0.16, 1.55, 0.31], 0.059, '#c98e60', 'paint')
+  }
+  segment(body, [0, 1.1, 0.44], [0, 1.48, 0.37], 0.068, colors.black)
+  const steeringWheel = part(body, new THREE.TorusGeometry(0.164, 0.024, 7, 18), colors.dark, 0, 1.52, 0.35)
+  steeringWheel.rotation.x = -1.15
+  for (const x of [0.33, 0.45]) {
+    segment(body, [x, 1.04, 0.22], [x, 1.37, 0.28], 0.022, colors.silver)
+    ellipsoid(body, x, 1.38, 0.28, 0.046, 0.054, 0.042, colors.dark)
+  }
+
+  const mast = group(root, 'forklift mast')
+  for (const s of [-1, 1]) {
+    // Flanged channels, nested slide rails and the twin lift chains.
+    box(mast, 0.13, 2.65, 0.26, s * 0.62, 1.5, 1.14, colors.black, 0.032)
+    box(mast, 0.22, 2.65, 0.075, s * 0.61, 1.5, 1.04, navy, 0.021)
+    box(mast, 0.11, 2.52, 0.12, s * 0.48, 1.5, 1.25, colors.steel, 0.022, 'metal')
+    segment(mast, [s * 0.39, 0.42, 1.16], [s * 0.39, 2.7, 1.16], 0.023, colors.dark)
+    axle(mast, s * 0.43, 2.72, 1.16, 0.116, 0.14, colors.steel)
+    axle(mast, s * 0.63, 0.55, 1.15, 0.135, 0.23, navy)
+  }
+  box(mast, 1.34, 0.16, 0.23, 0, 2.83, 1.15, navy, 0.05)
+  box(mast, 1.25, 0.2, 0.24, 0, 0.42, 1.15, colors.black, 0.055)
+  segment(mast, [0, 0.47, 1.12], [0, 1.68, 1.12], 0.095, blue, 'paint')
+  segment(mast, [0, 1.62, 1.12], [0, 2.36, 1.12], 0.056, colors.silver)
+
+  const carriage = group(mast, 'fork carriage')
+  parts.carriage = carriage
+  for (const s of [-1, 1]) {
+    box(carriage, 0.1, 1.1, 0.14, s * 0.63, 0.6, 1.37, colors.black, 0.026)
+    box(carriage, 0.08, 0.92, 0.11, s * 0.225, 0.62, 1.37, colors.steel, 0.022)
+    // One-piece bent forks taper to a thin nose inside the pallet slots.
+    profile(
+      carriage,
+      [
+        [1.31, 0.089],
+        [1.31, 0.83],
+        [1.45, 0.83],
+        [1.45, 0.15],
+        [2.67, 0.149],
+        [2.84, 0.113],
+        [2.84, 0.091],
+      ],
+      0.19,
+      s * 0.44,
+      0,
+      0,
+      colors.steel,
+      0.023,
+      0.013,
+      'metal',
+    )
+  }
+  box(carriage, 1.35, 0.11, 0.15, 0, 1.14, 1.37, colors.black, 0.026)
+  box(carriage, 1.39, 0.17, 0.17, 0, 0.45, 1.35, colors.black, 0.034)
+  box(carriage, 1.3, 0.09, 0.13, 0, 0.76, 1.36, colors.steel, 0.025)
+  parts.cargoMount = group(carriage, 'pallet attachment', 0, 0, 2.1)
+  return ({ time, motion, phase, progress, loaded, baseY = 0 }) => {
+    roll(time, motion)
+    const travelHeight = 0.7
+    if (phase === 'pickup')
+      carriage.position.y = baseY + (travelHeight - baseY) * smooth(0.32, 0.86, progress)
+    else if (phase === 'place')
+      carriage.position.y =
+        mix(travelHeight, baseY, smooth(0.06, 0.68, progress)) * (1 - smooth(0.7, 1, progress))
+    else carriage.position.y = loaded ? travelHeight : 0
+    parts.cargo.visible = !!loaded
+  }
+}
+
+function crane(root, parts) {
+  const orange = '#f47935',
+    lightOrange = '#ffad57',
+    red = '#b84d2b'
+  const carrier = group(root, 'rough terrain crane carrier')
+  box(carrier, 1.97, 0.41, 3.98, 0, 0.78, 0, colors.black, 0.14)
+  box(carrier, 2.18, 0.25, 3.95, 0, 1.01, 0, orange, 0.11)
+  box(carrier, 1.83, 0.13, 3.6, 0, 1.17, 0, colors.steel, 0.055)
+  const wheels = [],
+    stabilizers = []
+  for (const s of [-1, 1]) {
+    for (const z of [-1.23, 1.23]) {
+      wheels.push(tire(carrier, s, s * 1.065, 0.624, z, 0.59))
+      box(carrier, 0.6, 0.13, 1.15, s * 0.99, 1.21, z, orange, 0.058)
+    }
+    box(carrier, 0.27, 0.11, 0.75, s * 1.1, 0.64, 0, colors.silver, 0.035, 'metal')
+    for (const z of [-1.83, 1.83]) {
+      const arm = group(carrier, 'telescoping stabilizer', s * 1.01, 0, z)
+      box(arm, 0.48, 0.16, 0.23, s * 0.07, 0.8, 0, colors.dark, 0.043)
+      segment(arm, [s * 0.22, 0.43, 0], [s * 0.22, 0.91, 0], 0.085, lightOrange, 'paint')
+      const jack = group(arm, 'stabilizer jack', s * 0.22, 0, 0)
+      segment(jack, [0, 0.23, 0], [0, 0.58, 0], 0.051, colors.silver)
+      box(jack, 0.4, 0.09, 0.32, 0, 0.216, 0, colors.black, 0.035)
+      stabilizers.push({ arm, jack, side: s })
+    }
+  }
+  const roll = animateWheels(wheels)
+  for (const z of [-2.0, 2.0]) {
+    box(carrier, 2.27, 0.23, 0.17, 0, 0.86, z, colors.cream, 0.055)
+    for (let i = 0; i < 7; i++) {
+      const stripe = box(
+        carrier,
+        0.14,
+        0.214,
+        0.027,
+        -0.9 + 0.3 * i,
+        0.86,
+        z + Math.sign(z) * 0.092,
+        red,
+        0.006,
+      )
+      stripe.rotation.z = -0.42
+    }
+  }
+  for (const x of [-0.79, 0.79]) lamp(carrier, x, 1.07, 1.96, 0.28)
+  segment(carrier, [0, 1.15, 0], [0, 1.44, 0], 0.79, colors.black, 'metal', 28)
+  segment(carrier, [0, 1.23, 0], [0, 1.32, 0], 0.842, colors.steel, 'metal', 28)
+
+  // Chassis and slewing house are independent, keeping the operator camera stable.
+  const pivotY = 1.36
+  const upper = group(root, 'crane slewing house', 0, pivotY, 0)
+  parts.turret = upper
+  box(upper, 1.99, 0.25, 2.68, 0, 0.13, -0.09, red, 0.095)
+  box(upper, 2.02, 0.72, 0.94, 0, 0.53, -1.0, orange, 0.175)
+  box(upper, 1.89, 0.12, 0.77, 0, 0.88, -1.0, lightOrange, 0.046)
+  box(upper, 1.4, 0.17, 0.065, 0, 0.56, -1.483, colors.cream, 0.031)
+  for (let i = 0; i < 5; i++)
+    box(upper, 0.087, 0.16, 0.024, -0.5 + i * 0.245, 0.56, -1.529, red, 0.009).rotation.z = -0.44
+  box(upper, 0.75, 0.66, 1.41, 0.63, 0.47, -0.26, orange, 0.1)
+  box(upper, 0.048, 0.29, 0.8, 1.013, 0.55, -0.37, colors.dark, 0.016)
+  for (let i = 0; i < 6; i++)
+    box(upper, 0.057, 0.27, 0.05, 1.039, 0.55, -0.69 + i * 0.127, red, 0.013).rotation.x = 0.12
+  exhaust(upper, 0.76, 0.8, -0.81, 0.53)
+  cab(upper, -0.7, 0.29, 0.39, 0.91, 1.38, 1.24, orange, colors.cream)
+  beacon(upper, -0.98, 1.75, 0.02)
+  rail(
+    upper,
+    [
+      [-1.11, 0.26, -1.14],
+      [-1.11, 0.7, -1.14],
+      [-1.11, 0.8, -0.98],
+      [-1.11, 0.8, -0.48],
+      [-1.11, 0.31, -0.42],
+    ],
+    colors.silver,
+    0.03,
+  )
+
+  const radius = Math.SQRT2 * 3.1,
+    angle = 0.62,
+    pivotZ = -0.51,
+    hingeY = 0.85
+  const boomLength = (radius - pivotZ) / Math.cos(angle)
+  const boom = group(upper, 'telescoping crane boom', 0, hingeY, pivotZ)
+  boom.rotation.x = -angle
+  profile(
+    boom,
+    [
+      [-0.33, -0.25],
+      [0.18, -0.34],
+      [2.62, -0.21],
+      [2.78, -0.14],
+      [2.78, 0.27],
+      [0.32, 0.37],
+      [-0.29, 0.24],
+    ],
+    0.55,
+    0,
+    0,
+    0,
+    orange,
+    0.08,
+    0.046,
+  )
+  box(boom, 0.67, 0.61, 0.2, 0, 0.015, 2.71, red, 0.045)
+  box(boom, 0.46, 0.43, 1.82, 0, 0.025, 3.51, lightOrange, 0.058)
+  box(boom, 0.52, 0.48, 0.16, 0, 0.025, 4.35, red, 0.036)
+  box(boom, 0.33, 0.31, boomLength - 4.31, 0, 0.026, (boomLength + 4.31) / 2, colors.cream, 0.046)
+  for (const s of [-1, 1]) {
+    const x = s * 0.327
+    profile(
+      boom,
+      [
+        [0.44, 0.03],
+        [1.53, 0.03],
+        [1.6, 0.15],
+        [0.5, 0.15],
+      ],
+      0.012,
+      x,
+      0,
+      0,
+      colors.cream,
+      0.014,
+      0.003,
+    )
+    profile(
+      boom,
+      [
+        [1.62, 0.03],
+        [1.76, 0.03],
+        [1.84, 0.15],
+        [1.68, 0.15],
+      ],
+      0.014,
+      x,
+      0,
+      0,
+      colors.cream,
+      0.012,
+      0.002,
+    )
+    profile(
+      boom,
+      [
+        [boomLength - 0.3, -0.14],
+        [boomLength + 0.09, -0.15],
+        [boomLength + 0.16, 0.04],
+        [boomLength + 0.03, 0.17],
+        [boomLength - 0.28, 0.14],
+      ],
+      0.068,
+      s * 0.22,
+      0,
+      0,
+      orange,
+      0.035,
+      0.017,
+    )
+  }
+  axle(boom, 0, 0, 0, 0.23, 0.76, colors.steel)
+  axle(boom, 0, 0, 0, 0.135, 0.82, colors.black)
+  axle(boom, 0, 0, boomLength, 0.143, 0.49, colors.dark)
+  axle(boom, 0, 0, boomLength, 0.077, 0.59, colors.silver)
+  const piston = ram(upper, [0, 0.26, 0.88], boom, [0, -0.22, 2.01], 0.135)
+  piston()
+  // A line on the top of the jib runs from the winch to the sheaves at its nose.
+  rail(
+    boom,
+    [
+      [0, 0.4, 0.43],
+      [0, 0.4, 2.78],
+      [0, 0.2, boomLength - 0.09],
+      [0, 0.15, boomLength],
+    ],
+    colors.dark,
+    0.025,
+  )
+  axle(upper, 0, 0.71, -0.19, 0.25, 0.54, colors.dark)
+
+  const tipY = hingeY + Math.sin(angle) * boomLength
+  const lines = [-0.087, 0.087].map((x) => {
+    const line = group(upper, 'hoist cable', x, 0, radius)
+    segment(line, [0, 0, 0], [0, 1, 0], 0.025, colors.dark, 'metal', 8)
+    return line
+  })
+  const hook = group(upper, 'crane hook', 0, 0, radius)
+  parts.hook = hook
+  box(hook, 0.33, 0.3, 0.21, 0, 0.37, 0, lightOrange, 0.05)
+  for (const s of [-1, 1]) {
+    axle(hook, s * 0.151, 0.39, 0, 0.105, 0.047, colors.dark)
+    axle(hook, s * 0.181, 0.39, 0, 0.043, 0.023, colors.silver)
+  }
+  segment(hook, [0, 0.18, 0], [0, 0.28, 0], 0.058, colors.steel)
+  const hookCurve = part(
+    hook,
+    new THREE.TorusGeometry(0.115, 0.043, 8, 17, Math.PI * 1.68),
+    colors.black,
+    0,
+    0.095,
+    0,
+    'metal',
+  )
+  hookCurve.rotation.z = 0.51
+  const attachment = group(hook, 'deck attachment', 0, -1.63, 0)
+  parts.cargoMount = attachment
+  const sling = group(attachment, 'four lifting slings')
+  for (const x of [-1.65, 1.65])
+    for (const z of [-0.82, 0.82]) {
+      segment(sling, [0, 1.64, 0], [x, 0.27, z], 0.032, '#48605c', 'metal', 8)
+      ellipsoid(sling, x, 0.27, z, 0.075, 0.052, 0.075, colors.steel, 'metal')
+    }
+  const left = -Math.PI / 4,
+    right = Math.PI / 4,
+    carried = 1.64,
+    empty = 1.86
+  return ({ time, motion, phase, progress: t, loaded, yaw = 0, baseY = 0 }) => {
+    roll(time, motion)
+    let loadY = loaded ? carried : empty
+    let slew = left
+    if (phase === 'hoist') {
+      loadY = mix(empty, baseY, smooth(0.04, 0.32, t)) + (carried - baseY) * smooth(0.32, 0.85, t)
+    } else if (phase === 'install') {
+      const swing = smooth(0.03, 0.46, t) * (1 - smooth(0.79, 1, t))
+      slew = mix(left, right, swing)
+      loadY =
+        mix(carried + 0.28 * pulse(t, 0, 0.18, 0.38, 0.55), baseY, smooth(0.43, 0.68, t)) +
+        (empty - baseY) * smooth(0.68, 0.85, t)
+    }
+    upper.rotation.y = slew
+    hook.position.y = loadY + 1.63 - pivotY
+    // The hoist swivel lets the suspended road deck keep its world alignment.
+    attachment.rotation.y = -yaw - slew
+    for (const line of lines) {
+      line.position.y = hook.position.y + 0.49
+      line.scale.y = Math.max(0.02, tipY - line.position.y)
+    }
+    parts.cargo.visible = !!loaded
+    sling.visible = !!loaded || (phase === 'hoist' && t >= 0.21) || (phase === 'install' && t <= 0.73)
+    const deploy = phase === 'hoist' || phase === 'install' ? pulse(t, 0, 0.16, 0.84, 1) : 0
+    for (const { arm, jack, side } of stabilizers) {
+      arm.position.x = side * (1.01 + 0.58 * deploy)
+      jack.position.y = -0.165 * deploy
+    }
+  }
+}
+
+const builders = { excavator, truck, dozer, forklift, crane }
+const cargoKinds = { forklift: 'pallet', crane: 'span' }
+const idle = { time: 0, motion: 0, phase: 'idle', progress: 0, loaded: false }
+
 export function createVehicle(type) {
   if (!Object.hasOwn(builders, type)) throw new Error(`Unknown construction vehicle ${type}`)
   const root = new THREE.Group()
   root.name = type
-  const animate = builders[type](root)
+  const parts = {}
+  const animate = builders[type](root, parts)
   batch(root)
-  const update = ({ time = 0, motion = 0, phase = 'idle', progress = 0, loaded = false } = {}) =>
-    animate({ time, motion, phase, progress, loaded })
+  if (parts.cargoMount) {
+    parts.cargo = createCargo(cargoKinds[type])
+    parts.cargoMount.add(parts.cargo)
+  }
+  const update = (state) => animate({ ...idle, ...state })
   update()
-  return { root, update }
+  return { root, update, parts }
 }

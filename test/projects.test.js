@@ -4,6 +4,25 @@ import { Raycaster, Scene, Texture, Vector3 } from 'three'
 import { sites } from '../src/game.js'
 import { createWorld } from '../src/world.js'
 
+test('the installed timber deck and its ramps support vehicles above the water', () => {
+  const scene = new Scene()
+  const world = createWorld(scene, new Texture())
+  const { x, z } = sites.bridge.destination
+  world.setDig(2, x, z)
+  world.setProject('bridge', 1, false, sites)
+  assert.ok(world.groundHeight(x, z) < 0)
+  world.setProject('bridge', 2, true, sites)
+  const deck = world.groundHeight(x, z)
+  assert.ok(deck > 0.6)
+  for (const side of [-1, 1]) {
+    assert.equal(world.groundHeight(x, z + side), deck)
+    const ramp = world.groundHeight(x + side * 3, z)
+    assert.ok(ramp > 0 && ramp < deck)
+  }
+  world.resetWorksite()
+  assert.equal(world.groundHeight(x, z), 0)
+})
+
 test('switching sites restores solid ground and clears delivered material, even mid-job', () => {
   const scene = new Scene()
   const world = createWorld(scene, new Texture())

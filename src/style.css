@@ -148,6 +148,14 @@ body {
   --project-ground: #e9eedb;
   --project-edge: #a6bb8f;
 }
+.game-ui [data-level='depot'] {
+  --project-ground: #e2ebf5;
+  --project-edge: #a4b8cb;
+}
+.game-ui [data-level='bridge'] {
+  --project-ground: #f7e9dd;
+  --project-edge: #c99a7c;
+}
 .game-ui [data-level='free'] {
   --project-ground: #f9e6d9;
   --project-edge: #d7ab91;
@@ -507,11 +515,14 @@ body {
 }
 
 .machine-dock {
+  --tray-width: clamp(436px, 39vw, 560px);
   position: absolute;
   left: 50%;
   bottom: max(var(--edge-bottom), env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: min(var(--tray-width), calc(100% - var(--disc) - var(--disc) - var(--edge-x) - var(--edge-x) - 24px));
   gap: 5px;
   background: #fffcf0f2;
   border: 2px solid #fffdf6;
@@ -530,7 +541,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: end;
-  width: clamp(80px, 7.3vw, 105px);
+  min-width: 0;
   height: clamp(66px, 9.8vh, 84px);
   padding: 4px 4px 6px;
   border: 2px solid transparent;
@@ -610,6 +621,8 @@ body {
   width: min(475px, calc(100vw - 28px));
   padding: 24px;
   background: var(--cream);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
   border: 3px solid #fffef8;
   border-radius: 30px;
   box-shadow:
@@ -628,7 +641,7 @@ body {
 }
 .level-picker {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
 }
@@ -796,11 +809,11 @@ body {
     font-size: 11px;
   }
   .game-ui .machine-tile {
-    width: 66px;
     height: 58px;
     border-radius: 12px;
   }
   .machine-dock {
+    --tray-width: 354px;
     border-radius: 18px;
     gap: 3px;
     padding: 4px;
@@ -825,8 +838,10 @@ body {
     display: none;
   }
   .game-ui .machine-tile {
-    width: 75px;
     height: 60px;
+  }
+  .machine-dock {
+    width: min(386px, calc(100% - 20px));
   }
   .pause-card {
     width: min(340px, calc(100vw - 28px));
@@ -921,12 +936,12 @@ body {
     display: none;
   }
   .machine-dock {
+    --tray-width: 350px;
     border-radius: 16px;
     gap: 3px;
     padding: 4px;
   }
   .game-ui .machine-tile {
-    width: 65px;
     height: 53px;
     padding-bottom: 4px;
     border-radius: 10px;
@@ -942,7 +957,7 @@ body {
     height: 3px;
   }
   .pause-card {
-    width: min(440px, calc(100vw - 24px));
+    width: min(630px, calc(100vw - 24px));
     gap: 13px;
     padding: 16px 21px;
   }
@@ -954,10 +969,15 @@ body {
     border-radius: 9px;
   }
   .level-illustration {
-    width: 62px;
+    width: min(62px, 100%);
+  }
+  .level-picker {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
   }
   .level-name {
     font-size: 12px;
+    white-space: normal;
   }
 }
 @media (prefers-reduced-motion: reduce) {

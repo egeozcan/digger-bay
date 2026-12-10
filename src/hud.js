@@ -1,6 +1,12 @@
 import './style.css'
 
-const machineNames = { excavator: 'Digger', truck: 'Truck', dozer: 'Dozer' }
+const machines = [
+  { id: 'excavator', name: 'Digger', label: 'Excavator' },
+  { id: 'truck', name: 'Truck', label: 'Dump truck' },
+  { id: 'dozer', name: 'Dozer', label: 'Bulldozer' },
+  { id: 'forklift', name: 'Forklift', label: 'Forklift' },
+  { id: 'crane', name: 'Crane', label: 'Crane' },
+]
 const actionNames = {
   dig: 'Scoop',
   load: 'Load',
@@ -8,9 +14,20 @@ const actionNames = {
   haul: 'Tip',
   grade: 'Spread',
   bank: 'Empty',
+  pickup: 'Lift',
+  place: 'Set down',
+  hoist: 'Hoist',
+  install: 'Lower',
   next: 'Next',
 }
-const levelNames = { sandpit: 'Sandpit', pond: 'Duck Pond', road: 'Bay Road', free: 'Free Play' }
+const levelNames = {
+  sandpit: 'Sandpit',
+  pond: 'Duck Pond',
+  road: 'Bay Road',
+  depot: 'Supply Depot',
+  bridge: 'Bridge Build',
+  free: 'Free Play',
+}
 
 function icon(paths, viewBox = '0 0 32 32') {
   return `<svg viewBox="${viewBox}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`
@@ -30,6 +47,14 @@ const levelArt = {
     '<path d="M5 45c2-7 14-9 25-8 14 1 20-7 26-4 9 3 3 16-8 19-16 5-45 3-43-7Z" stroke="none" fill="#96bf80"/><path d="M10 50c-7-8 1-17 19-21 17-4 20-9 11-19l7-1c11 9 13 19-6 27-9 4-13 8-8 15Z" fill="#667a7c" stroke="#466266" stroke-width="2"/><path d="M20 46c-.5-2 1-4 3-5m6-4 7-3m7-5 4-4m1-7-2-4" stroke="#fff4cc" stroke-width="2.4"/><path d="m43 44 5-14h3l5 14" fill="#f47e48" stroke="#b65c38" stroke-width="1.8"/><path d="m46 38 7 .3" stroke="#fff4d8" stroke-width="3"/><path d="M42 45h15" stroke="#475f61" stroke-width="3.6"/>',
     '0 0 64 58',
   ),
+  depot: icon(
+    '<ellipse cx="32" cy="50" rx="28" ry="5" fill="#c6bdab" stroke="none"/><g stroke-width="1.8"><path fill="#719bb7" stroke="#49677c" d="M7 25 27 12l18 11v24H7Z"/><path d="m4 24 22-14 23 14" stroke="#3f697d" stroke-width="4"/><path fill="#dbe7db" stroke="#476277" d="M13 29h23v18H13Z"/><path d="M16 33h16m-16 4h16m-16 4h12" stroke="#95b5bd"/><path fill="#e1a668" stroke="#976739" d="m31 35 12-4 12 4v12l-12 5-12-5Z"/><path d="m31 35 12 4 12-4m-12 4v13m-7-15.5 12-4" stroke="#a56c3d"/><path fill="#f3c581" stroke="#a67544" d="m35 25 8-3 9 3v9l-9 3-8-3Z"/><path d="m36 26 7 2 8-2m-8 2v8" stroke="#ba8b52"/><path d="m29 48 14 6 15-6" stroke="#94734f" stroke-width="3"/></g>',
+    '0 0 64 58',
+  ),
+  bridge: icon(
+    '<path d="M3 43q7-4 15 0t15 0 15 0q7-3 13-1v6q-8 6-16 3-7-2-15 1t-17-1l-10 1Z" fill="#64c3c6" stroke="none"/><path d="M10 47q4-1 7 0m18 2q4-2 8-1" stroke="#c6f0e2" stroke-width="2"/><g stroke-width="2"><path fill="#b9bb9e" stroke="#879180" d="M6 32h8v13l-9-1Zm44 0h8l1 11-9 1Z"/><path fill="#f3ae64" stroke="#a95e3b" d="M4 31h56v5H4Z"/><path d="M7 30 18 14h28l11 16M17 29l1-15 14 16 14-16 1 16" stroke="#a94e37" stroke-width="4"/><path d="m7 29 11-15h28l11 15m-38-1V16l13 13 13-13v12" stroke="#e78352" stroke-width="2.4"/></g>',
+    '0 0 64 58',
+  ),
   free: icon(
     '<ellipse cx="32" cy="49" rx="26" ry="5.5" stroke="none" fill="#d3bd96"/><g stroke-width="1.8"><path d="m9 32 10-5 11 5v15l-11 5-10-6Z" fill="#69b7ab" stroke="#438d81"/><path d="m9 32 10 5 11-5m-11 5v15" stroke="#438d81"/><path d="m25 33 12-6 13 6v14l-13 6-12-6Z" fill="#ef9867" stroke="#b96c4b"/><path d="m25 33 12 6 13-6m-13 6v14" stroke="#b96c4b"/><path d="m24 17 10-5 11 5v13l-11 5-10-5Z" fill="#ffcc5e" stroke="#c2933a"/><path d="m24 17 10 5 11-5m-11 5v13" stroke="#c2933a"/></g><path d="m52 15 .5-4m3 7 4-1m-8 5-1 2" stroke="#db9b47" stroke-width="2" />',
     '0 0 64 58',
@@ -45,6 +70,24 @@ const icons = {
   ),
   dozer: icon(
     '<rect fill="currentColor" x="3" y="21" width="18" height="6" rx="3"/><path d="M6 20v-6h5l2-7h6v12m-7-6h7l4 6m-2 2 6 3"/><path fill="currentColor" d="m26 17 2 7 3 2-6 1-2-8Z"/>',
+  ),
+  forklift: icon(
+    '<path d="M8 16V7h10v13M6 6h13m2-2v20h9"/><path fill="currentColor" stroke="none" d="M2 14h8l4 4h5v5H2Z"/><circle fill="currentColor" cx="6" cy="25" r="2.5"/><circle fill="currentColor" cx="16" cy="24" r="3.2"/>',
+  ),
+  crane: icon(
+    '<path fill="currentColor" stroke="none" d="M2 18h10l2 3h7v4H2Z"/><path d="m8 18 14-13 3 2-12 12M25 7v7m0 0c0 3 3 2 3 .1"/><circle fill="currentColor" cx="6" cy="26" r="2.4"/><circle fill="currentColor" cx="17" cy="26" r="2.4"/>',
+  ),
+  pickup: icon(
+    '<rect x="3" y="12" width="13.5" height="11" rx="1.2"/><path d="m4 13 11 9m.4-9.2-11 9M2 27h19V9m5 7V4m-4.1 4.2L26 4l4 4.2" stroke-width="2.6"/>',
+  ),
+  place: icon(
+    '<rect x="3" y="6" width="13" height="11" rx="1.2"/><path d="m4 7 11 9m.3-9.4-11 9.2m-2.2 4.2H20V6m6 2v14m-4-4 4 4 4-4M2 27h28m-25 0v2m21-2v2"/>',
+  ),
+  hoist: icon(
+    '<path d="M9 2v4m0 0c-4.7.8-4.2 6.7.2 6.7 2.2 0 3.5-1.6 3.7-3.1M9.3 14l-6 7m6-7 10 7"/><path fill="currentColor" stroke="none" d="M2 20h19v6H2Z"/><path d="M26 24V7m-4 4 4-4 4 4" stroke-width="3"/>',
+  ),
+  install: icon(
+    '<path d="M13 2v7m-4-4 4 4 4-4m-4 7-7 5m7-5 9 5"/><path fill="currentColor" stroke="none" d="M2 16h26v5H2Z"/><path d="M4 25h5v4H4Zm17 0h5v4h-5Z" fill="currentColor" stroke-width="1.7"/>',
   ),
   dig: icon(
     '<path d="m8 3.8 5.6 6.4m-1.6-9 5.3 6.1"/><path fill="currentColor" stroke="none" d="M13.2 8.3 18 5.9l5.8 8.4c1.4 2 .8 4.8-1.2 6.1L11 27.3a3.5 3.5 0 0 1-4.1-.5l-4.5-4.3 8 .1 4.5-5.3-2.8-5.2a2.7 2.7 0 0 1 1.1-3.8Z"/><circle fill="var(--icon-cut, #ffcf49)" stroke="none" cx="16.9" cy="10.9" r="1.5"/><path stroke-width="2.7" d="m24.7 23.8.8 1m-6.1 1.8.1.1m8.3 1.1.1.1"/>',
@@ -119,10 +162,10 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
       <div class="control-hint arrows-hint" aria-hidden="true"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></div>
     </div>
     <div class="machine-dock" role="group" aria-label="Choose a vehicle">
-      ${Object.entries(machineNames)
+      ${machines
         .map(
-          ([id, name], i) => `
-        <button type="button" class="machine-tile" data-machine="${id}" title="${name} (${i + 1})" aria-label="${id === 'truck' ? 'Dump truck' : id === 'dozer' ? 'Bulldozer' : 'Excavator'}">
+          ({ id, name, label }, i) => `
+        <button type="button" class="machine-tile" data-machine="${id}" title="${label} (${i + 1})" aria-label="${label}">
           <span class="machine-number" aria-hidden="true">${i + 1}</span>
           <span class="machine-picture" aria-hidden="true">${icons[id]}</span>
           <span class="machine-name">${name}</span>
@@ -169,7 +212,7 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
   const pause = find('pause-toggle')
   const dialog = find('pause-screen')
   const resume = find('dialog-play')
-  const machines = [...root.querySelectorAll('[data-machine]')]
+  const machineButtons = [...root.querySelectorAll('[data-machine]')]
   const levelChoices = [...dialog.querySelectorAll('.level-choice')]
   let state = {}
   let pointer = null
@@ -221,7 +264,7 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
   workButton.addEventListener('click', () => {
     if (!state.busy && !state.paused) onAction()
   })
-  machines.forEach((button) => button.addEventListener('click', () => onSelect(button.dataset.machine)))
+  machineButtons.forEach((button) => button.addEventListener('click', () => onSelect(button.dataset.machine)))
   pause.addEventListener('click', onPause)
   resume.addEventListener('click', onPause)
   sound.addEventListener('click', onSound)
@@ -301,7 +344,7 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
       jobProgress.setAttribute('aria-label', complete ? 'Project complete' : stepLabel(step, total))
     }
     if (active !== old.active || suggested !== old.suggested) {
-      machines.forEach((button) => {
+      machineButtons.forEach((button) => {
         const id = button.dataset.machine
         button.setAttribute('aria-pressed', String(active === id))
         button.classList.toggle('suggested', suggested === id && active !== id)
@@ -332,7 +375,7 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
   }
 
   function setIcons(sources) {
-    for (const button of machines) {
+    for (const button of machineButtons) {
       const source = sources[button.dataset.machine]
       if (!source) continue
       const image = new Image()

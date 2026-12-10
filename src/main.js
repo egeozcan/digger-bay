@@ -104,15 +104,18 @@ function start() {
       fill(state, spot) {
         world.setFill(state, spot.x, spot.z)
       },
+      cargo(items) {
+        world.setCargo(items)
+      },
       contact(action, spot) {
-        particles.burst(action, spot)
+        if (['dig', 'bank', 'load', 'tip', 'grade'].includes(action)) particles.burst(action, spot)
         sound.effect(action)
         if (action === 'grade') hud.celebrate()
       },
       finish(id) {
-        if (id === 'pond') {
-          particles.burst('grade', sites.pond)
-          sound.effect('grade')
+        if (id === 'pond' || id === 'bridge' || id === 'depot') {
+          particles.burst('grade', game.resultFocus)
+          if (id === 'pond') sound.effect('grade')
           hud.celebrate()
         }
       },
@@ -234,7 +237,7 @@ function start() {
     } else if (e.code === 'Space') {
       e.preventDefault()
       if (!e.repeat) work()
-    } else if (/^Digit[123]$/.test(e.code) && !e.repeat) select(vehicles[Number(e.code[5]) - 1])
+    } else if (/^Digit[1-5]$/.test(e.code) && !e.repeat) select(vehicles[Number(e.code[5]) - 1])
   })
   window.addEventListener('keyup', (e) => {
     if (driving.has(e.code)) {
@@ -279,7 +282,11 @@ function start() {
       vehicles.map((t) => rigs[t].root),
       true,
     )
-    const hit = hits.find((h) => h.object.type === 'Mesh' && h.object.visible && h.object.material.depthWrite)
+    const hit = hits.find(({ object }) => {
+      if (!object.isMesh || !object.material.depthWrite) return false
+      for (let node = object; node; node = node.parent) if (!node.visible) return false
+      return true
+    })
     if (hit) {
       let target = hit.object
       while (target && !vehicles.some((t) => rigs[t].root === target)) target = target.parent
@@ -348,6 +355,8 @@ function start() {
           progress: work?.progress || 0,
           loaded: v.loaded,
           digDepth: work?.digDepth || 0,
+          yaw: v.yaw,
+          baseY: work?.target.y ?? 0,
         })
       }
       world.update(dt, time)

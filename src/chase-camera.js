@@ -12,6 +12,7 @@ export function createChaseCamera(camera, scenery = []) {
   let previousVehicle, previousYaw
   let lift = 0
   let resultView = 0
+  let craneView
 
   function resize(aspect) {
     camera.aspect = aspect
@@ -31,11 +32,13 @@ export function createChaseCamera(camera, scenery = []) {
     previousVehicle = vehicle
     previousYaw = vehicle.yaw
     const driving = Math.max(MathUtils.smoothstep(speed, 0.3, 3.2), MathUtils.smoothstep(turning, 0.18, 1.5))
-    const desiredShoulder = result
-      ? 0.72
-      : vehicle.type === 'excavator'
-        ? MathUtils.lerp(0.65, 0.23, driving)
-        : 0.19
+    let desiredShoulder = 0.19
+    if (vehicle.type === 'excavator') desiredShoulder = MathUtils.lerp(0.65, 0.23, driving)
+    if (vehicle.type === 'forklift')
+      desiredShoulder = MathUtils.lerp(0.84, vehicle.loaded ? 0.49 : 0.29, driving)
+    if (vehicle.type === 'crane') desiredShoulder = 0.07
+    // The bridge seat is on the crane's right, beyond its cab and boom.
+    if (result) desiredShoulder = vehicle.type === 'crane' ? -0.72 : 0.72
     if (heading === undefined) {
       anchor.copy(target)
       heading = vehicle.yaw
@@ -55,11 +58,19 @@ export function createChaseCamera(camera, scenery = []) {
       shoulder = MathUtils.damp(shoulder, desiredShoulder, 5, dt)
     }
 
-    const distance = camera.aspect < 1 ? 13.2 / Math.sqrt(Math.max(0.49, camera.aspect)) : 13.8
+    const normalDistance = camera.aspect < 1 ? 13.2 / Math.sqrt(Math.max(0.49, camera.aspect)) : 13.8
+    // On a tall phone the entire bridge deck must fit on both sides of the slewing crane.
+    const isCrane = Number(vehicle.type === 'crane' && !result)
+    craneView = craneView === undefined ? isCrane : MathUtils.damp(craneView, isCrane, 5, dt)
+    const craneDistance = Math.max(
+      normalDistance,
+      11.6 / (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)) * camera.aspect),
+    )
+    const distance = MathUtils.lerp(normalDistance, craneDistance, craneView)
     const backX = -Math.sin(heading + shoulder)
     const backZ = -Math.cos(heading + shoulder)
     resultView = MathUtils.damp(resultView, result ? 1 : 0, 3.6, dt)
-    const eyeHeight = distance * 0.4 + 0.48 + 2.7 * resultView
+    const eyeHeight = distance * 0.4 + 0.48 + 2.7 * resultView + 0.68 * craneView
     // See over a parked machine when turning beside it or switching to its neighbor.
     let clearance = 0
     for (const other of Object.values(fleet)) {
@@ -99,10 +110,12 @@ export function createChaseCamera(camera, scenery = []) {
       anchor.z + backZ * distanceFromCab,
     )
     const ahead =
-      ((vehicle.type === 'excavator' ? 1.9 : 1.0) + Math.max(vehicle.speed, 0) * 0.13) * (1 - resultView) * (1 - close)
+      ((vehicle.type === 'excavator' ? 1.9 : 1.0) + craneView + Math.max(vehicle.speed, 0) * 0.13) *
+      (1 - resultView) *
+      (1 - close)
     target.set(
       anchor.x + Math.sin(heading) * ahead,
-      anchor.y + 1.65 - resultView - close * 0.65,
+      anchor.y + 1.65 + 0.4 * craneView - resultView - close * 0.65,
       anchor.z + Math.cos(heading) * ahead,
     )
     camera.lookAt(target)

@@ -110,7 +110,9 @@ test('picture-button projects finish distinct jobs, wait for Next, and lead into
   for (const [id, actions, next] of [
     ['sandpit', ['dig', 'load', 'tip', 'grade'], 'pond'],
     ['pond', ['dig', 'bank'], 'road'],
-    ['road', ['grade', 'grade', 'grade'], 'free'],
+    ['road', ['grade', 'grade', 'grade'], 'depot'],
+    ['depot', ['pickup', 'place', 'pickup', 'place'], 'bridge'],
+    ['bridge', ['hoist', 'install'], 'free'],
   ]) {
     assert.equal(game.getState().levelId, id)
     jobs.length = 0
@@ -148,7 +150,91 @@ test('picture-button projects finish distinct jobs, wait for Next, and lead into
     assert.equal(game.getState().levelId, next)
     assert.equal(game.getState().stage, 0)
   }
-  assert.deepEqual(completed, ['sandpit', 'pond', 'road'])
+  assert.deepEqual(completed, ['sandpit', 'pond', 'road', 'depot', 'bridge'])
+})
+
+test('pallets and the bridge change hands once, stay aboard between turns, and reset on replay', () => {
+  for (const [level, type] of [
+    ['depot', 'forklift'],
+    ['bridge', 'crane'],
+  ]) {
+    let items,
+      transfers = 0
+    const game = createGame(
+      {
+        cargo(stock) {
+          items = stock
+          transfers++
+        },
+      },
+      level,
+    )
+    const [item] = items
+    const origin = { x: item.x, z: item.z }
+    finishStep(game)
+    assert.ok(item.carried && game.fleet[type].loaded)
+    game.select('truck')
+    assert.ok(item.carried && game.fleet[type].loaded)
+    game.goTo(item.destination.x, item.destination.z)
+    for (let i = 0; i < 700; i++) game.tick(1 / 60)
+    assert.ok(
+      Math.hypot(game.fleet.truck.x - item.destination.x, game.fleet.truck.z - item.destination.z) < 0.1,
+    )
+    game.action()
+    for (let i = 0; i < 1800 && game.getState().busy; i++) {
+      game.action()
+      game.tick(1 / 60)
+    }
+    assert.equal(game.getState().stage, 2)
+    assert.equal(transfers, 3)
+    assert.equal(item.carried, false)
+    assert.equal(game.fleet[type].loaded, false)
+    assert.deepEqual({ x: item.x, z: item.z }, item.destination)
+    if (level === 'bridge') {
+      assert.equal(item.y, 0.46)
+      assert.deepEqual({ x: game.fleet.crane.x, z: game.fleet.crane.z }, sites.bridge.pad)
+    }
+    game.startLevel(level)
+    assert.equal(game.getState().stage, 0)
+    assert.deepEqual({ x: items[0].x, z: items[0].z }, origin)
+  }
+})
+
+test('both free-play lift jobs keep their own loads and share the yard with the digging jobs', () => {
+  const game = createGame({}, 'free')
+  const work = (type, action) => {
+    game.select(type)
+    assert.equal(game.getState().action, action)
+    game.action()
+    for (let i = 0; i < 1800 && game.getState().busy; i++) game.tick(1 / 60)
+    assert.equal(game.getState().busy, false)
+  }
+  work('forklift', 'pickup')
+  work('crane', 'hoist')
+  assert.ok(game.fleet.crane.loaded && game.fleet.forklift.loaded)
+  work('forklift', 'place')
+  work('crane', 'install')
+  work('excavator', 'dig')
+  assert.equal(game.getState().action, 'load')
+  assert.ok(!game.fleet.crane.loaded && !game.fleet.forklift.loaded)
+})
+
+test('lifting tools meet the stock at the same position as its ground model', () => {
+  for (const [type, phase, progress, x, y, z] of [
+    ['forklift', 'pickup', 0.32, 0, 0, 2.1],
+    ['forklift', 'place', 0.68, 0, 0, 2.1],
+    ['crane', 'hoist', 0.32, -3.1, 0.18, 3.1],
+    ['crane', 'install', 0.68, 3.1, 0.46, 3.1],
+  ]) {
+    const rig = createVehicle(type)
+    const yaw = 0.72
+    rig.root.rotation.y = yaw
+    rig.update({ phase, progress, loaded: true, baseY: y, yaw })
+    const position = rig.parts.cargo.getWorldPosition(new Vector3())
+    const expected = new Vector3(x, y, z).applyAxisAngle(new Vector3(0, 1, 0), yaw)
+    assert.ok(position.distanceTo(expected) < 0.01)
+    if (type === 'crane') assert.ok(rig.parts.cargo.getWorldDirection(new Vector3()).z > 0.999)
+  }
 })
 
 test('changing projects from pause clears partial work, cargo and steering', () => {

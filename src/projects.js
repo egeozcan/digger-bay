@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { createPaintedProp as model, spanHalfLength, spanDeckHeight } from './cargo.js'
 
 const TAU = Math.PI * 2
 
@@ -9,72 +9,6 @@ export function createProjects(scene) {
   const scenery = new THREE.Group()
   scenery.name = 'Construction projects'
   scene.add(scenery)
-  const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 })
-  const boxShape = new THREE.BoxGeometry(1, 1, 1)
-  const ball = new THREE.SphereGeometry(1, 16, 11)
-  const pebble = new THREE.IcosahedronGeometry(1, 1)
-  const poles = new Map()
-  const transform = new THREE.Object3D()
-
-  function model(name, draw) {
-    const parts = []
-    function shape(geometry, color, x, y, z, w = 1, h = 1, d = 1, rx = 0, ry = 0, rz = 0) {
-      const part = geometry.index ? geometry.toNonIndexed() : geometry.clone()
-      part.deleteAttribute('uv')
-      transform.position.set(x, y, z)
-      transform.scale.set(w, h, d)
-      transform.rotation.set(rx, ry, rz)
-      transform.updateMatrix()
-      part.applyMatrix4(transform.matrix)
-      const tone = new THREE.Color(color)
-      const colors = new Float32Array(part.attributes.position.count * 3)
-      for (let i = 0; i < colors.length; i += 3) tone.toArray(colors, i)
-      part.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-      parts.push(part)
-    }
-    function box(color, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {
-      shape(boxShape, color, x, y, z, w, h, d, rx, ry, rz)
-    }
-    function globe(color, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {
-      shape(ball, color, x, y, z, w, h, d, rx, ry, rz)
-    }
-    function stone(color, x, y, z, w, h, d, spin = 0) {
-      shape(pebble, color, x, y, z, w, h, d, 0, spin)
-    }
-    function tube(color, x, y, z, top, bottom, height, rx = 0, ry = 0, rz = 0, sides = 12) {
-      const key = top + '/' + bottom + '/' + sides
-      if (!poles.has(key)) poles.set(key, new THREE.CylinderGeometry(top, bottom, 1, sides))
-      shape(poles.get(key), color, x, y, z, 1, height, 1, rx, ry, rz)
-    }
-    function hoop(color, x, y, z, rad, width, rx = 0, ry = 0, rz = 0, arc = TAU) {
-      const torus = new THREE.TorusGeometry(rad, width, 6, 32, arc)
-      shape(torus, color, x, y, z, 1, 1, 1, rx, ry, rz)
-      torus.dispose()
-    }
-    function flag(x, y, z, width, height, color) {
-      // The folded diamond profile reads from either side of the pole.
-      const cloth = new THREE.BufferGeometry()
-      const a = [0, 0, 0],
-        b = [0, -height, 0],
-        c = [width * 0.49, -height * 0.2, -width * 0.08]
-      const e = [width * 0.49, -height * 0.7, -width * 0.08],
-        f = [width, -height * 0.5, width * 0.07]
-      const face = [a, b, c, b, e, c, c, e, f]
-      const back = [...face].reverse()
-      cloth.setAttribute('position', new THREE.Float32BufferAttribute([...face, ...back].flat(), 3))
-      cloth.computeVertexNormals()
-      shape(cloth, color, x, y, z)
-      cloth.dispose()
-    }
-    draw({ box, globe, stone, tube, hoop, flag })
-    const geometry = mergeGeometries(parts, false)
-    parts.forEach((part) => part.dispose())
-    const mesh = new THREE.Mesh(geometry, paint)
-    mesh.name = name
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    return mesh
-  }
 
   function project(name) {
     const group = new THREE.Group()
@@ -281,10 +215,145 @@ export function createProjects(scene) {
   })
   road.add(roadSign)
 
+  const depot = project('Supply depot')
+  function loadingBay(name, tint) {
+    return model(name, ({ box }) => {
+      // Paint only: the machine and cargo rest directly on the yard.
+      for (const x of [-1.12, 1.12])
+        for (const z of [-0.9, 0.9]) {
+          box(tint, x, 0.018, z * 0.76, 0.083, 0.026, 0.495)
+          box(tint, x * 0.81, 0.017, z, 0.49, 0.024, 0.083)
+        }
+    })
+  }
+  const pickups = loadingBay('Stock bay corners', '#e6bc55')
+  const delivery = loadingBay('Receiving bay corners', '#69aa9d')
+  const depotBays = [
+    { mesh: pickups, sitesKey: 'sources', index: 0 },
+    { mesh: pickups.clone(), sitesKey: 'sources', index: 1 },
+    { mesh: delivery, sitesKey: 'destinations', index: 0 },
+    { mesh: delivery.clone(), sitesKey: 'destinations', index: 1 },
+  ]
+  for (const bay of depotBays) depot.add(bay.mesh)
+  const shed = model('Depot shelter', ({ box, tube }) => {
+    const post = '#ab7e51',
+      trim = '#e2bc84',
+      steel = '#4b737b'
+    // The shallow open-sided shed sits behind the receiving bays, leaving
+    // both bays accessible from either side with no roof over the driver.
+    for (const x of [-2.3, 2.3])
+      for (const z of [-0.7, 0.7]) {
+        box('#9c9886', x, 0.13, z, 0.44, 0.26, 0.43)
+        box(post, x, 1.26, z, 0.18, 2.27, 0.18)
+      }
+    for (const x of [-2.3, 2.3]) box(trim, x, 2.35, 0, 0.23, 0.22, 1.69)
+    for (const z of [-0.73, 0.73]) box(trim, 0, 2.38, z, 4.9, 0.2, 0.18)
+    box('#537b80', 0, 2.58, 0, 5.25, 0.17, 2.12, -0.06)
+    for (let i = 0; i < 18; i++) box('#729297', -2.46 + i * 0.29, 2.69, 0, 0.053, 0.066, 2.12, -0.06)
+    box('#5a8690', 0, 1.25, 0.755, 4.5, 2.08, 0.14)
+    for (let i = 0; i < 12; i++) box('#6f9297', -2.1 + i * 0.38, 1.25, 0.671, 0.044, 2.06, 0.042)
+    box(steel, 0, 1.82, 0.38, 4.64, 0.11, 0.73)
+    box('#bd9361', 0, 0.66, 0.33, 4.64, 0.115, 0.85)
+    for (const x of [-1.48, -0.97, 0.94, 1.44]) {
+      box('#bc8d57', x, 0.88, 0.31, 0.43, 0.33, 0.41)
+      box('#e0b577', x, 1.06, 0.31, 0.45, 0.06, 0.43)
+    }
+    for (const x of [-2.32, 2.32]) {
+      tube('#dd9a53', x, 0.51, -0.76, 0.102, 0.107, 1.02)
+      tube('#f2d69f', x, 0.73, -0.76, 0.106, 0.106, 0.17)
+    }
+    // A package pictogram identifies the depot even across the yard.
+    box('#e7c283', 0, 2.31, -0.862, 0.74, 0.58, 0.09)
+    box('#b8844d', 0, 2.32, -0.919, 0.4, 0.34, 0.031)
+    box('#64a19b', 0, 2.32, -0.946, 0.081, 0.345, 0.028)
+  })
+  depot.add(shed)
+
+  const bridge = project('Bridge crossing')
+  const rampRun = 1.4,
+    bearingHeight = 0.46,
+    deckGrade = bearingHeight + spanDeckHeight
+  const crossing = model('Water and bridge abutments', ({ box, stone, tube, hoop, ramp }) => {
+    tube('#56b8be', 0, -0.327, 0, 2.31, 2.31, 0.062, 0, 0, 0, 48)
+    for (const [x, z, r, a] of [
+      [-0.23, 1.13, 0.37, 1.98],
+      [0.31, -1.23, 0.49, 2.73],
+      [-0.9, 0.42, 0.25, 1.75],
+    ]) {
+      hoop('#9edbd4', x, -0.285, z, r, 0.012, Math.PI / 2, 0, 0.31, a)
+    }
+    for (const sign of [-1, 1]) {
+      const px = sign * 2.235
+      box('#a2947e', px, 0.115, 0, 0.62, 0.49, 2.16)
+      box('#bcb59c', px, 0.345, 0, 0.71, 0.12, 2.25)
+      for (const z of [-0.79, 0.79]) box('#566667', px, 0.4325, z, 0.44, 0.055, 0.35)
+      // Tapered wing walls and a timber approach meet the deck at exactly
+      // the same height as the shared prefab's road surface.
+      const x = sign * (spanHalfLength + rampRun * 0.5)
+      ramp('#c59c6d', x, 0, rampRun, deckGrade, 1.96, sign)
+      const angle = Math.atan2(deckGrade, rampRun),
+        topLength = Math.hypot(deckGrade, rampRun)
+      for (let i = 0; i < 5; i++) {
+        const f = (i + 0.5) / 5
+        box(
+          i % 2 ? '#deb780' : '#d6aa74',
+          sign * (spanHalfLength + rampRun * f),
+          deckGrade * (1 - f) + 0.003,
+          0,
+          topLength / 5 - 0.013,
+          0.012,
+          1.96,
+          0,
+          0,
+          -sign * angle,
+        )
+      }
+      for (const z of [-1.02, 1.02]) {
+        ramp('#ab9c82', x, z, rampRun, deckGrade * 0.79, 0.105, sign)
+      }
+    }
+    // Rock and grass at the open sides of the creek frame the water.
+    for (let i = 0; i < 9; i++) {
+      const sign = i % 2 ? 1 : -1,
+        x = 0.83 * Math.sin(i * 2.8),
+        z = sign * (1.97 + 0.1 * Math.cos(i))
+      const size = 0.13 + 0.072 * Math.abs(Math.sin(i * 1.1))
+      stone(['#a0a997', '#b8ac95', '#9f9e89'][i % 3], x, 0.051, z, size * 1.6, size * 0.75, size, i)
+      if (i % 3 === 0) {
+        tube('#7f975b', x + 0.19, 0.18, z, 0.016, 0.042, 0.38, 0.16, 0, 0.13, 6)
+        tube('#90a36a', x + 0.27, 0.14, z + 0.09, 0.009, 0.04, 0.32, -0.16, 0, -0.2, 6)
+      }
+    }
+  })
+  bridge.add(crossing)
+  const sleepers = model('Bridge staging sleepers', ({ box }) => {
+    for (const x of [-1.52, 1.52]) {
+      box('#a57d54', x, 0.09, 0, 0.27, 0.18, 2.08)
+      for (const z of [-0.77, 0.77]) box('#7e7360', x, 0.137, z, 0.276, 0.083, 0.067)
+    }
+  })
+  bridge.add(sleepers)
+  let spanInstalled = false
+  function groundHeight(x, z) {
+    if (!bridge.visible) return undefined
+    const dx = Math.abs(x - crossing.position.x),
+      dz = Math.abs(z - crossing.position.z)
+    // The extra palm-width on each shoulder keeps a centered truck's wheel
+    // samples supported when a young driver makes a small steering correction.
+    if (dz > 1.22 || dx > spanHalfLength + rampRun) return undefined
+    if (dx >= spanHalfLength) return deckGrade * (1 - (dx - spanHalfLength) / rampRun)
+    if (spanInstalled) return deckGrade
+    if (dx >= 2.01) return bearingHeight
+    return undefined
+  }
+
   function setProject(levelId, stage = 0, complete = false, sites) {
     sandpit.visible = levelId === 'sandpit'
     pond.visible = levelId === 'pond'
     road.visible = levelId === 'road'
+    depot.visible = levelId === 'depot'
+    bridge.visible = levelId === 'bridge'
+    spanInstalled = bridge.visible && complete
     if (sandpit.visible) {
       sandpit.position.set(sites.sandpit.x, 0, sites.sandpit.z)
       castle.visible = complete
@@ -301,6 +370,17 @@ export function createProjects(scene) {
       }
       const end = sites.road[sites.road.length - 1]
       roadSign.position.set(end.x, 0, end.z)
+    } else if (depot.visible) {
+      for (const bay of depotBays) {
+        const site = sites.depot[bay.sitesKey][bay.index]
+        bay.mesh.position.set(site.x, 0, site.z)
+      }
+      const [a, b] = sites.depot.destinations
+      shed.position.set((a.x + b.x) * 0.5, 0, (a.z + b.z) * 0.5 + 4.4)
+    } else if (bridge.visible) {
+      const { source, destination } = sites.bridge
+      sleepers.position.set(source.x, 0, source.z)
+      crossing.position.set(destination.x, 0, destination.z)
     }
   }
   function update(time) {
@@ -316,5 +396,5 @@ export function createProjects(scene) {
       Math.sin(time * 1.62) * 0.055,
     )
   }
-  return { setProject, update }
+  return { setProject, update, groundHeight }
 }

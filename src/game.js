@@ -1,11 +1,15 @@
 export const scoopDepth = 0.56
-export const vehicles = ['excavator', 'truck', 'dozer']
+export const vehicles = ['excavator', 'truck', 'dozer', 'forklift', 'crane']
 const scoop = { type: 'excavator', action: 'dig', job: 'Scoop some sand', duration: 1.65, contact: 0.62 }
 const load = { type: 'excavator', action: 'load', job: 'Load the truck', duration: 2.45, contact: 0.66 }
 const tip = { type: 'truck', action: 'tip', job: 'Tip the sand', duration: 2.7, contact: 0.58 }
 const grade = { type: 'dozer', action: 'grade', job: 'Smooth the pile', duration: 1.55, contact: 0.78 }
 const pave = { ...grade, job: 'Smooth the gravel' }
 const finishGrade = { ...grade, retreat: true, duration: 3.35, contact: 0.39 }
+const pickup = { type: 'forklift', action: 'pickup', job: 'Lift a pallet', duration: 1.65, contact: 0.32 }
+const place = { type: 'forklift', action: 'place', job: 'Park the pallet', duration: 2.45, contact: 0.68 }
+const hoist = { type: 'crane', action: 'hoist', job: 'Lift the bridge', duration: 2.45, contact: 0.32 }
+const install = { type: 'crane', action: 'install', job: 'Lower the bridge', duration: 3.15, contact: 0.68 }
 
 export const sites = {
   sandpit: { x: -7, z: 6 },
@@ -16,12 +20,28 @@ export const sites = {
     { x: -5, z: 3.3 },
     { x: -5, z: 6.6 },
   ],
+  depot: {
+    sources: [
+      { x: 0, z: 2.1 },
+      { x: 3.3, z: 2.1 },
+    ],
+    destinations: [
+      { x: -5, z: 7.8 },
+      { x: -1.9, z: 7.8 },
+    ],
+  },
+  bridge: {
+    source: { x: -3.1, z: 3.1 },
+    destination: { x: 3.1, z: 3.1 },
+    pad: { x: 0, z: 0 },
+  },
 }
 const levels = {
   sandpit: {
     title: 'Sandpit',
     number: 1,
     next: 'pond',
+    focus: sites.sandpit,
     finish: 'Sandpit built!',
     jobs: [scoop, load, tip, finishGrade],
   },
@@ -29,6 +49,7 @@ const levels = {
     title: 'Duck Pond',
     number: 2,
     next: 'road',
+    focus: sites.pond,
     finish: 'Pond ready!',
     jobs: [
       { ...scoop, job: 'Dig the pond' },
@@ -38,9 +59,26 @@ const levels = {
   road: {
     title: 'Bay Road',
     number: 3,
-    next: 'free',
+    next: 'depot',
+    focus: sites.road[1],
     finish: 'Road open!',
     jobs: [pave, pave, { ...finishGrade, job: pave.job }],
+  },
+  depot: {
+    title: 'Supply Depot',
+    number: 4,
+    next: 'bridge',
+    finish: 'Supplies delivered!',
+    focus: sites.depot.destinations[1],
+    jobs: [pickup, place, pickup, place],
+  },
+  bridge: {
+    title: 'Bridge Build',
+    number: 5,
+    next: 'free',
+    finish: 'Bridge ready!',
+    focus: sites.bridge.destination,
+    jobs: [hoist, install],
   },
   free: { title: 'Free Play', number: 0, jobs: [scoop, load, tip, grade] },
 }
@@ -48,6 +86,8 @@ const start = [
   [0, 0, 0.32],
   [8.4, 1.9, -1.68],
   [-2.4, 9.3, -1.75],
+  [10, 10.1, -1.9],
+  [-10.7, -4.7, 0.45],
 ]
 const bounds = { minX: -13.1, maxX: 13.1, minZ: -8.1, maxZ: 15.1 }
 const deliverySites = [
@@ -56,7 +96,7 @@ const deliverySites = [
   { x: -7, z: -1.4 },
   { x: -7, z: -5.1 },
 ]
-const radius = { excavator: 1.53, truck: 1.59, dozer: 1.55 }
+const radius = { excavator: 1.53, truck: 1.59, dozer: 1.55, forklift: 1.18, crane: 1.72 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const delta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -72,8 +112,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
   let levelId, level
   const holes = []
   const completedFills = []
-  let fill = deliverySites[0],
-    chooseDrop = false
+  let cargo = []
+  let fill = deliverySites[0]
   let active = 'excavator',
     stage = 0,
     cycles = 0,
@@ -90,14 +130,33 @@ export function createGame(events, initialLevelId = 'sandpit') {
     level = levels[id]
     for (const [i, type] of vehicles.entries()) {
       const [x, z, yaw] = start[i]
-      Object.assign(fleet[type], { x, z, yaw, loaded: false, speed: 0 })
+      Object.assign(fleet[type], { x, z, yaw, loaded: false, speed: 0, chooseSetDown: false })
     }
     if (id === 'road') Object.assign(fleet.dozer, { x: -5, z: -3.75, yaw: 0 })
+    if (id === 'depot' || id === 'bridge') {
+      Object.assign(fleet.excavator, { x: 7, z: -4.1, yaw: -0.5 })
+      Object.assign(fleet.dozer, { x: 6.7, z: 11.6, yaw: -2.4 })
+      if (id === 'bridge') {
+        Object.assign(fleet.crane, { ...sites.bridge.pad, yaw: 0 })
+        Object.assign(fleet.excavator, { x: -10, z: 10.8, yaw: -0.5 })
+        Object.assign(fleet.truck, { x: 10.6, z: 11.6, yaw: -1.7 })
+        Object.assign(fleet.forklift, { x: -8.6, z: -4.8, yaw: 0.7 })
+      } else Object.assign(fleet.forklift, { x: 0, z: 0, yaw: 0 })
+    }
+    cargo = []
+    const stock = (kind, source, destination, y = 0) => {
+      cargo.push({ id: kind + cargo.length, kind, ...source, source, destination, y, yaw: 0, carried: false })
+    }
+    if (id === 'depot') sites.depot.sources.forEach((p, i) => stock('pallet', p, sites.depot.destinations[i]))
+    if (id === 'bridge') stock('span', sites.bridge.source, sites.bridge.destination, 0.18)
+    if (id === 'free') {
+      stock('pallet', { x: 4, z: 9.2 }, { x: 1.4, z: 11.3 })
+      stock('span', { x: -8.6, z: -2.5 }, { x: -3.6, z: -3 })
+    }
     holes.length = 0
     completedFills.length = 0
     resultFocus = null
     fill = sites.sandpit
-    chooseDrop = false
     trip = work = null
     stick = { x: 0, z: 0 }
     paused = false
@@ -105,6 +164,12 @@ export function createGame(events, initialLevelId = 'sandpit') {
     active = level.jobs[0].type
     digSpot = localPoint(fleet.excavator, 0, 4.6)
     events.levelStart?.(id)
+    if (id === 'bridge') {
+      const basin = { ...sites.bridge.destination, depth: 2 }
+      holes.push(basin)
+      events.dig?.(basin)
+    }
+    events.cargo?.(cargo)
     notify()
   }
 
@@ -131,7 +196,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     return true
   }
 
-  // With two parked machines, a short search on the yard grid is sufficient.
+  // Parked machines are the only obstacles on the yard's driving grid.
   function route(from, to) {
     if (clearLine(from, to, from.type)) return [to]
     const open = [{ x: from.x, z: from.z, cost: 0, score: 0, parent: null }]
@@ -161,9 +226,46 @@ export function createGame(events, initialLevelId = 'sandpit') {
     return []
   }
 
+  function freeCargoJob() {
+    if (levelId !== 'free') return null
+    if (active === 'forklift') return fleet.forklift.loaded ? place : pickup
+    if (active === 'crane') return fleet.crane.loaded ? install : hoist
+    return null
+  }
+
+  function currentJob() {
+    return freeCargoJob() || level.jobs[stage]
+  }
+
+  function cargoItem(type) {
+    if (levelId === 'depot') return cargo[Math.floor(stage / 2)]
+    return cargo.find((item) => item.kind === (type === 'forklift' ? 'pallet' : 'span'))
+  }
+
+  function cargoTarget(job) {
+    const item = cargoItem(job.type)
+    if (job === pickup || job === hoist) return { x: item.x, z: item.z, y: item.y }
+    const v = fleet[job.type]
+    if (levelId === 'free' && v.chooseSetDown) {
+      const ahead = job === place ? localPoint(v, 0, 2.1) : localPoint(v, 3.1, 3.1)
+      if (
+        Math.abs(ahead.x) < 11.5 &&
+        ahead.z > -6.5 &&
+        ahead.z < 13.5 &&
+        onSand(ahead.x, ahead.z) &&
+        vehicles.every((t) => t === v.type || dist(fleet[t], ahead) > 2.6)
+      ) {
+        return { ...ahead, y: 0 }
+      }
+    }
+    const bay = levelId === 'free' && dist(item, item.destination) < 1 ? item.source : item.destination
+    return { ...bay, y: levelId === 'bridge' ? 0.46 : 0 }
+  }
+
   function getState() {
     const complete = stage === level.jobs.length
-    const job = complete ? { action: 'next', job: level.finish } : level.jobs[stage]
+    const job = complete ? { action: 'next', job: level.finish } : work?.job || trip?.job || currentJob()
+    const freeLift = levelId === 'free' && (job.type === 'forklift' || job.type === 'crane')
     return {
       active,
       stage,
@@ -177,8 +279,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
       levelNumber: level.number,
       nextLevelId: level.next,
       busy: Boolean(work || trip?.job),
-      step: stage,
-      total: level.jobs.length,
+      step: freeLift ? Number(job === place || job === install) : stage,
+      total: freeLift ? 2 : level.jobs.length,
       suggested: job.type,
     }
   }
@@ -206,7 +308,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (!paused && !work && Math.hypot(x, z) > 0.08) {
       resultFocus = null
       stopTrip()
-      if (levelId === 'free' && active === 'truck' && fleet.truck.loaded) chooseDrop = true
+      if (levelId === 'free' && fleet[active].loaded) fleet[active].chooseSetDown = true
     }
   }
   function setPaused(value) {
@@ -238,7 +340,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const front = localPoint(v, 0, 4.6)
     // Keep freestanding holes inside the open sandy playing field.
     const spot = { x: clamp(front.x, -10.5, 10.5), z: clamp(front.z, -5.8, 12.5) }
-    const blocked = [fleet.truck, fleet.dozer, fill, ...completedFills].some((p) => dist(p, spot) < 3.65)
+    const parked = Object.values(fleet).filter((machine) => machine !== v)
+    const blocked = [...parked, ...cargo.filter((item) => !item.carried), fill, ...completedFills].some(
+      (p) => dist(p, spot) < 3.65,
+    )
     if (blocked) return digSpot
     const existing = holes.find((h) => dist(h, spot) < 4.5)
     if (existing) return { x: existing.x, z: existing.z }
@@ -252,10 +357,13 @@ export function createGame(events, initialLevelId = 'sandpit') {
     // Driving a loaded truck lets the child choose a different site instead.
     const suggested = deliverySites[cycles % deliverySites.length]
     const rear = localPoint(fleet.truck, 0, -3.1)
-    const p = chooseDrop ? { x: clamp(rear.x, -10.3, 10.3), z: clamp(rear.z, -5.6, 12.3) } : suggested
+    const p = fleet.truck.chooseSetDown
+      ? { x: clamp(rear.x, -10.3, 10.3), z: clamp(rear.z, -5.6, 12.3) }
+      : suggested
     const usable = (site) =>
       holes.every((h) => dist(h, site) > 3.8) &&
-      [fleet.excavator, fleet.dozer].every((v) => dist(v, site) > 2.9)
+      Object.values(fleet).every((v) => v.type === 'truck' || dist(v, site) > 2.9) &&
+      cargo.every((item) => item.carried || dist(item, site) > 2.9)
     if (usable(p)) return p
     if (usable(suggested)) return suggested
     const candidates = [...deliverySites, { x: 2, z: -4 }, { x: 6, z: 7 }, { x: 0, z: 11 }]
@@ -268,7 +376,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
     fleet[active].yaw = pose.yaw
     fleet[active].speed = 0
     const depth = holes.find((h) => dist(h, target) < 0.5)?.depth || 0
-    const retreat = job.retreat && clearLine(pose, localPoint(pose, 0, -1.35), active) ? 1.35 : 0
+    const retreat =
+      (job.retreat || job === place) && clearLine(pose, localPoint(pose, 0, -1.35), active) ? 1.35 : 0
     work = { job, age: 0, progress: 0, pose, target, retreat, contact: false, digDepth: depth * scoopDepth }
     trip = null
     notify()
@@ -280,11 +389,25 @@ export function createGame(events, initialLevelId = 'sandpit') {
       startLevel(level.next)
       return
     }
-    const job = level.jobs[stage]
+    const job = currentJob()
     select(job.type)
     const v = fleet[active]
     let target, options
     switch (job.action) {
+      case 'pickup':
+      case 'place':
+      case 'hoist':
+      case 'install': {
+        target = cargoTarget(job)
+        const fork = active === 'forklift'
+        const bearing =
+          levelId === 'free' && v.chooseSetDown ? v.yaw : fork && job === pickup ? cargoItem(active).yaw : 0
+        options = poses(target, fork ? 0 : job === hoist ? -3.1 : 3.1, fork ? 2.1 : 3.1, bearing, active)
+        if (levelId === 'bridge') options = options.filter((p) => dist(p, sites.bridge.destination) > 3.95)
+        // Enter the pallet from its slots and keep the crane on its land-based berth.
+        options.sort((a, b) => Math.abs(delta(a.yaw, bearing)) - Math.abs(delta(b.yaw, bearing)))
+        break
+      }
       case 'dig':
         target = diggingPlace()
         options = poses(target, 0, 4.6, v.yaw, active)
@@ -311,25 +434,32 @@ export function createGame(events, initialLevelId = 'sandpit') {
         })
         break
     }
-    // A parked vehicle can sit over the pile. Make room by inviting it to a
-    // nearby berth before the dozer approaches; the child's load is preserved.
-    if (!options.length && job.action === 'grade') {
-      const parked = [fleet.truck, fleet.excavator].find((other) => dist(other, target) < 4.5)
-      if (parked) {
-        const berth = poses(target, 0, -6.2, parked.yaw, parked.type)[0]
-        if (berth) {
-          const path = route(parked, berth)
-          if (path.length) {
-            trip = { type: parked.type, path, pose: berth, retry: true, job, target }
-            notify()
-            return
-          }
-        }
+    // When another machine covers the work, let it drive out of the way first.
+    const clearance =
+      job.action === 'grade' && !options.length ? 4.5 : active === 'forklift' || active === 'crane' ? 1.9 : 0
+    const parked = Object.values(fleet).find((other) => other !== v && dist(other, target) < clearance)
+    if (parked) {
+      for (const berth of poses(target, 0, -6.2, parked.yaw, parked.type)) {
+        const path = route(parked, berth)
+        if (!path.length) continue
+        trip = { type: parked.type, path, pose: berth, retry: true, job, target }
+        notify()
+        return
       }
     }
     for (const pose of options) {
-      const path = route(v, pose)
+      const staging = localPoint(pose, 0, -1.65)
+      const alignForks =
+        active === 'forklift' &&
+        dist(v, pose) > 0.4 &&
+        clearAt(staging.x, staging.z, active) &&
+        clearLine(staging, pose, active)
+      const path = route(v, alignForks ? staging : pose)
       if (!path.length) continue
+      if (alignForks) {
+        path[path.length - 1] = { ...staging, yaw: pose.yaw }
+        path.push(pose)
+      }
       stick = { x: 0, z: 0 }
       trip = { type: active, path, pose, job, target }
       notify()
@@ -345,7 +475,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const path = route(v, target)
     if (path.length) {
       resultFocus = null
-      if (levelId === 'free' && active === 'truck' && fleet.truck.loaded) chooseDrop = true
+      if (levelId === 'free' && v.loaded) v.chooseSetDown = true
       trip = { type: active, path, pose: target, job: null }
       notify()
     }
@@ -369,11 +499,17 @@ export function createGame(events, initialLevelId = 'sandpit') {
     } else if (action === 'load') {
       fleet.excavator.loaded = false
       fleet.truck.loaded = true
-      chooseDrop = false
+      fleet.truck.chooseSetDown = false
     } else if (action === 'tip') {
       fleet.truck.loaded = false
       fill = work.target
       events.fill?.('pile', fill)
+    } else if (active === 'forklift' || active === 'crane') {
+      const item = cargoItem(active)
+      item.carried = fleet[active].loaded = action === 'pickup' || action === 'hoist'
+      fleet[active].chooseSetDown = false
+      if (!item.carried) Object.assign(item, work.target, { yaw: active === 'forklift' ? work.pose.yaw : 0 })
+      events.cargo?.(cargo)
     } else {
       cycles++
       fill = work.target
@@ -408,6 +544,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
         const eased = t * t * (3 - 2 * t)
         Object.assign(v, localPoint(work.pose, 0, (returning ? 2.55 : 0) + eased * distance))
         v.speed = (distance * 6 * t * (1 - t)) / (work.job.duration * span)
+      } else if (work.job === place && work.progress > 0.71) {
+        const t = (work.progress - 0.71) / 0.29
+        Object.assign(v, localPoint(work.pose, 0, -work.retreat * t * t * (3 - 2 * t)))
+        v.speed = (-work.retreat * 6 * t * (1 - t)) / (work.job.duration * 0.29)
       }
       if (!work.contact && work.progress >= work.job.contact) {
         work.contact = true
@@ -415,12 +555,13 @@ export function createGame(events, initialLevelId = 'sandpit') {
       }
       if (work.progress >= 1) {
         v.speed = 0
+        const freeLift = levelId === 'free' && (active === 'forklift' || active === 'crane')
         work = null
-        stage++
+        if (!freeLift) stage++
         if (stage === level.jobs.length) {
           if (levelId === 'free') stage = 0
           else {
-            resultFocus = levelId === 'road' ? sites.road[1] : sites[levelId]
+            resultFocus = level.focus
             events.finish?.(levelId)
           }
         }
@@ -434,6 +575,12 @@ export function createGame(events, initialLevelId = 'sandpit') {
       if (to) {
         const distance = dist(moving, to)
         if (distance < 0.09) {
+          if (to.yaw !== undefined && trip.path.length > 1) {
+            const turn = delta(moving.yaw, to.yaw)
+            moving.speed = 0
+            moving.yaw += clamp(turn, -3.8 * dt, 3.8 * dt)
+            if (Math.abs(turn) > 0.022) return
+          }
           trip.path.shift()
           return
         }
@@ -476,7 +623,12 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function marker() {
     if (work || trip?.job || stage === level.jobs.length) return null
-    const action = level.jobs[stage].action
+    const job = currentJob()
+    if (job.type === 'forklift' || job.type === 'crane') {
+      const spot = cargoTarget(job)
+      return { ...spot, y: spot.y + 0.08, ground: true }
+    }
+    const action = job.action
     if (action === 'dig') return { ...diggingPlace(), y: 0.07, ground: true }
     if (action === 'bank') return { ...sites.bank, y: 0.07, ground: true }
     if (action === 'load') return { ...localPoint(fleet.truck, 0, -0.75), y: 2.56 }

@@ -63,8 +63,8 @@ export function portraits(renderer, rigs, environment) {
     camera.updateMatrixWorld(true)
     // Fit the painted geometry to the icon instead of padding its bounding box.
     const screenBounds = new THREE.Box2()
-    model.traverse((part) => {
-      if (!part.isMesh || !part.visible) return
+    model.traverseVisible((part) => {
+      if (!part.isMesh) return
       const position = part.geometry.getAttribute('position')
       const transform = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, part.matrixWorld)
       for (let i = 0; i < position.count; i += 5) {
