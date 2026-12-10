@@ -4,7 +4,7 @@
   "description": "A picture-led 3D construction playground",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
+    "build": "vite build --base=./",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --test"
   },
