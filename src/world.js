@@ -8,7 +8,7 @@ import { paintLevelGround } from './level-ground.js'
 import { createProjects } from './projects.js'
 import { createCargo, spanDeckHeight, spanHalfLength } from './cargo.js'
 import { barriers, cones, rockGardens } from './worksite-geometry.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeParts } from './batch-geometry.js'
 
 const TAU = Math.PI * 2
 const forward = new THREE.Vector2(0.58, 0.815).normalize()
@@ -331,6 +331,12 @@ export function createWorld(scene, sandMap) {
   const digRings = [0, 0.35, 0.57, 0.72, 0.83, 0.88, 0.94, 1]
   const ringDepths = [1, 0.99, 0.91, 0.72, 0.5, 0.3, 0.095, 0]
 
+  // One contiguous upload per attribute keeps small edits cheap without issuing a call per row.
+  function uploadVertices(attribute, first, last) {
+    attribute.addUpdateRange(first * attribute.itemSize, (last - first + 1) * attribute.itemSize)
+    attribute.needsUpdate = true
+  }
+
   let sandbox, editableSurface, beachBall
   function setSandboxSand(terrain) {
     const newTerrain = sandbox !== terrain
@@ -341,7 +347,12 @@ export function createWorld(scene, sandMap) {
       geometry.rotateX(-Math.PI / 2)
       geometry.translate((maxX + minX) / 2, 0, (maxZ + minZ) / 2)
       groundMap(geometry)
-      geometry.setAttribute('pitInterior', new THREE.BufferAttribute(terrain.worked, 1))
+      geometry.setAttribute('pitInterior', new THREE.BufferAttribute(new Float32Array(terrain.worked.length), 1))
+      for (const attr of [geometry.attributes.position, geometry.attributes.normal, geometry.attributes.pitInterior]) {
+        attr.setUsage(THREE.DynamicDrawUsage)
+        // The first upload allocates the whole buffer, including any queued edits.
+        attr.onUpload(attr.clearUpdateRanges)
+      }
       const material = soilMaterial({ map: sand.map }, true)
       editableSurface = put(scene, geometry, material, 0, 0, 0, false)
       editableSurface.name = 'Sandbox sand'
@@ -360,11 +371,16 @@ export function createWorld(scene, sandMap) {
     }
     const geometry = editableSurface.geometry
     const { position, normal, pitInterior } = geometry.attributes
-    pitInterior.array = terrain.worked
-    pitInterior.needsUpdate = true
-    const { columns, rows, heights } = terrain
+    const { columns, rows, heights, worked } = terrain
+    let firstWorked = worked.length, lastWorked = -1
     let left = columns, right = -1, near = rows, far = -1
     for (let i = 0; i < heights.length; i++) {
+      // Grading can leave a mark even when the blade moves no sand.
+      if (pitInterior.getX(i) !== worked[i]) {
+        pitInterior.setX(i, worked[i])
+        firstWorked = Math.min(firstWorked, i)
+        lastWorked = i
+      }
       const y = Math.fround(heights[i])
       if (position.getY(i) === y) continue
       position.setY(i, y)
@@ -374,12 +390,17 @@ export function createWorld(scene, sandMap) {
       near = Math.min(near, row)
       far = Math.max(far, row)
     }
+    if (lastWorked >= firstWorked) uploadVertices(pitInterior, firstWorked, lastWorked)
     if (far < near) return
-    position.needsUpdate = true
+    uploadVertices(position, near * columns + left, far * columns + right)
     // A changed height affects the shading at its neighbouring vertices.
+    near = Math.max(0, near - 1)
+    far = Math.min(rows - 1, far + 1)
+    left = Math.max(0, left - 1)
+    right = Math.min(columns - 1, right + 1)
     const up = 2 * sandPatch.spacing
-    for (let row = Math.max(0, near - 1); row <= Math.min(rows - 1, far + 1); row++) {
-      for (let col = Math.max(0, left - 1); col <= Math.min(columns - 1, right + 1); col++) {
+    for (let row = near; row <= far; row++) {
+      for (let col = left; col <= right; col++) {
         const i = row * columns + col
         const nx = heights[col ? i - 1 : i] - heights[col < columns - 1 ? i + 1 : i]
         const nz = heights[row ? i - columns : i] - heights[row < rows - 1 ? i + columns : i]
@@ -387,7 +408,7 @@ export function createWorld(scene, sandMap) {
         normal.setXYZ(i, nx / length, up / length, nz / length)
       }
     }
-    normal.needsUpdate = true
+    uploadVertices(normal, near * columns + left, far * columns + right)
     geometry.computeBoundingSphere()
   }
 
@@ -1160,7 +1181,7 @@ export function createWorld(scene, sandMap) {
     const mat = solid ? solidMat : original,
       key = mat.uuid + '|' + obj.castShadow
     if (!batches.has(key)) batches.set(key, { mat, cast: obj.castShadow, parts: [] })
-    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone()
+    const geo = new THREE.BufferGeometry().copy(obj.geometry)
     if (!mat.map) geo.deleteAttribute('uv')
     if (solid) {
       const colors = new Float32Array(geo.attributes.position.count * 3)
@@ -1172,7 +1193,7 @@ export function createWorld(scene, sandMap) {
   })
   scene.remove(fixed)
   for (const { mat, cast, parts } of batches.values()) {
-    const geo = mergeGeometries(parts, false)
+    const geo = mergeParts(parts)
     if (!geo) throw new Error('Could not batch yard geometry.')
     put(coast, geo, mat, 0, 0, 0, cast)
     for (const part of parts) part.dispose()

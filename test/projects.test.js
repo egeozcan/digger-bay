@@ -125,3 +125,49 @@ test('travelling and replaying restore the destination scenery, then the origina
   assert.equal(world.cameraObstacles, cameraObstacles)
   assert.deepEqual(cameraObstacles, coastalObstacles)
 })
+
+test('sandbox buffer updates cover local edits, surface-only grading, and a fresh yard', () => {
+  const scene = new Scene()
+  const world = createWorld(scene, new Texture())
+  const terrain = createSandboxSand({ stockpiles: false })
+  world.setSandboxSand(terrain)
+  const { position, normal, pitInterior } = scene.getObjectByName('Sandbox sand').geometry.attributes
+  const attributes = [position, normal, pitInterior]
+  const uploaded = attributes.map(attribute => attribute.array.slice())
+  for (const attribute of attributes) attribute.onUploadCallback()
+  const versions = attributes.map(attribute => attribute.version)
+  function uploadChanges() {
+    let count = 0
+    for (const [i, attribute] of attributes.entries()) {
+      if (versions[i] === attribute.version) continue
+      for (const range of attribute.updateRanges) {
+        const { start, count: length } = range
+        uploaded[i].set(attribute.array.subarray(start, start + length), start)
+        count += length
+      }
+      versions[i] = attribute.version
+      attribute.clearUpdateRanges()
+      assert.deepEqual(uploaded[i], attribute.array)
+    }
+    return count
+  }
+
+  terrain.grade({ x: 0, z: 0 }, 0)
+  world.setSandboxSand(terrain)
+  assert.equal(position.version, versions[0])
+  assert.equal(normal.version, versions[1])
+  assert.ok(uploadChanges() > 0)
+  assert.ok(uploaded[2].some(value => value > 0))
+
+  terrain.dig({ x: 0, z: 0 }, 0, 0.6)
+  world.setSandboxSand(terrain)
+  terrain.pile({ x: 4, z: 3 }, 0.8)
+  world.setSandboxSand(terrain)
+  const count = uploadChanges()
+  assert.ok(count > 0 && count < position.array.length)
+  world.resetWorksite()
+  world.setSandboxSand(createSandboxSand({ stockpiles: false }))
+  uploadChanges()
+  assert.ok(uploaded[2].every(value => value === 0))
+  assert.ok(uploaded[0].every((value, i) => i % 3 !== 1 || value === 0))
+})

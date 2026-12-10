@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeParts } from './batch-geometry.js'
 
 import { spanHalfLength } from './worksite-geometry.js'
 
@@ -17,7 +17,7 @@ const transform = new THREE.Object3D()
 export function createPaintedProp(name, draw) {
   const parts = []
   function shape(geometry, color, x, y, z, w = 1, h = 1, d = 1, rx = 0, ry = 0, rz = 0) {
-    const part = geometry.index ? geometry.toNonIndexed() : geometry.clone()
+    const part = new THREE.BufferGeometry().copy(geometry)
     part.deleteAttribute('uv')
     transform.position.set(x, y, z)
     transform.scale.set(w, h, d)
@@ -104,7 +104,7 @@ export function createPaintedProp(name, draw) {
     geometry.dispose()
   }
   draw({ box, globe, stone, tube, hoop, flag, ramp, beam, face })
-  const geometry = mergeGeometries(parts, false)
+  const geometry = mergeParts(parts)
   parts.forEach((part) => part.dispose())
   const mesh = new THREE.Mesh(geometry, paint)
   mesh.name = name

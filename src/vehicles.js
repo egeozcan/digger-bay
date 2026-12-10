@@ -5,7 +5,7 @@ import { setCavityCoordinates } from './vehicle-cavities.js'
 import { vehicleFinishes } from './vehicle-materials.js'
 import { createCargo } from './cargo.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeParts } from './batch-geometry.js'
 
 // Vehicle-local +Z is forward. Each moving assembly is batched independently.
 const colors = {
@@ -176,7 +176,7 @@ function batch(parent, vehicle) {
       continue
     }
     child.updateMatrix()
-    const geom = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry
+    const geom = child.geometry
     if (child.material === surfaces.bearing) {
       // The cylinder is still in its native Y-up frame before batching.
       const pos = geom.getAttribute('position'), uv = new Float32Array(pos.count * 2)
@@ -218,10 +218,9 @@ function batch(parent, vehicle) {
     if (!batches.has(child.material)) batches.set(child.material, [])
     batches.get(child.material).push(geom)
     parent.remove(child)
-    if (geom !== child.geometry) child.geometry.dispose()
   }
   for (const [material, geometries] of batches) {
-    const geometry = mergeGeometries(geometries)
+    const geometry = mergeParts(geometries)
     if (vehicle && material.userData.cavityShading) setCavityCoordinates(geometry, vehicle, parent.name)
     const m = new THREE.Mesh(geometry, material)
     m.castShadow = material !== surfaces.glass && material !== surfaces.marking
