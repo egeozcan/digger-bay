@@ -121,6 +121,32 @@ export function createSandboxSand({ stockpiles = true } = {}) {
     }
   }
 
+  function land(grain) {
+    // Soil arriving on an oversteep face runs downhill before it can support
+    // the next grains in the stream. Follow the surface to a resting place.
+    const u = Math.max(1, Math.min(columns - 2, (grain.x - minX) / spacing))
+    const v = Math.max(1, Math.min(rows - 2, (grain.z - minZ) / spacing))
+    let col = Math.round(u), row = Math.round(v)
+    const dx = u - col, dz = v - row
+    while (true) {
+      const i = row * columns + col
+      let steepest = looseSlope, downhill
+      for (const neighbour of neighbours) {
+        const x = col + neighbour.x, z = row + neighbour.z
+        if (x < 1 || x >= columns - 1 || z < 1 || z >= rows - 1) continue
+        const slope = (heights[i] - heights[i + neighbour.offset]) / neighbour.run
+        if (slope > steepest) {
+          steepest = slope
+          downhill = neighbour
+        }
+      }
+      if (!downhill) break
+      col += downhill.x
+      row += downhill.z
+    }
+    pile({ x: minX + (col + dx) * spacing, z: minZ + (row + dz) * spacing }, grain.volume, 2 * spacing)
+  }
+
   function tick(dt) {
     let changed = false
     for (let i = grains.length - 1; i >= 0; i--) {
@@ -133,7 +159,7 @@ export function createSandboxSand({ stockpiles = true } = {}) {
       grain.y += (grain.vy - 0.5 * 9.81 * step) * step
       grain.vy -= 9.81 * step
       if (grain.y > heightAt(grain.x, grain.z)) continue
-      pile(grain, grain.volume, 0.36)
+      land(grain)
       grains.splice(i, 1)
       changed = true
     }

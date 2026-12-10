@@ -147,6 +147,28 @@ test('loose backfill slumps the same way below grade while intact banks hold a s
   assert.ok(Math.abs(soilVolume(trench) - initial - 0.3) < 1e-8)
 })
 
+test('emptying a bucket onto flat sand or an existing heap never raises a temporary spire', () => {
+  const sand = createSandboxSand({ stockpiles: false })
+  const cut = { x: -6, z: 0 }, outlet = { x: 0, y: 2.53, z: 0 }
+  let delivered = 0
+  for (let load = 0; load < 2; load++) {
+    const volume = sand.dig(cut, 0, scoopDepth)
+    delivered += volume
+    sand.discharge(outlet, 0, false, volume, 0.3675)
+    let peak = 0
+    for (let frame = 0; frame < 180; frame++) {
+      sand.tick(1 / 60)
+      peak = Math.max(peak, sand.heights.reduce((highest, y) => Math.max(highest, y), 0))
+    }
+    // A cone at the loose slope of 0.67 is the tallest stable heap of this
+    // volume on flat ground. Allow a grid cell of overshoot while it flows.
+    const coneHeight = Math.cbrt(3 * delivered * 0.67 ** 2 / Math.PI)
+    assert.ok(peak <= coneHeight + sandPatch.spacing, `load ${load + 1} rose to ${peak.toFixed(2)} m`)
+    assert.equal(sand.grains.length, 0)
+    assert.ok(Math.abs(soilVolume(sand)) < 1e-8)
+  }
+})
+
 test('a discharged bucket finishes settling after switching cabs and pauses with the yard', () => {
   for (const fps of [15, 60]) {
     let sand
