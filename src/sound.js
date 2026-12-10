@@ -1,106 +1,367 @@
-// Short, soft cues distinguish an empty scoop, a load, a tip, and a finished patch.
+// The first few harmonics carry the motors on small speakers without sharp
+// high-frequency buzz. Speeds are normalized by the driving simulation.
+const motors = {
+  excavator: {
+    wave: [1, 0.62, 0.31, 0.19, 0.09],
+    idle: 70,
+    rise: 34,
+    hum: 0.087,
+    grit: 0.05,
+    band: 320,
+    beat: 8,
+    pulse: 0.2,
+  },
+  truck: {
+    wave: [1, 0.49, 0.19, 0.12, 0.05],
+    idle: 82,
+    rise: 60,
+    hum: 0.091,
+    grit: 0.036,
+    band: 480,
+    beat: 5,
+    pulse: 0.12,
+  },
+  dozer: {
+    wave: [0.88, 0.75, 0.39, 0.27, 0.16],
+    idle: 58,
+    rise: 31,
+    hum: 0.09,
+    grit: 0.064,
+    band: 420,
+    beat: 13,
+    pulse: 0.32,
+  },
+  forklift: {
+    wave: [1, 0.18, 0.1, 0.03],
+    idle: 148,
+    rise: 73,
+    hum: 0.057,
+    grit: 0.02,
+    band: 630,
+    beat: 7,
+    pulse: 0.05,
+  },
+  crane: {
+    wave: [0.76, 0.64, 0.29, 0.15, 0.12],
+    idle: 93,
+    rise: 32,
+    hum: 0.077,
+    grit: 0.039,
+    band: 355,
+    beat: 6,
+    pulse: 0.18,
+  },
+}
+
+const hydraulic = [1, 0.24, 0.12, 0.05]
+const gear = [1, 0.46, 0.22, 0.08, 0.045]
+const electric = [1, 0.14, 0.06]
+const tools = {
+  dig: { wave: hydraulic, hz: 137, glide: 60, hum: 0.065, hiss: 0.1, band: 635, beat: 5, pulse: 0.08 },
+  load: { wave: hydraulic, hz: 174, glide: -39, hum: 0.054, hiss: 0.046, band: 800, beat: 4, pulse: 0.07 },
+  bank: { wave: hydraulic, hz: 164, glide: -46, hum: 0.052, hiss: 0.054, band: 640, beat: 4, pulse: 0.08 },
+  tip: { wave: gear, hz: 107, glide: 44, hum: 0.068, hiss: 0.05, band: 510, beat: 6, pulse: 0.18 },
+  grade: { wave: gear, hz: 82, glide: 24, hum: 0.062, hiss: 0.12, band: 500, beat: 12, pulse: 0.24 },
+  pickup: { wave: electric, hz: 242, glide: 94, hum: 0.052, hiss: 0.03, band: 860, beat: 9, pulse: 0.07 },
+  place: { wave: electric, hz: 298, glide: -112, hum: 0.046, hiss: 0.026, band: 690, beat: 7, pulse: 0.06 },
+  hoist: { wave: gear, hz: 174, glide: 87, hum: 0.058, hiss: 0.052, band: 790, beat: 13, pulse: 0.2 },
+  install: { wave: gear, hz: 220, glide: -71, hum: 0.052, hiss: 0.048, band: 690, beat: 11, pulse: 0.17 },
+}
+
+function mechanism(context, output, noise) {
+  const oscillator = context.createOscillator()
+  const hum = context.createGain()
+  const grit = context.createBufferSource()
+  const filter = context.createBiquadFilter()
+  const hiss = context.createGain()
+  const mix = context.createGain()
+  const tremolo = context.createOscillator()
+  const depth = context.createGain()
+  hum.gain.value = hiss.gain.value = depth.gain.value = 0
+  filter.type = 'bandpass'
+  filter.Q.value = 0.62
+  grit.buffer = noise
+  grit.loop = true
+  tremolo.type = 'sine'
+  oscillator.connect(hum).connect(mix)
+  grit.connect(filter).connect(hiss).connect(mix)
+  tremolo.connect(depth).connect(mix.gain)
+  mix.connect(output)
+  oscillator.start()
+  grit.start()
+  tremolo.start()
+  return {
+    oscillator,
+    hum: hum.gain,
+    hiss: hiss.gain,
+    band: filter.frequency,
+    beat: tremolo.frequency,
+    depth: depth.gain,
+  }
+}
+
 export function createSound() {
-  let context, output, engine, engineVolume, engineFilter, sandNoise
-  let muted = false
-  let paused = false
+  let context, output, noise, motor, implement
+  let muted = false,
+    paused = false,
+    resuming = false
+  let lastMotor, lastSpeed, lastTool, lastProgress
+  const waves = new Map()
+  const transients = new Set()
 
   function wake() {
     if (!context) {
-      const Audio = window.AudioContext || window.webkitAudioContext
+      const Audio = globalThis.AudioContext || globalThis.webkitAudioContext
       if (!Audio) return
-      context = new Audio()
-      output = context.createGain()
-      output.gain.value = muted ? 0 : 0.52
-      output.connect(context.destination)
-      engine = context.createOscillator()
-      engine.type = 'triangle'
-      engineFilter = context.createBiquadFilter()
-      engineFilter.frequency.value = 150
-      engineVolume = context.createGain()
-      engineVolume.gain.value = 0
-      engine.connect(engineFilter).connect(engineVolume).connect(output)
-      engine.start()
-      sandNoise = context.createBuffer(1, context.sampleRate * 0.6, context.sampleRate)
-      const grains = sandNoise.getChannelData(0)
-      for (let i = 0; i < grains.length; i++) grains[i] = Math.random() * 2 - 1
+      try {
+        context = new Audio()
+        output = context.createGain()
+        output.gain.value = muted || paused ? 0 : 0.64
+        output.connect(context.destination)
+        noise = context.createBuffer(1, Math.ceil(context.sampleRate * 1.9), context.sampleRate)
+        const grains = noise.getChannelData(0)
+        for (let i = 0; i < grains.length; i++) grains[i] = Math.random() * 2 - 1
+        motor = mechanism(context, output, noise)
+        implement = mechanism(context, output, noise)
+      } catch {
+        context?.close?.()?.catch(() => {})
+        context = null
+        return
+      }
     }
-    if (context.state === 'suspended') context.resume().catch(() => {})
-  }
-
-  function tone(hz, offset, length, level, type = 'sine', endHz = hz) {
-    if (!context || muted || paused) return
-    const t = context.currentTime + offset
-    const osc = context.createOscillator()
-    const envelope = context.createGain()
-    osc.type = type
-    osc.frequency.setValueAtTime(hz, t)
-    osc.frequency.exponentialRampToValueAtTime(endHz, t + length)
-    envelope.gain.setValueAtTime(0.0001, t)
-    envelope.gain.exponentialRampToValueAtTime(level, t + 0.014)
-    envelope.gain.exponentialRampToValueAtTime(0.0001, t + length)
-    osc.connect(envelope).connect(output)
-    osc.start(t)
-    osc.stop(t + length + 0.01)
-    osc.onended = () => {
-      osc.disconnect()
-      envelope.disconnect()
+    if ((context.state === 'suspended' || context.state === 'interrupted') && !resuming) {
+      resuming = true
+      Promise.resolve(context.resume())
+        .catch(() => {})
+        .finally(() => {
+          resuming = false
+        })
     }
   }
 
-  function sandSound(length) {
-    if (!context || muted || paused) return
-    const t = context.currentTime
-    const source = context.createBufferSource()
-    source.buffer = sandNoise
-    const filter = context.createBiquadFilter()
-    filter.type = 'bandpass'
-    filter.frequency.setValueAtTime(1650, t)
-    filter.frequency.exponentialRampToValueAtTime(480, t + length)
-    filter.Q.value = 0.48
+  function audible() {
+    return context && !muted && !paused && context.state !== 'closed'
+  }
+
+  function waveform(oscillator, amplitudes) {
+    if (!waves.has(amplitudes)) {
+      const imag = Float32Array.from([0, ...amplitudes])
+      waves.set(amplitudes, context.createPeriodicWave(new Float32Array(imag.length), imag))
+    }
+    oscillator.setPeriodicWave(waves.get(amplitudes))
+  }
+
+  function smooth(parameter, target, time = 0.045) {
+    parameter.setTargetAtTime(target, context.currentTime, time)
+  }
+
+  function drive(speed = 0, type = 'excavator') {
+    if (!audible()) return
+    const profile = motors[type] || motors.excavator
+    const throttle = Math.round(Math.min(1, Math.abs(speed)) * 60) / 60
+    if (profile === lastMotor && throttle === lastSpeed) return
+    if (profile !== lastMotor) {
+      waveform(motor.oscillator, profile.wave)
+      smooth(motor.depth, profile.pulse)
+    }
+    lastMotor = profile
+    lastSpeed = throttle
+    const intensity = Math.sqrt(throttle)
+    smooth(motor.oscillator.frequency, profile.idle + profile.rise * throttle, 0.085)
+    smooth(motor.beat, profile.beat * (1 + 0.66 * throttle), 0.085)
+    smooth(motor.band, profile.band * (0.84 + 0.54 * throttle), 0.075)
+    smooth(motor.hum, profile.hum * intensity, 0.067)
+    smooth(motor.hiss, profile.grit * intensity, 0.067)
+  }
+
+  function tool(action, progress = 0) {
+    if (!audible()) return
+    const profile = tools[action]
+    if (!profile) {
+      if (lastTool) {
+        smooth(implement.hum, 0, 0.03)
+        smooth(implement.hiss, 0, 0.036)
+      }
+      lastTool = null
+      return
+    }
+    const p = Math.round(Math.min(1, Math.max(0, progress)) * 70) / 70
+    if (profile === lastTool && p === lastProgress) return
+    if (profile !== lastTool) {
+      waveform(implement.oscillator, profile.wave)
+      smooth(implement.depth, profile.pulse)
+    }
+    lastTool = profile
+    lastProgress = p
+    const weight = Math.sin(Math.PI * p)
+    const intensity = Math.min(1, 0.2 + p * 7, 0.08 + (1 - p) * 7) * (0.68 + 0.32 * weight)
+    smooth(implement.oscillator.frequency, profile.hz + profile.glide * p + 16 * weight)
+    smooth(implement.band, profile.band * (0.78 + 0.48 * weight))
+    smooth(implement.beat, profile.beat * (0.78 + 0.55 * weight))
+    smooth(implement.hum, profile.hum * intensity)
+    smooth(implement.hiss, profile.hiss * intensity)
+  }
+
+  // Every scheduled note and grain is tracked, including future notes in the
+  // finish tune. Muting or pausing can cancel the whole cue immediately.
+  function strike(source, chain, delay, duration, level, attack, offset = 0) {
+    const t = context.currentTime + delay
     const volume = context.createGain()
-    volume.gain.setValueAtTime(0.001, t)
-    volume.gain.exponentialRampToValueAtTime(0.19, t + 0.045)
-    volume.gain.exponentialRampToValueAtTime(0.001, t + length)
-    source.connect(filter).connect(volume).connect(output)
-    source.start(t)
-    source.stop(t + length)
+    volume.gain.value = 0
+    volume.gain.setValueAtTime(0.0001, t)
+    volume.gain.exponentialRampToValueAtTime(level, t + attack)
+    volume.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+    let end = source
+    for (const node of chain) end = end.connect(node)
+    end.connect(volume).connect(output)
+    transients.add(source)
     source.onended = () => {
+      transients.delete(source)
       source.disconnect()
-      filter.disconnect()
+      for (const node of chain) node.disconnect()
       volume.disconnect()
     }
+    if (source.buffer) source.start(t, offset)
+    else source.start(t)
+    source.stop(t + duration + 0.006)
   }
+
+  function tone(hz, endHz, delay, duration, volume, type = 'sine', attack = 0.008) {
+    const oscillator = context.createOscillator()
+    const t = context.currentTime + delay
+    oscillator.type = type
+    oscillator.frequency.setValueAtTime(hz, t)
+    oscillator.frequency.exponentialRampToValueAtTime(endHz, t + duration)
+    strike(oscillator, [], delay, duration, volume, attack)
+  }
+
+  function brush(hz, endHz, delay, duration, volume, attack = 0.026) {
+    const source = context.createBufferSource()
+    const filter = context.createBiquadFilter()
+    source.buffer = noise
+    filter.type = 'bandpass'
+    filter.Q.value = 0.62
+    const t = context.currentTime + delay
+    filter.frequency.setValueAtTime(hz, t)
+    filter.frequency.exponentialRampToValueAtTime(endHz, t + duration)
+    strike(source, [filter], delay, duration, volume, attack, Math.random() * 0.56)
+  }
+
+  function wood(hz, delay, level) {
+    tone(hz, hz * 0.57, delay, 0.12, level, 'triangle')
+    tone(hz * 2.7, hz * 1.65, delay, 0.066, level * 0.27)
+    brush(860, 330, delay, 0.092, level * 0.66, 0.006)
+  }
+
+  function metal(hz, delay, level) {
+    tone(hz, hz * 0.985, delay, 0.2, level)
+    tone(hz * 1.53, hz * 1.5, delay, 0.107, level * 0.35)
+    brush(1450, 680, delay, 0.042, level * 0.55, 0.005)
+  }
+
   function effect(name) {
-    if (name === 'select') tone(430, 0, 0.12, 0.11, 'sine', 570)
-    if (name === 'start') tone(310, 0, 0.11, 0.085, 'sine', 380)
-    if (name === 'dig' || name === 'load' || name === 'bank' || name === 'tip') {
-      sandSound(name === 'tip' ? 0.54 : 0.32)
-      tone(107, 0, 0.24, 0.17, 'triangle', 58)
-      tone(name === 'dig' ? 350 : 494, 0.13, 0.24, 0.105)
-      tone(name === 'dig' ? 440 : 587, 0.21, 0.28, 0.08)
+    if (!audible()) return
+    switch (name) {
+      case 'tap':
+      case 'start':
+        tone(305, 399, 0, 0.092, 0.095, 'triangle')
+        break
+      case 'select':
+        tone(424, 535, 0, 0.115, 0.1)
+        tone(602, 627, 0.063, 0.12, 0.05)
+        break
+      case 'dig':
+        brush(1250, 440, 0, 0.32, 0.23, 0.04)
+        wood(164, 0.075, 0.105)
+        brush(930, 560, 0.18, 0.13, 0.068)
+        break
+      case 'load':
+        brush(1680, 580, 0, 0.37, 0.22, 0.025)
+        metal(281, 0.068, 0.071)
+        wood(137, 0.16, 0.08)
+        break
+      case 'bank':
+        brush(1070, 365, 0, 0.41, 0.22, 0.055)
+        wood(120, 0.135, 0.12)
+        break
+      case 'tip':
+        brush(665, 1320, 0, 0.34, 0.19, 0.075)
+        brush(1280, 380, 0.21, 0.38, 0.2, 0.03)
+        wood(124, 0.35, 0.13)
+        break
+      case 'grade':
+        brush(1010, 370, 0, 0.44, 0.22, 0.075)
+        brush(600, 280, 0.19, 0.26, 0.12)
+        tone(116, 76, 0.17, 0.22, 0.087, 'triangle')
+        break
+      case 'pickup':
+        wood(247, 0, 0.125)
+        metal(538, 0.047, 0.061)
+        break
+      case 'place':
+        wood(167, 0, 0.145)
+        wood(197, 0.068, 0.098)
+        break
+      case 'hoist':
+        metal(682, 0, 0.09)
+        metal(438, 0.063, 0.068)
+        tone(164, 193, 0.045, 0.147, 0.079, 'triangle')
+        break
+      case 'install':
+        wood(119, 0, 0.16)
+        metal(301, 0.025, 0.104)
+        metal(382, 0.099, 0.063)
+        break
+      case 'finish':
+        // A little mallet phrase with a soft F-major landing.
+        for (const [hz, t, d] of [
+          [349.23, 0, 0.2],
+          [440, 0.13, 0.21],
+          [523.25, 0.25, 0.25],
+          [783.99, 0.41, 0.22],
+          [698.46, 0.6, 0.46],
+        ]) {
+          tone(hz, hz, t, d, 0.126, 'sine', 0.009)
+          tone(hz * 2, hz * 2, t, d * 0.42, 0.023)
+        }
+        tone(349.23, 349.23, 0.6, 0.46, 0.057)
+        tone(440, 440, 0.6, 0.43, 0.045)
+        break
     }
-    if (name === 'grade') {
-      const chime = [392, 494, 587, 784]
-      chime.forEach((hz, i) => tone(hz, i * 0.105, 0.38, 0.13))
+  }
+
+  function updateOutput() {
+    if (!context) return
+    const t = context.currentTime
+    output.gain.cancelScheduledValues(t)
+    if (muted || paused) {
+      output.gain.setValueAtTime(0, t)
+      for (const source of transients) source.stop(t)
+      for (const layer of [motor, implement])
+        for (const gain of [layer.hum, layer.hiss]) {
+          gain.cancelScheduledValues(t)
+          gain.setValueAtTime(0, t)
+        }
+      lastMotor = lastTool = null
+    } else {
+      output.gain.setTargetAtTime(0.64, t, 0.01)
     }
   }
 
   return {
     wake,
     effect,
-    drive(speed) {
-      if (!context) return
-      const t = context.currentTime
-      engine.frequency.setTargetAtTime(43 + speed * 29, t, 0.1)
-      engineVolume.gain.setTargetAtTime(paused ? 0 : speed * 0.067, t, 0.09)
-    },
+    drive,
+    tool,
     setMuted(value) {
+      if (muted === value) return
       muted = value
-      if (output) output.gain.setTargetAtTime(value || paused ? 0 : 0.52, context.currentTime, 0.025)
+      updateOutput()
     },
     setPaused(value) {
+      if (paused === value) return
       paused = value
-      if (output) output.gain.setTargetAtTime(value || muted ? 0 : 0.52, context.currentTime, 0.025)
+      updateOutput()
     },
   }
 }

@@ -72,14 +72,19 @@ function start() {
   const keys = new Set()
   const joy = new THREE.Vector2()
   let hud
+  let windowFocused = true
+  let gamePaused = false
+  function syncSound() {
+    sound.setPaused(gamePaused || document.hidden || !windowFocused)
+  }
   const game = createGame(
     {
       levelStart(id) {
         keys.clear()
         joy.set(0, 0)
         hud?.release()
-        sound.setPaused(false)
         sound.drive(0)
+        sound.tool(undefined, 0)
         tracks.reset()
         particles.reset()
         world.resetWorksite()
@@ -90,6 +95,10 @@ function start() {
         }
       },
       change(state) {
+        if (gamePaused !== state.paused) {
+          gamePaused = state.paused
+          syncSound()
+        }
         world.setProject(state.levelId, state.builtSteps, state.complete, sites)
         hud?.setState({ ...state, muted })
       },
@@ -113,9 +122,9 @@ function start() {
         if (action === 'grade') hud.celebrate()
       },
       finish(id) {
+        sound.effect('finish')
         if (id === 'pond' || id === 'bridge' || id === 'depot') {
           particles.burst('grade', game.resultFocus)
-          if (id === 'pond') sound.effect('grade')
           hud.celebrate()
         }
       },
@@ -154,7 +163,6 @@ function start() {
     const paused = !game.getState().paused
     clearInput()
     game.setPaused(paused)
-    sound.setPaused(paused)
   }
   hud = createHUD({
     onAction: work,
@@ -245,12 +253,18 @@ function start() {
       readInput()
     }
   })
-  window.addEventListener('blur', clearInput)
+  window.addEventListener('blur', () => {
+    windowFocused = false
+    clearInput()
+    syncSound()
+  })
+  window.addEventListener('focus', () => {
+    windowFocused = true
+    syncSound()
+  })
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      clearInput()
-      sound.drive(0)
-    }
+    if (document.hidden) clearInput()
+    syncSound()
   })
 
   const ray = new THREE.Raycaster()
@@ -362,7 +376,8 @@ function start() {
       world.update(dt, time)
       mark(game.marker(), time)
       particles.tick(dt)
-      sound.drive(Math.abs(game.fleet[game.active].speed) / 5)
+      sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
+      sound.tool(game.work?.job.action, game.work?.progress || 0)
       moveCamera(dt)
     }
     yardRenderer.render()
