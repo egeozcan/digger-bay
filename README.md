@@ -2,6 +2,8 @@
 
 A third-person construction playground built with Three.js. Drive an excavator, dump truck, bulldozer, forklift, or mobile crane around a coastal worksite.
 
+[Play Digger Bay](https://egeozcan.github.io/digger-bay/)
+
 ## Run locally
 
 Use Node.js 22.12 or newer.
@@ -33,3 +35,5 @@ npm run preview
 ```
 
 The production build lives in `dist/`. Models, scenery, lighting, and sound are generated locally. The interface font is bundled with its license.
+
+Pushing to `main` runs the tests, builds the game, and publishes it to GitHub Pages.
