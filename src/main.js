@@ -1,0 +1,365 @@
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { createVehicle } from './vehicles.js'
+import { createWorld } from './world.js'
+import { createHUD } from './hud.js'
+import { createYardRenderer } from './render.js'
+import { createSound } from './sound.js'
+import { createGame, vehicles } from './game.js'
+import {
+  contactShadow,
+  createMarker,
+  createParticles,
+  createTrackMarks,
+  lightScene,
+  portraits,
+} from './presentation.js'
+
+const canvas = document.querySelector('#world')
+let renderer
+try {
+  renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance',
+  })
+} catch {
+  const panel = document.createElement('main')
+  panel.style.cssText =
+    'position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;color:#213b42;font:600 16px system-ui;text-align:center;padding:20px'
+  panel.innerHTML =
+    '<h1>Digger Bay</h1><p>This playground needs WebGL. Turn on graphics acceleration in your browser and try again.</p><button type="button">Try again</button>'
+  panel.querySelector('button').onclick = () => location.reload()
+  document.body.append(panel)
+}
+if (renderer) start()
+
+function start() {
+  renderer.toneMapping = THREE.NeutralToneMapping
+  renderer.toneMappingExposure = 1.05
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.13, 230)
+  const studio = new RoomEnvironment()
+  const generator = new THREE.PMREMGenerator(renderer)
+  const env = generator.fromScene(studio, 0.04, 0.1, 100, { size: 64 })
+  scene.environment = env.texture
+  scene.environmentIntensity = 0.35
+  generator.dispose()
+  studio.dispose()
+  lightScene(scene)
+  const world = createWorld(scene)
+  const rigs = Object.fromEntries(vehicles.map((t) => [t, createVehicle(t)]))
+  for (const rig of Object.values(rigs))
+    rig.update({ time: 0, motion: 0, phase: 'idle', progress: 0, loaded: false })
+  const icons = portraits(renderer, rigs, scene.environment)
+  const sound = createSound()
+  let muted = false
+  try {
+    muted = localStorage.getItem('digger-bay-sound') === 'off'
+  } catch {
+    /* Optional preference storage. */
+  }
+  sound.setMuted(muted)
+  const particles = createParticles(scene)
+  const mark = createMarker(scene)
+  const tracks = createTrackMarks(scene)
+  const keys = new Set()
+  const joy = new THREE.Vector2()
+  let hud
+  const game = createGame({
+    change(state) {
+      hud?.setState({ ...state, muted })
+    },
+    select() {
+      sound.effect('select')
+      clearInput()
+    },
+    dig(spot) {
+      world.setDig(spot.depth, spot.x, spot.z)
+      tracks.clearHole(spot)
+    },
+    fill(state, spot) {
+      world.setFill(state, spot.x, spot.z)
+    },
+    contact(action, spot) {
+      particles.burst(action, spot)
+      sound.effect(action)
+      if (action === 'grade') hud.celebrate()
+    },
+  })
+
+  function work() {
+    sound.wake()
+    if (!game.getState().busy && !game.getState().paused) {
+      joy.set(0, 0)
+      keys.clear()
+      hud.release()
+      sound.effect('start')
+      game.action()
+    }
+  }
+  function select(type) {
+    sound.wake()
+    game.select(type)
+  }
+  function toggleSound() {
+    sound.wake()
+    muted = !muted
+    sound.setMuted(muted)
+    try {
+      localStorage.setItem('digger-bay-sound', muted ? 'off' : 'on')
+    } catch {
+      /* Play without persistence. */
+    }
+    hud.setState({ muted })
+    if (!muted) sound.effect('select')
+  }
+  function pause() {
+    sound.wake()
+    const paused = !game.getState().paused
+    clearInput()
+    game.setPaused(paused)
+    sound.setPaused(paused)
+  }
+  hud = createHUD({
+    onAction: work,
+    onSelect: select,
+    onSound: toggleSound,
+    onPause: pause,
+    onMove(x, y) {
+      if (x || y) sound.wake()
+      joy.set(x, y)
+      readInput()
+    },
+  })
+  hud.setIcons(icons)
+  hud.setState({ ...game.getState(), muted })
+
+  for (const type of vehicles) {
+    const rig = rigs[type]
+    scene.add(rig.root)
+    const soft = contactShadow(type === 'truck' ? 3.5 : 3.85, type === 'truck' ? 6.0 : 4.9)
+    rig.root.add(soft)
+  }
+
+  // This third-person camera keeps the horizon and screen-relative driving
+  // directions steady while the player turns or swaps machines.
+  const forward = new THREE.Vector2(0.61, 0.7924).normalize()
+  const right = new THREE.Vector2(-forward.y, forward.x)
+  const anchor = new THREE.Vector3()
+  const cameraTarget = new THREE.Vector3()
+  const desiredAnchor = new THREE.Vector3()
+  const desiredTarget = new THREE.Vector3()
+  let nearDistance = 11.9,
+    rise = 4.9
+  const yardRenderer = createYardRenderer(renderer, scene, camera)
+  let quality = 1,
+    redraw = true
+  function resize() {
+    const w = window.innerWidth,
+      h = window.innerHeight
+    camera.aspect = w / h
+    camera.fov = camera.aspect < 0.95 ? 49 : 42
+    nearDistance = camera.aspect < 1 ? 14.0 / Math.sqrt(Math.max(0.49, camera.aspect)) : 15.8
+    rise = nearDistance * 0.306
+    camera.updateProjectionMatrix()
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.65, Math.sqrt(3200000 / (w * h))) * quality
+    renderer.setPixelRatio(pixelRatio)
+    renderer.setSize(w, h, false)
+    yardRenderer.resize(canvas.width, canvas.height, quality)
+    redraw = true
+  }
+  resize()
+  window.addEventListener('resize', resize)
+  function moveCamera(initial, dt) {
+    const v = game.fleet[game.active]
+    const ahead = game.active === 'excavator' ? 1.45 : 0.6
+    desiredTarget.set(v.x + Math.sin(v.yaw) * ahead, 2.15, v.z + Math.cos(v.yaw) * ahead)
+    desiredAnchor.set(v.x, 0, v.z)
+    const smoothing = initial ? 1 : 1 - Math.exp(-4.3 * dt)
+    anchor.lerp(desiredAnchor, smoothing)
+    cameraTarget.lerp(desiredTarget, smoothing)
+    camera.position.set(anchor.x - forward.x * nearDistance, rise + 0.6, anchor.z - forward.y * nearDistance)
+    camera.lookAt(cameraTarget)
+  }
+  moveCamera(true, 0)
+
+  function readInput() {
+    const x =
+      joy.x +
+      Number(keys.has('ArrowRight') || keys.has('KeyD')) -
+      Number(keys.has('ArrowLeft') || keys.has('KeyA'))
+    const y =
+      joy.y +
+      Number(keys.has('ArrowUp') || keys.has('KeyW')) -
+      Number(keys.has('ArrowDown') || keys.has('KeyS'))
+    const scale = 1 / Math.max(1, Math.hypot(x, y))
+    game.steering((right.x * x + forward.x * y) * scale, (right.y * x + forward.y * y) * scale)
+  }
+  function clearInput() {
+    keys.clear()
+    joy.set(0, 0)
+    hud?.release()
+    game.steering(0, 0)
+  }
+  const driving = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD'])
+  window.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      e.preventDefault()
+      if (!e.repeat) pause()
+      return
+    }
+    if (game.getState().paused) return
+    if (driving.has(e.code)) {
+      e.preventDefault()
+      sound.wake()
+      keys.add(e.code)
+      readInput()
+    } else if (e.code === 'Space') {
+      e.preventDefault()
+      if (!e.repeat) work()
+    } else if (/^Digit[123]$/.test(e.code) && !e.repeat) select(vehicles[Number(e.code[5]) - 1])
+  })
+  window.addEventListener('keyup', (e) => {
+    if (driving.has(e.code)) {
+      keys.delete(e.code)
+      readInput()
+    }
+  })
+  window.addEventListener('blur', clearInput)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearInput()
+      sound.drive(0)
+    }
+  })
+
+  const ray = new THREE.Raycaster()
+  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+  const groundHit = new THREE.Vector3()
+  let pointer = null
+  canvas.addEventListener('pointerdown', (e) => {
+    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY }
+  })
+  canvas.addEventListener('pointercancel', () => {
+    pointer = null
+  })
+  canvas.addEventListener('pointerup', (e) => {
+    const down = pointer
+    pointer = null
+    if (
+      !down ||
+      down.id !== e.pointerId ||
+      Math.hypot(e.clientX - down.x, e.clientY - down.y) > 18 ||
+      game.getState().paused
+    )
+      return
+    sound.wake()
+    ray.setFromCamera(
+      new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2),
+      camera,
+    )
+    const hits = ray.intersectObjects(
+      vehicles.map((t) => rigs[t].root),
+      true,
+    )
+    const hit = hits.find((h) => h.object.type === 'Mesh' && h.object.visible && h.object.material.depthWrite)
+    if (hit) {
+      let target = hit.object
+      while (target && !vehicles.some((t) => rigs[t].root === target)) target = target.parent
+      const type = vehicles.find((t) => rigs[t].root === target)
+      if (type) {
+        if (type !== game.active) select(type)
+        return
+      }
+    }
+    if (
+      ray.ray.intersectPlane(ground, groundHit) &&
+      Math.abs(groundHit.x) <= 14 &&
+      groundHit.z >= -9 &&
+      groundHit.z <= 16
+    ) {
+      const marker = game.marker()
+      if (marker && Math.hypot(groundHit.x - marker.x, groundHit.z - marker.z) < 1.6) work()
+      else game.goTo(groundHit.x, groundHit.z)
+    }
+  })
+
+  let lastTime,
+    time = 0,
+    seconds = 0,
+    frames = 0
+  renderer.setAnimationLoop((stamp) => {
+    const elapsed = lastTime === undefined ? 0 : (stamp - lastTime) * 0.001
+    lastTime = stamp
+    if (document.hidden) return
+    const dt = Math.min(0.085, elapsed)
+    const paused = game.getState().paused
+    if (paused && !redraw) return
+    if (!paused) {
+      time += dt
+      // Substeps keep driving and animation contact stable on slower GPUs.
+      let remaining = dt
+      while (remaining > 0) {
+        const step = Math.min(1 / 45, remaining)
+        game.tick(step)
+        remaining -= step
+      }
+      for (const type of vehicles) {
+        const rig = rigs[type],
+          v = game.fleet[type]
+        const c = Math.cos(v.yaw),
+          s = Math.sin(v.yaw)
+        const heightAt = (x, z) => world.groundHeight(v.x + c * x + s * z, v.z - s * x + c * z)
+        const axle = type === 'truck' ? 1.7 : 1.27
+        const fl = heightAt(-1, axle),
+          fr = heightAt(1, axle)
+        const rl = heightAt(-1, -axle),
+          rr = heightAt(1, -axle)
+        rig.root.position.set(v.x, (fl + fr + rl + rr) / 4, v.z)
+        rig.root.rotation.set(
+          Math.atan2(rl + rr - fl - fr, axle * 4),
+          v.yaw,
+          Math.atan2(fr + rr - fl - rl, 4),
+          'YXZ',
+        )
+        tracks.stamp(v, game.onSand)
+        const work = type === game.active ? game.work : null
+        rig.update({
+          time,
+          motion: v.speed / 5,
+          phase: work?.job.action || 'idle',
+          progress: work?.progress || 0,
+          loaded: v.loaded,
+          digDepth: work?.digDepth || 0,
+        })
+      }
+      world.update(dt, time)
+      mark(game.marker(), time)
+      particles.tick(dt)
+      sound.drive(game.fleet[game.active].speed / 5)
+      moveCamera(false, dt)
+    }
+    yardRenderer.render()
+    redraw = false
+    if (elapsed < 1 && !paused) {
+      seconds += elapsed
+      frames++
+      if (seconds > 3.5) {
+        const fps = frames / seconds
+        const next =
+          fps < 33 ? Math.max(0.72, quality - 0.12) : fps > 56 ? Math.min(1, quality + 0.06) : quality
+        if (next !== quality) {
+          quality = next
+          resize()
+        }
+        seconds = 0
+        frames = 0
+      }
+    }
+  })
+}
