@@ -73,6 +73,33 @@ test('switching to a machine facing the other way keeps camera motion continuous
   assert.ok(camera.position.z > truck.z + 12)
 })
 
+test('orbiting reveals the far side of the cab and holds the view until driving resumes', () => {
+  const camera = new PerspectiveCamera()
+  const chase = createChaseCamera(camera)
+  const truck = { type: 'truck', x: 0, z: 0, yaw: 0, speed: 0 }
+  const fleet = { truck }
+  chase.resize(0.7)
+  const settle = (orbiting = false) => {
+    for (let i = 0; i < 180; i++) chase.update(truck, 1 / 60, 0, fleet, null, orbiting)
+  }
+  settle()
+  const rear = camera.position.clone()
+  chase.orbit(Math.PI, 0.6)
+  settle()
+  const front = camera.position.clone()
+  assert.ok(front.z > 0 && front.y > rear.y + 4)
+  settle()
+  assert.ok(camera.position.distanceTo(front) < 0.01)
+
+  truck.speed = 2
+  settle(true)
+  assert.ok(camera.position.z > 0 && camera.position.y > rear.y + 4)
+  chase.update(truck, 1 / 60, 0, fleet)
+  assert.ok(camera.position.z > 0, 'return starts gradually on release')
+  settle()
+  assert.ok(camera.position.distanceTo(rear) < 0.05)
+})
+
 test('a truck turning toward the crane keeps the camera in front of the mast', () => {
   const camera = new PerspectiveCamera()
   const mast = { x: 16.32, z: 3.97, radius: 0.96, height: 8.6 }

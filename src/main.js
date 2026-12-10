@@ -45,6 +45,7 @@ function start() {
   studio.dispose()
   lightScene(scene)
   const world = createWorld(scene)
+  const chase = createChaseCamera(camera, world.cameraObstacles)
   const rigs = Object.fromEntries(vehicles.map((t) => [t, createVehicle(t)]))
   const sound = createSound()
   let muted = false
@@ -62,6 +63,7 @@ function start() {
   const keys = new Set()
   const joy = new THREE.Vector2()
   let hud
+  let pointer = null
   let windowFocused = true
   let gamePaused = false
   function syncSound() {
@@ -70,6 +72,8 @@ function start() {
   const game = createGame(
     {
       levelStart(id) {
+        releasePointer()
+        chase.recenter()
         keys.clear()
         joy.set(0, 0)
         hud?.release()
@@ -93,6 +97,7 @@ function start() {
         hud?.setState({ ...state, muted })
       },
       select() {
+        chase.recenter()
         sound.effect('select')
         clearInput()
       },
@@ -179,7 +184,6 @@ function start() {
     rig.root.add(soft)
   }
 
-  const chase = createChaseCamera(camera, world.cameraObstacles)
   const yardRenderer = createYardRenderer(renderer, scene, camera)
   let quality = 1,
     redraw = true
@@ -196,7 +200,10 @@ function start() {
   resize()
   window.addEventListener('resize', resize)
   function moveCamera(dt) {
-    chase.update(game.fleet[game.active], dt, rigs[game.active].root.position.y, game.fleet, game.resultFocus)
+    chase.update(
+      game.fleet[game.active], dt, rigs[game.active].root.position.y,
+      game.fleet, game.resultFocus, pointer?.dragging,
+    )
   }
   moveCamera(0)
 
@@ -212,6 +219,7 @@ function start() {
     game.steering(x, y)
   }
   function clearInput() {
+    releasePointer()
     keys.clear()
     joy.set(0, 0)
     hud?.release()
@@ -259,23 +267,46 @@ function start() {
   const ray = new THREE.Raycaster()
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   const groundHit = new THREE.Vector3()
-  let pointer = null
+  function releasePointer() {
+    if (!pointer) return
+    const { id } = pointer
+    pointer = null
+    canvas.classList.remove('orbiting')
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
+  }
+
   canvas.addEventListener('pointerdown', (e) => {
-    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    if (pointer || e.button !== 0 || gamePaused) return
+    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false }
+    canvas.setPointerCapture(e.pointerId)
   })
-  canvas.addEventListener('pointercancel', () => {
-    pointer = null
-  })
+  function movePointer(e) {
+    if (pointer?.id !== e.pointerId) return
+    const dx = e.clientX - pointer.x
+    const dy = e.clientY - pointer.y
+    if (!pointer.dragging) {
+      const slop = e.pointerType === 'touch' ? 12 : 5
+      if (Math.hypot(dx, dy) <= slop) return
+      pointer.dragging = true
+      canvas.classList.add('orbiting')
+    }
+    const scale = Math.PI * 1.5 / Math.min(canvas.clientWidth, canvas.clientHeight)
+    chase.orbit(-dx * scale, dy * scale * 0.55)
+    pointer.x = e.clientX
+    pointer.y = e.clientY
+  }
+  canvas.addEventListener('pointermove', movePointer)
+  for (const event of ['pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(event, (e) => {
+      if (pointer?.id === e.pointerId) releasePointer()
+    })
+  }
   canvas.addEventListener('pointerup', (e) => {
-    const down = pointer
-    pointer = null
-    if (
-      !down ||
-      down.id !== e.pointerId ||
-      Math.hypot(e.clientX - down.x, e.clientY - down.y) > 18 ||
-      game.getState().paused
-    )
-      return
+    if (pointer?.id !== e.pointerId) return
+    movePointer(e)
+    const { dragging } = pointer
+    releasePointer()
+    if (dragging || gamePaused) return
     sound.wake()
     ray.setFromCamera(
       new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2),

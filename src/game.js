@@ -200,17 +200,31 @@ export function createGame(events, initialLevelId = 'sandpit') {
     )
   }
 
+  function pondClearance(type) {
+    // Allow room for the irregular shore, the turning tracks and the waypoint tolerance.
+    return levelId === 'pond' && holes.length && type === 'excavator' ? 4.7 : 0
+  }
+
   function clearLine(a, b, type) {
-    const length = dist(a, b)
+    const dx = b.x - a.x, dz = b.z - a.z
+    const length = Math.hypot(dx, dz)
+    const clearance = pondClearance(type)
+    if (clearance && length > 0) {
+      const px = sites.pond.x - a.x, pz = sites.pond.z - a.z
+      const t = Math.min(1, (px * dx + pz * dz) / (length * length))
+      // A manually driven machine inside the margin can still head back to shore.
+      if (t > 0 && Math.hypot(px - t * dx, pz - t * dz) < clearance) return false
+    }
     const n = Math.max(1, Math.ceil(length / 0.45))
     for (let i = 1; i <= n; i++) {
-      if (!clearAt(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n, type)) return false
+      if (!clearAt(a.x + (dx * i) / n, a.z + (dz * i) / n, type)) return false
     }
     return true
   }
 
-  // Parked machines are the only obstacles on the yard's driving grid.
   function route(from, to) {
+    const clearance = pondClearance(from.type)
+    if (clearance && dist(to, sites.pond) < clearance) return []
     if (clearLine(from, to, from.type)) return [to]
     const open = [{ x: from.x, z: from.z, cost: 0, score: 0, parent: null }]
     const visited = new Map()

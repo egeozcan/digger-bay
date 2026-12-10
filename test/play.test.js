@@ -26,6 +26,38 @@ function finishStep(game) {
   assert.equal(state.stage, state.levelId === 'free' ? (stage + 1) % state.total : stage + 1)
 }
 
+test('the excavator drives around the dug pond and unloads on the bank', () => {
+  const game = createGame({}, 'pond')
+  finishStep(game)
+  const excavator = game.fleet.excavator
+  const ring = game.marker()
+  assert.ok(game.onSand(ring.x, ring.z), 'the unloading ring must be on dry ground')
+
+  function tickOnBank() {
+    game.tick(1 / 60)
+    // Measure from the pond center to the nearest point of the rotated track footprint.
+    const dx = sites.pond.x - excavator.x, dz = sites.pond.z - excavator.z
+    const c = Math.cos(excavator.yaw), s = Math.sin(excavator.yaw)
+    const across = Math.max(0, Math.abs(dx * c - dz * s) - 1.43)
+    const along = Math.max(0, Math.abs(dx * s + dz * c) - 1.87)
+    assert.ok(Math.hypot(across, along) >= 2.2, 'both tracks must stay outside the pond')
+  }
+
+  // Tap the far bank so a straight route would cross the water.
+  const farX = sites.pond.x + 1.3 * (sites.pond.x - excavator.x)
+  const farZ = sites.pond.z + 1.3 * (sites.pond.z - excavator.z)
+  game.goTo(farX, farZ)
+  for (let i = 0; i < 900; i++) tickOnBank()
+  assert.ok(Math.hypot(excavator.x - farX, excavator.z - farZ) < 0.1)
+  game.goTo(ring.x, ring.z)
+  for (let i = 0; i < 900 && !game.getState().canAct; i++) tickOnBank()
+  assert.equal(game.getState().guidance, 'ready')
+  game.action()
+  for (let i = 0; i < 600 && !game.getState().complete; i++) tickOnBank()
+  assert.equal(game.getState().complete, true)
+  assert.equal(excavator.loaded, false)
+})
+
 test('two assisted deliveries keep cargo, holes and finished ground in sync', () => {
   const digs = [],
     fills = []

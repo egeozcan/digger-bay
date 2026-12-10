@@ -1,5 +1,7 @@
 import { MathUtils, Vector3 } from 'three'
 
+const chasePitch = Math.atan(0.4)
+
 export function createChaseCamera(camera, scenery = []) {
   const anchor = new Vector3()
   const target = new Vector3()
@@ -13,6 +15,20 @@ export function createChaseCamera(camera, scenery = []) {
   let lift = 0
   let resultView = 0
   let craneView
+  let orbitYaw = 0
+  let pitch = chasePitch
+  let returning = false
+
+  function orbit(yawDelta, pitchDelta) {
+    const yaw = orbitYaw + yawDelta
+    orbitYaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+    pitch = MathUtils.clamp(pitch + pitchDelta, Math.PI / 14, Math.PI * 0.38)
+    returning = false
+  }
+
+  function recenter() {
+    returning = true
+  }
 
   function resize(aspect) {
     camera.aspect = aspect
@@ -20,7 +36,7 @@ export function createChaseCamera(camera, scenery = []) {
     camera.updateProjectionMatrix()
   }
 
-  function update(vehicle, dt, height, fleet, result) {
+  function update(vehicle, dt, height, fleet, result, orbiting = false) {
     target.set(result?.x ?? vehicle.x, result ? 0 : height, result?.z ?? vehicle.z)
     // The excavator's long tool sits beyond the cab, so look over its shoulder.
     const speed = Math.abs(vehicle.speed)
@@ -32,6 +48,11 @@ export function createChaseCamera(camera, scenery = []) {
     previousVehicle = vehicle
     previousYaw = vehicle.yaw
     const driving = Math.max(MathUtils.smoothstep(speed, 0.3, 3.2), MathUtils.smoothstep(turning, 0.18, 1.5))
+    if (!orbiting && driving > 0) recenter()
+    if (returning) {
+      orbitYaw = MathUtils.damp(orbitYaw, 0, 2.8, dt)
+      pitch = MathUtils.damp(pitch, chasePitch, 2.8, dt)
+    }
     let desiredShoulder = 0.19
     if (vehicle.type === 'excavator') desiredShoulder = MathUtils.lerp(0.65, 0.23, driving)
     if (vehicle.type === 'forklift')
@@ -66,11 +87,12 @@ export function createChaseCamera(camera, scenery = []) {
       normalDistance,
       11.6 / (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)) * camera.aspect),
     )
-    const distance = MathUtils.lerp(normalDistance, craneDistance, craneView)
-    const backX = -Math.sin(heading + shoulder)
-    const backZ = -Math.cos(heading + shoulder)
+    const radius = MathUtils.lerp(normalDistance, craneDistance, craneView) / Math.cos(chasePitch)
+    const distance = radius * Math.cos(pitch)
+    const backX = -Math.sin(heading + shoulder + orbitYaw)
+    const backZ = -Math.cos(heading + shoulder + orbitYaw)
     resultView = MathUtils.damp(resultView, result ? 1 : 0, 3.6, dt)
-    const eyeHeight = distance * 0.4 + 0.48 + 2.7 * resultView + 0.68 * craneView
+    const eyeHeight = radius * Math.sin(pitch) + 0.48 + 2.7 * resultView + 0.68 * craneView
     // See over a parked machine when turning beside it or switching to its neighbor.
     let clearance = 0
     for (const other of Object.values(fleet)) {
@@ -121,5 +143,5 @@ export function createChaseCamera(camera, scenery = []) {
     camera.lookAt(target)
   }
 
-  return { resize, update }
+  return { resize, update, orbit, recenter }
 }
