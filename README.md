@@ -19,7 +19,8 @@ Open the local address printed by Vite. A phone or tablet on the same Wi-Fi can 
 
 - **Drive** with the picture joystick, the arrow keys, or WASD. Up goes forward, down backs up, and left or right turns the machine, even while stopped. The chase camera follows the cab around turns. Tapping clear ground also drives there.
 - **Switch machines** by tapping a vehicle in the yard, choosing its picture along the bottom, or pressing a number from 1 to 5.
-- **Work** with the large yellow button or Space. Each press handles positioning and tool movement. Follow the pictures to dig, load, tip, and spread. The button picks the next machine when needed.
+- **Watch the task preview** to see the machine and tool in action. Choose its picture, then follow the translucent arrow to the parking ring. You can steer there or tap the ring to drive to it.
+- **Work** when the yellow button lights up. Tap it or press Space and the machine lines up its tool for the job. If you get stuck, the preview plays again and the matching vehicle picture lights up.
 - **Build a project.** Make a sandcastle, dig a duck pond, pave a road, deliver two pallets to a supply depot, or hoist a bridge over water. The yellow button becomes a Next arrow when the project is ready.
 - **Pick or replay a level** using its picture in the pause menu. The browser remembers which level to open the next time. Reopening or replaying starts that project from its first task.
 - **Free Play** lets you choose where to dig, dump, or set a load down. Drive a loaded machine to a clear spot, then press the work button. Switching machines keeps the cargo on board.

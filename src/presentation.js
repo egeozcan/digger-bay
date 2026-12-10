@@ -55,7 +55,12 @@ export function createMarker(scene) {
     arc.rotation.x = -Math.PI / 2
     dotted.add(arc)
   }
-  root.add(dotted)
+  const parking = new THREE.Mesh(
+    new THREE.RingGeometry(1.22, 1.55, 64),
+    new THREE.MeshBasicMaterial({ color: '#318b84', transparent: true, opacity: 0.62, depthWrite: false }),
+  )
+  parking.rotation.x = -Math.PI / 2
+  root.add(dotted, parking)
   // Two little diamonds float directly over the work target.
   const spark = new THREE.Group()
   const shape = new THREE.OctahedronGeometry(0.18)
@@ -77,6 +82,9 @@ export function createMarker(scene) {
     root.visible = Boolean(data)
     if (!data) return
     root.position.set(data.x, data.y, data.z)
+    parking.visible = Boolean(data.parking)
+    dotted.scale.setScalar(data.parking ? 1.32 : 1)
+    dotted.position.y = 0.012
     dotted.visible = Boolean(data.ground)
     spark.position.y = 0.54 + 0.09 * Math.sin(time * 2.7)
     spark.rotation.y = time * 0.9

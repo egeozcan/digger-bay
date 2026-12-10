@@ -126,6 +126,11 @@ const icons = {
 }
 icons.haul = icons.tip
 
+const directionGlyph = icon(
+  '<path d="m6 22 10-17 10 17-10-4Z" fill="#58b9ab" fill-opacity=".72" stroke="#fffcee" stroke-width="1.8"/><path d="m10 25 6-2.5 6 2.5" stroke="#fffcee" stroke-width="2.1"/>',
+)
+
+const portrait = (type) => new URL(`./portraits/${type}.webp`, import.meta.url).href
 const stepLabel = (index, total) => `Step ${Math.min(index + 1, total)} of ${total}`
 const titleForSound = (muted) => (muted ? 'Turn sound on' : 'Mute sound')
 
@@ -139,14 +144,21 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
         <h1>Digger Bay</h1>
       </div>
       <div class="job-card" role="status" aria-live="polite" aria-atomic="true">
-        <div class="project-picture" aria-hidden="true"><span class="project-art"></span><span class="project-badge"></span></div>
-        <div class="job-copy">
-          <strong class="project-title"></strong>
-          <div class="job-line"><span class="job-picto" aria-hidden="true"></span><span class="job-title"></span></div>
-          <div class="job-progress"></div>
+        <div class="job-summary">
+          <div class="project-picture" aria-hidden="true"><span class="project-art"></span><span class="project-badge"></span></div>
+          <div class="job-copy">
+            <strong class="project-title"></strong>
+            <div class="job-line"><span class="job-picto" aria-hidden="true"></span><span class="job-title"></span></div>
+            <div class="job-progress"></div>
+          </div>
+        </div>
+        <div class="task-preview" hidden>
+          <div class="preview-scene" aria-hidden="true"><div class="preview-film"></div></div>
+          <div class="preview-cue"><span class="cue-picture" aria-hidden="true"></span><span class="cue-text"></span></div>
         </div>
       </div>
     </header>
+    <div class="route-arrow" hidden aria-hidden="true">${directionGlyph}</div>
     <div class="game-options">
       <button class="ui-square sound-toggle" type="button" aria-label="Mute sound" title="Mute sound">${icons.sound}</button>
       <button class="ui-square pause-toggle" type="button" aria-label="Pause game" title="Pause game (Esc)">${icons.pause}</button>
@@ -205,6 +217,8 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
 
   const find = (name) => root.querySelector('.' + name)
   const workButton = find('work-button')
+  const arrow = find('route-arrow')
+  const preview = find('task-preview')
   const jobProgress = find('job-progress')
   const drive = find('drive-disc')
   const sound = find('sound-toggle')
@@ -262,7 +276,7 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
   })
 
   workButton.addEventListener('click', () => {
-    if (!state.busy && !state.paused) onAction()
+    onAction()
   })
   for (const button of machineButtons) {
     const type = button.dataset.machine
@@ -270,7 +284,7 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
     image.alt = ''
     image.draggable = false
     image.onload = () => button.querySelector('.machine-picture').replaceChildren(image)
-    image.src = new URL(`./portraits/${type}.webp`, import.meta.url).href
+    image.src = portrait(type)
     button.addEventListener('click', () => onSelect(type))
   }
   pause.addEventListener('click', onPause)
@@ -351,17 +365,38 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
       ).join('')
       jobProgress.setAttribute('aria-label', complete ? 'Project complete' : stepLabel(step, total))
     }
-    if (active !== old.active || suggested !== old.suggested) {
+    const { guidance, reminder } = state
+    if (active !== old.active || suggested !== old.suggested || reminder !== old.reminder) {
       machineButtons.forEach((button) => {
         const id = button.dataset.machine
         button.setAttribute('aria-pressed', String(active === id))
-        button.classList.toggle('suggested', suggested === id && active !== id)
+        button.classList.toggle('suggested', reminder && suggested === id)
       })
     }
-    if (busy !== old.busy) {
-      workButton.classList.toggle('working', !!busy)
-      workButton.setAttribute('aria-disabled', String(!!busy))
+    preview.hidden = !state.preview
+    if (state.preview && (!old.preview || action !== old.action || levelId !== old.levelId)) {
+      const film = levelId === 'road' ? 'pave' : action
+      const url = new URL(`./previews/${film}.webp`, import.meta.url)
+      find('preview-film').style.backgroundImage = `url("${url.href}")`
     }
+    if (state.preview && (!old.preview || guidance !== old.guidance || suggested !== old.suggested || action !== old.action)) {
+      let picture = icons[action]
+      let cue = 'Press ' + actionNames[action]
+      if (guidance === 'choose') {
+        picture = `<img alt="" src="${portrait(suggested)}">`
+        cue = 'Choose the ' + machines.find((m) => m.id === suggested).name.toLowerCase()
+      } else if (guidance === 'drive') {
+        picture = directionGlyph
+        cue = 'Drive to the ring'
+      }
+      preview.dataset.cue = guidance
+      find('cue-picture').innerHTML = picture
+      find('cue-text').textContent = cue
+    }
+    workButton.disabled = !state.canAct
+    workButton.classList.toggle('working', !!busy)
+    workButton.classList.toggle('ready', guidance === 'ready')
+    if (paused || guidance !== 'drive') arrow.hidden = true
     if (muted !== old.muted) {
       for (const button of [sound, dialogSound]) {
         button.innerHTML = muted ? icons.muted : icons.sound
@@ -401,19 +436,9 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
     }, 850)
   }
 
-  setState({
-    levelId: 'sandpit',
-    levelTitle: levelNames.sandpit,
-    levelNumber: 1,
-    complete: false,
-    active: 'excavator',
-    action: 'dig',
-    job: 'Scoop sand',
-    step: 0,
-    total: 4,
-    paused: false,
-    muted: false,
-    busy: false,
-  })
-  return { setState, release, celebrate }
+  function pointArrow(x, y, angle) {
+    arrow.hidden = false
+    arrow.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${angle}rad)`
+  }
+  return { setState, release, celebrate, pointArrow }
 }

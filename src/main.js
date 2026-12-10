@@ -124,7 +124,7 @@ function start() {
 
   function work() {
     sound.wake()
-    if (!game.getState().busy && !game.getState().paused) {
+    if (game.getState().canAct) {
       joy.set(0, 0)
       keys.clear()
       hud.release()
@@ -306,10 +306,32 @@ function start() {
       groundHit.z <= 16
     ) {
       const marker = game.marker()
-      if (marker && Math.hypot(groundHit.x - marker.x, groundHit.z - marker.z) < 1.6) work()
-      else game.goTo(groundHit.x, groundHit.z)
+      if (marker && Math.hypot(groundHit.x - marker.x, groundHit.z - marker.z) < 1.6) {
+        if (game.getState().levelId === 'free') work()
+        else game.goTo(marker.x, marker.z)
+      } else game.goTo(groundHit.x, groundHit.z)
     }
   })
+
+  const cab = new THREE.Vector3()
+  const bearing = new THREE.Vector3()
+  function updateArrow() {
+    const destination = game.direction
+    if (!destination) return
+    const v = game.fleet[game.active]
+    camera.updateMatrixWorld()
+    cab.copy(rigs[game.active].root.position).project(camera)
+    bearing.set(destination.x - v.x, 0, destination.z - v.z).transformDirection(camera.matrixWorldInverse)
+    const angle = Math.atan2(bearing.x, bearing.y)
+    const offset = THREE.MathUtils.clamp(innerHeight * 0.13, 45, 98)
+    const x = (1 + cab.x) * innerWidth / 2 + offset * Math.sin(angle)
+    const y = (1 - cab.y) * innerHeight / 2 - offset * Math.cos(angle)
+    hud.pointArrow(
+      THREE.MathUtils.clamp(x, 28, innerWidth - 28),
+      THREE.MathUtils.clamp(y, innerHeight * 0.23, innerHeight * 0.75),
+      angle,
+    )
+  }
 
   let lastTime,
     time = 0,
@@ -363,11 +385,14 @@ function start() {
         })
       }
       world.update(dt, time)
-      mark(game.marker(), time)
+      const marker = game.marker()
+      if (marker?.parking) marker.y += world.groundHeight(marker.x, marker.z)
+      mark(marker, time)
       particles.tick(dt)
       sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
       sound.tool(game.work?.job.action, game.work?.progress || 0)
       moveCamera(dt)
+      updateArrow()
     }
     yardRenderer.render()
     redraw = false

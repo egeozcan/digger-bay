@@ -5,8 +5,21 @@ import { createGame, scoopDepth, sites } from '../src/game.js'
 import { createWorld } from '../src/world.js'
 import { createVehicle } from '../src/vehicles.js'
 
+function driveToWork(game) {
+  game.select(game.getState().suggested)
+  // A parked vehicle may need to leave the receiving bay first.
+  for (let i = 0; i < 900 && game.getState().busy; i++) game.tick(1 / 60)
+  const ring = game.marker()
+  assert.ok(ring?.parking)
+  game.goTo(ring.x, ring.z)
+  for (let i = 0; i < 900 && !game.getState().canAct; i++) game.tick(1 / 60)
+  assert.equal(game.getState().guidance, 'ready')
+  assert.equal(game.direction, null)
+}
+
 function finishStep(game) {
-  const stage = game.getState().stage
+  const { stage, levelId } = game.getState()
+  if (levelId !== 'free') driveToWork(game)
   game.action()
   for (let frame = 0; frame < 60 * 18 && game.getState().stage === stage; frame++) game.tick(1 / 60)
   const state = game.getState()
@@ -47,7 +60,9 @@ test('two assisted deliveries keep cargo, holes and finished ground in sync', ()
 test('pausing a scoop holds its pose and repeated taps cannot duplicate cargo', () => {
   let deposits = 0
   const game = createGame({ dig: () => deposits++ })
+  driveToWork(game)
   game.action()
+  for (let i = 0; i < 240 && !game.work; i++) game.tick(1 / 60)
   for (let i = 0; i < 30; i++) {
     game.action()
     game.tick(1 / 60)
@@ -100,7 +115,7 @@ test('each scoop leaves a solid dirt floor at the depth used by the vehicles', (
   }
 })
 
-test('picture-button projects finish distinct jobs, wait for Next, and lead into free play', () => {
+test('every project previews its jobs and requires the player to choose and drive before working', () => {
   const jobs = [],
     completed = []
   const game = createGame({
@@ -118,7 +133,11 @@ test('picture-button projects finish distinct jobs, wait for Next, and lead into
     jobs.length = 0
     for (const action of actions) {
       assert.equal(game.getState().action, action)
-      assert.ok(game.marker())
+      assert.equal(game.getState().preview, true)
+      game.select(game.getState().suggested)
+      assert.equal(game.getState().guidance, 'drive')
+      game.action()
+      assert.equal(game.getState().busy, false)
       finishStep(game)
     }
     assert.deepEqual(
@@ -181,6 +200,10 @@ test('pallets and the bridge change hands once, stay aboard between turns, and r
       Math.hypot(game.fleet.truck.x - item.destination.x, game.fleet.truck.z - item.destination.z) < 0.1,
     )
     game.action()
+    assert.equal(game.active, 'truck')
+    assert.equal(game.getState().busy, false)
+    driveToWork(game)
+    game.action()
     for (let i = 0; i < 1800 && game.getState().busy; i++) {
       game.action()
       game.tick(1 / 60)
@@ -241,6 +264,7 @@ test('changing projects from pause clears partial work, cargo and steering', () 
   const game = createGame({})
   finishStep(game)
   assert.ok(game.fleet.excavator.loaded)
+  driveToWork(game)
   game.action()
   game.tick(0.1)
   game.setPaused(true)
@@ -253,5 +277,51 @@ test('changing projects from pause clears partial work, cargo and steering', () 
   assert.equal(game.fleet.excavator.loaded, false)
   assert.equal(game.fleet.truck.loaded, false)
   assert.equal(game.getState().action, 'grade')
-  assert.deepEqual(game.marker(), { ...sites.road[0], y: 0.7, ground: true })
+  assert.equal(game.getState().preview, true)
+  assert.equal(game.getState().guidance, 'choose')
+  assert.equal(game.marker(), null)
+})
+
+test('stalled players see the current task again, and pausing freezes its reminder', () => {
+  const game = createGame({}, 'depot')
+  const advance = (seconds) => {
+    for (let i = 0; i < seconds * 60; i++) game.tick(1 / 60)
+  }
+  assert.equal(game.getState().guidance, 'choose')
+  assert.equal(game.direction, null)
+  for (let i = 0; i < 90; i++) {
+    game.action()
+    game.tick(1 / 60)
+  }
+  assert.equal(game.getState().stage, 0)
+  assert.equal(game.active, 'excavator')
+  advance(5)
+  assert.equal(game.getState().preview, false)
+  game.setPaused(true)
+  advance(20)
+  game.setPaused(false)
+  assert.equal(game.getState().preview, false)
+  advance(6)
+  assert.equal(game.getState().preview, true)
+  assert.equal(game.getState().reminder, true)
+  assert.equal(game.getState().suggested, 'forklift')
+  game.select('forklift')
+  assert.ok(game.direction)
+  const ring = game.marker()
+  advance(11)
+  const v = game.fleet.forklift
+  game.goTo((v.x + ring.x) / 2, (v.z + ring.z) / 2)
+  advance(3)
+  assert.equal(game.getState().guidance, 'drive')
+  assert.equal(game.getState().preview, false)
+  advance(12)
+  assert.equal(game.getState().preview, true)
+  driveToWork(game)
+  game.goTo(4, -4)
+  advance(4)
+  assert.equal(game.getState().canAct, false)
+  game.action()
+  advance(4)
+  assert.equal(game.getState().stage, 0)
+  assert.equal(game.fleet.forklift.loaded, false)
 })
