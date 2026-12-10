@@ -420,6 +420,25 @@ body {
 .work-control {
   right: max(calc(var(--edge-x) + 2px), env(safe-area-inset-right));
 }
+.vehicle-signals {
+  display: flex;
+  gap: 6px;
+}
+.vehicle-signals .ui-square {
+  min-width: 46px;
+  min-height: 46px;
+  align-content: center;
+  gap: 1px;
+  pointer-events: auto;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 850;
+}
+.vehicle-signals .beacon-toggle[aria-pressed='true'] {
+  background: #ffcd58;
+  border-color: #fff0ab;
+  box-shadow: inset 0 0 0 2px #c3892f, 0 2px 0 #876b3c;
+}
 .control-disc {
   width: var(--disc);
   aspect-ratio: 1;

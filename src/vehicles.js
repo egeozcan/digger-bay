@@ -27,6 +27,7 @@ const colors = {
   sand: '#cd9150',
 }
 const surfaces = {
+  reflector: new THREE.MeshBasicMaterial({ vertexColors: true }),
   paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.12 }),
   rubber: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89 }),
   metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.48 }),
@@ -177,10 +178,33 @@ function lamp(parent, x, y, z, w = 0.28) {
   box(parent, w, 0.19, 0.13, x, y, z, colors.black)
   box(parent, w * 0.77, 0.12, 0.035, x, y, z + 0.071, colors.cream, 0.025)
 }
+// A soft flare on the reflector face sweeps past the viewer once per revolution.
+const beaconFlare = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.86, 0.66),
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `varying vec2 vUv;
+      void main() {
+        float glow = max(0., 1. - length(2. * vUv - 1.));
+        gl_FragColor = vec4(mix(vec3(1., .42, .035), vec3(1., .95, .59), glow * glow) * 2., glow * glow);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }),
+)
+beaconFlare.position.z = 0.1
+beaconFlare.rotation.x = -0.35
+
 function beacon(parent, x, y, z) {
   segment(parent, [x, y, z], [x, y + 0.07, z], 0.125, colors.black)
   segment(parent, [x, y + 0.06, z], [x, y + 0.2, z], 0.095, '#ff9625', 'paint', 14, 0.079)
   ellipsoid(parent, x, y + 0.19, z, 0.08, 0.045, 0.08, '#ffd64c')
+  const rotor = group(parent, 'beacon reflector', x, y + 0.13, z)
+  part(rotor, new THREE.CylinderGeometry(0.084, 0.1, 0.14, 12, 1, true, -1.25, 2.5), '#fff3a0', 0, 0, 0, 'reflector')
+  return rotor
 }
 function exhaust(parent, x, y, z, h) {
   segment(parent, [x, y, z], [x, y + h, z], 0.068, colors.dark)
@@ -389,7 +413,7 @@ function ram(parent, start, child, finish, barrelRadius = 0.1) {
     rod.scale.y = distance - sleeve + 0.025
   }
 }
-function excavator(root) {
+function excavator(root, parts) {
   const chassis = group(root, 'crawler undercarriage'),
     moveTracks = tracks(chassis)
   segment(chassis, [0, 0.8, -0.04], [0, 1.21, -0.04], 0.83, colors.black, 'metal', 30)
@@ -415,7 +439,7 @@ function excavator(root) {
   stripes(upper, 1.239, 0.62, -1.31, 2)
   exhaust(upper, 0.94, 0.94, -0.95, 0.63)
   cab(upper, -0.67, 0.37, 0.25, 0.99, 1.58, 1.38, colors.yellow, colors.yellowLight)
-  beacon(upper, -0.94, 2.04, -0.12)
+  parts.beacon = beacon(upper, -0.94, 2.04, -0.12)
   rail(
     upper,
     [
@@ -777,7 +801,7 @@ function tire(parent, side, x, y, z, radius) {
   wheel.userData.radius = radius
   return wheel
 }
-function truck(root) {
+function truck(root, parts) {
   const frame = group(root, 'truck frame')
   box(frame, 1.71, 0.31, 4.52, 0, 0.79, 0, colors.black, 0.085)
   box(frame, 2.22, 0.19, 0.32, 0, 0.76, -2.16, colors.steel, 0.055)
@@ -815,7 +839,7 @@ function truck(root) {
   box(tractor, 2.21, 0.23, 0.26, 0, 0.91, 2.31, colors.steel, 0.07)
   box(tractor, 0.6, 0.13, 0.06, 0, 0.94, 2.452, colors.cream, 0.035)
   exhaust(tractor, 0.82, 1.18, 0.22, 1.2)
-  beacon(tractor, 0.65, 2.6, 0.65)
+  parts.beacon = beacon(tractor, 0.65, 2.6, 0.65)
   const bed = group(root, 'tipping bed', 0, 1.18, -2.07)
   box(bed, 2.25, 0.17, 2.91, 0, 0.025, 1.27, colors.yellowDark, 0.075)
   const wall = [
@@ -889,7 +913,7 @@ function truck(root) {
     tractor.position.y = Math.sin(time * 12) * Math.min(1, Math.abs(motion)) * 0.02
   }
 }
-function dozer(root) {
+function dozer(root, parts) {
   const chassis = group(root, 'dozer undercarriage'),
     moveTracks = tracks(chassis, 1.04, 0.47, 0.94, 0.64)
   const body = group(root, 'dozer body')
@@ -922,7 +946,7 @@ function dozer(root) {
     lamp(body, s * 0.58, 1.66, 1.48, 0.21)
   }
   cab(body, 0, 1.36, -0.57, 1.41, 1.37, 1.18, colors.green, colors.cream)
-  beacon(body, -0.54, 2.81, -0.88)
+  parts.beacon = beacon(body, -0.54, 2.81, -0.88)
   exhaust(body, 0.51, 1.75, 0.52, 0.68)
   segment(body, [-0.42, 1.79, 0.65], [-0.42, 2.11, 0.65], 0.083, colors.black)
   ellipsoid(body, -0.42, 2.13, 0.65, 0.14, 0.064, 0.14, colors.dark)
@@ -1137,7 +1161,7 @@ function forklift(root, parts) {
     )
   }
   for (let i = 0; i < 5; i++) box(body, 1.38, 0.094, 0.155, 0, 2.69, -0.55 + i * 0.295, colors.cream, 0.04)
-  beacon(body, -0.54, 2.75, -0.53)
+  parts.beacon = beacon(body, -0.54, 2.75, -0.53)
   box(body, 0.56, 0.14, 0.56, 0, 1.14, -0.07, colors.black, 0.065)
   box(body, 0.58, 0.48, 0.16, 0, 1.38, -0.31, colors.black, 0.066).rotation.x = -0.14
   ellipsoid(body, 0, 1.52, -0.035, 0.25, 0.32, 0.19, '#e98137')
@@ -1279,7 +1303,7 @@ function crane(root, parts) {
     box(upper, 0.057, 0.27, 0.05, 1.039, 0.55, -0.69 + i * 0.127, red, 0.013).rotation.x = 0.12
   exhaust(upper, 0.76, 0.8, -0.81, 0.53)
   cab(upper, -0.7, 0.29, 0.39, 0.91, 1.38, 1.24, orange, colors.cream)
-  beacon(upper, -0.98, 1.75, 0.02)
+  parts.beacon = beacon(upper, -0.98, 1.75, 0.02)
   rail(
     upper,
     [
@@ -1473,11 +1497,17 @@ export function createVehicle(type) {
   const parts = {}
   const animate = builders[type](root, parts)
   batch(root)
+  parts.beacon.add(beaconFlare.clone())
   if (parts.cargoMount) {
     parts.cargo = createCargo(cargoKinds[type])
     parts.cargoMount.add(parts.cargo)
   }
-  const update = (state) => animate({ ...idle, ...state })
+  const update = (state) => {
+    const pose = { ...idle, ...state }
+    animate(pose)
+    parts.beacon.visible = !!pose.beaconOn
+    if (pose.beaconOn) parts.beacon.rotation.y = pose.time * Math.PI * 2
+  }
   update()
   return { root, update, parts }
 }

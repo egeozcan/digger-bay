@@ -168,6 +168,11 @@ function start() {
     },
     onSelect: select,
     onSound: toggleSound,
+    onHorn() {
+      sound.wake()
+      sound.horn(game.active)
+    },
+    onBeacon: game.toggleBeacon,
     onPause: pause,
     onMove(x, y) {
       if (x || y) sound.wake()
@@ -240,6 +245,7 @@ function start() {
       keys.add(e.code)
       readInput()
     } else if (e.code === 'Space') {
+      if (e.target.closest?.('.vehicle-signals button:focus-visible')) return
       e.preventDefault()
       if (!e.repeat) work()
     } else if (/^Digit[1-5]$/.test(e.code) && !e.repeat) select(vehicles[Number(e.code[5]) - 1])
@@ -407,6 +413,7 @@ function start() {
         rig.update({
           time,
           motion: v.speed / 5,
+          beaconOn: v.beaconOn,
           phase: work?.job.phase || work?.job.action || 'idle',
           progress: work?.progress || 0,
           loaded: v.loaded,

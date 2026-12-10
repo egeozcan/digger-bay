@@ -107,6 +107,12 @@ const icons = {
   next: icon(
     '<path fill="currentColor" stroke="none" d="M16.8 3.8c1-.7 2-.4 2.8.4L30 14.6a2 2 0 0 1 0 2.8L19.6 27.8c-1.6 1.5-3.8.5-3.8-1.5V21H5.4A3.4 3.4 0 0 1 2 17.6v-3.2A3.4 3.4 0 0 1 5.4 11h10.4V5.8c0-.9.3-1.6 1-2Z"/>',
   ),
+  horn: icon(
+    '<path d="M6 17v4a4 4 0 0 0 8 0v-3"/><path fill="#efba61" d="M5 13h7c4 0 7-2 10-5v16c-3-3-6-5-10-5H5Z"/><path d="M22 7v18m4-13 3-2m-3 6h4m-4 4 3 2"/>',
+  ),
+  beacon: icon(
+    '<path d="M3 16H1m5-7L4 7m12-2V2m10 7 2-2m1 9h2"/><path fill="#ffb534" d="m7 23 1.3-9a7.8 7.8 0 0 1 15.4 0l1.3 9Z"/><path d="m12 16 .4-2.7" stroke="#fff4ba"/><rect fill="currentColor" x="5" y="23" width="22" height="4.5" rx="1.5"/>',
+  ),
   sound: icon(
     '<path fill="currentColor" stroke="none" d="M5 12h4.7l7-5.5c1-.7 2.1-.3 2.1 1.1v16.8c0 1.4-1.1 1.8-2.1 1.1l-7-5.5H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z"/><path d="M22.4 11.8a6.6 6.6 0 0 1 0 8.4m3.5-11.8a11 11 0 0 1 0 15.2"/>',
   ),
@@ -134,7 +140,7 @@ const portrait = (type) => new URL(`./portraits/${type}.webp`, import.meta.url).
 const stepLabel = (index, total) => `Step ${Math.min(index + 1, total)} of ${total}`
 const titleForSound = (muted) => (muted ? 'Turn sound on' : 'Mute sound')
 
-export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLevel }) {
+export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPause, onMove, onLevel }) {
   const root = document.createElement('div')
   root.className = 'game-ui'
   root.innerHTML = `
@@ -186,6 +192,10 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
         .join('')}
     </div>
     <div class="work-control">
+      <div class="vehicle-signals" role="group" aria-label="Vehicle signals">
+        <button class="ui-square horn-button" type="button" aria-label="Sound horn" title="Sound horn">${icons.horn}<span>Horn</span></button>
+        <button class="ui-square beacon-toggle" type="button" aria-label="Rotating beacon" aria-pressed="false" title="Turn beacon on">${icons.beacon}<span>Beacon</span></button>
+      </div>
       <button class="control-disc work-button" type="button" aria-label="Scoop" title="Scoop (Space)">
         <span class="work-face"><span class="work-icon">${icons.dig}</span><span class="work-name">Scoop</span></span>
       </button>
@@ -222,6 +232,7 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
   const jobProgress = find('job-progress')
   const drive = find('drive-disc')
   const sound = find('sound-toggle')
+  const beacon = find('beacon-toggle')
   const dialogSound = find('dialog-sound')
   const pause = find('pause-toggle')
   const dialog = find('pause-screen')
@@ -290,6 +301,8 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
   pause.addEventListener('click', onPause)
   resume.addEventListener('click', onPause)
   sound.addEventListener('click', onSound)
+  find('horn-button').addEventListener('click', onHorn)
+  beacon.addEventListener('click', onBeacon)
   dialogSound.addEventListener('click', onSound)
   levelChoices.forEach((button) => button.addEventListener('click', () => onLevel(button.dataset.level)))
   dialog.addEventListener('keydown', (event) => {
@@ -394,6 +407,10 @@ export function createHUD({ onAction, onSelect, onSound, onPause, onMove, onLeve
       find('cue-text').textContent = cue
     }
     workButton.disabled = !state.canAct
+    if (state.beaconOn !== old.beaconOn) {
+      beacon.setAttribute('aria-pressed', String(state.beaconOn))
+      beacon.title = state.beaconOn ? 'Turn beacon off' : 'Turn beacon on'
+    }
     workButton.classList.toggle('working', !!busy)
     workButton.classList.toggle('ready', guidance === 'ready')
     if (paused || guidance !== 'drive') arrow.hidden = true

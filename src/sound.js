@@ -2,6 +2,7 @@
 // high-frequency buzz. Speeds are normalized by the driving simulation.
 const motors = {
   excavator: {
+    horn: 287,
     wave: [1, 0.62, 0.31, 0.19, 0.09],
     idle: 70,
     rise: 34,
@@ -12,6 +13,7 @@ const motors = {
     pulse: 0.2,
   },
   truck: {
+    horn: 196,
     wave: [1, 0.49, 0.19, 0.12, 0.05],
     idle: 82,
     rise: 60,
@@ -22,6 +24,7 @@ const motors = {
     pulse: 0.12,
   },
   dozer: {
+    horn: 233,
     wave: [0.88, 0.75, 0.39, 0.27, 0.16],
     idle: 58,
     rise: 31,
@@ -32,6 +35,7 @@ const motors = {
     pulse: 0.32,
   },
   forklift: {
+    horn: 392,
     wave: [1, 0.18, 0.1, 0.03],
     idle: 148,
     rise: 73,
@@ -42,6 +46,7 @@ const motors = {
     pulse: 0.05,
   },
   crane: {
+    horn: 247,
     wave: [0.76, 0.64, 0.29, 0.15, 0.12],
     idle: 93,
     rise: 32,
@@ -204,12 +209,13 @@ export function createSound() {
 
   // Every scheduled note and grain is tracked, including future notes in the
   // finish tune. Muting or pausing can cancel the whole cue immediately.
-  function strike(source, chain, delay, duration, level, attack, offset = 0) {
+  function strike(source, chain, delay, duration, level, attack, offset = 0, hold = 0) {
     const t = context.currentTime + delay
     const volume = context.createGain()
     volume.gain.value = 0
     volume.gain.setValueAtTime(0.0001, t)
     volume.gain.exponentialRampToValueAtTime(level, t + attack)
+    if (hold) volume.gain.setValueAtTime(level, t + attack + hold)
     volume.gain.exponentialRampToValueAtTime(0.0001, t + duration)
     let end = source
     for (const node of chain) end = end.connect(node)
@@ -226,13 +232,20 @@ export function createSound() {
     source.stop(t + duration + 0.006)
   }
 
-  function tone(hz, endHz, delay, duration, volume, type = 'sine', attack = 0.008) {
+  function tone(hz, endHz, delay, duration, volume, type = 'sine', attack = 0.008, hold = 0) {
     const oscillator = context.createOscillator()
     const t = context.currentTime + delay
     oscillator.type = type
     oscillator.frequency.setValueAtTime(hz, t)
     oscillator.frequency.exponentialRampToValueAtTime(endHz, t + duration)
-    strike(oscillator, [], delay, duration, volume, attack)
+    strike(oscillator, [], delay, duration, volume, attack, 0, hold)
+  }
+
+  function horn(type) {
+    if (!audible()) return
+    const hz = motors[type].horn
+    tone(hz, hz * 0.985, 0, 0.34, 0.16, 'sawtooth', 0.025, 0.22)
+    tone(hz * 1.25, hz * 1.23, 0.014, 0.31, 0.12, 'triangle', 0.018, 0.21)
   }
 
   function brush(hz, endHz, delay, duration, volume, attack = 0.026) {
@@ -351,6 +364,7 @@ export function createSound() {
   return {
     wake,
     effect,
+    horn,
     drive,
     tool,
     setMuted(value) {

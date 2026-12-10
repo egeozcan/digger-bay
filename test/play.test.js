@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Raycaster, Scene, Texture, Vector3 } from 'three'
-import { createGame, scoopDepth, sites } from '../src/game.js'
+import { createGame, scoopDepth, sites, vehicles } from '../src/game.js'
 import { craneReachOffset } from '../src/worksite-geometry.js'
 import { createWorld } from '../src/world.js'
 import { createVehicle } from '../src/vehicles.js'
@@ -26,6 +26,33 @@ function finishStep(game) {
   const state = game.getState()
   assert.equal(state.stage, state.levelId === 'free' ? (stage + 1) % state.total : stage + 1)
 }
+
+test('each machine keeps its rotating beacon until switched off or the project restarts', () => {
+  const game = createGame({}, 'free')
+  for (const type of vehicles) {
+    game.select(type)
+    const rig = createVehicle(type)
+    assert.equal(game.getState().beaconOn, false)
+    assert.equal(rig.parts.beacon.visible, false)
+    game.toggleBeacon()
+    rig.update({ time: 0, beaconOn: game.getState().beaconOn })
+    assert.equal(rig.parts.beacon.visible, true)
+    const angle = rig.parts.beacon.rotation.y
+    rig.update({ time: 0.25, beaconOn: game.getState().beaconOn })
+    assert.notEqual(rig.parts.beacon.rotation.y, angle)
+  }
+  game.select('truck')
+  assert.equal(game.getState().beaconOn, true)
+  game.setPaused(true)
+  game.toggleBeacon()
+  assert.equal(game.getState().beaconOn, true)
+  game.setPaused(false)
+  game.toggleBeacon()
+  assert.equal(game.getState().beaconOn, false)
+  assert.equal(game.fleet.excavator.beaconOn, true)
+  game.startLevel('free')
+  for (const type of vehicles) assert.equal(game.fleet[type].beaconOn, false)
+})
 
 test('the excavator drives around the dug pond and unloads on the bank', () => {
   const game = createGame({}, 'pond')

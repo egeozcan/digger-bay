@@ -150,7 +150,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     level = levels[id]
     for (const [i, type] of vehicles.entries()) {
       const [x, z, yaw] = start[i]
-      Object.assign(fleet[type], { x, z, yaw, loaded: false, speed: 0, chooseSetDown: false })
+      Object.assign(fleet[type], { x, z, yaw, loaded: false, speed: 0, chooseSetDown: false, beaconOn: false })
     }
     if (id === 'sandpit' || id === 'free') Object.assign(fleet.truck, loadingBay)
     if (id === 'sandpit' || id === 'pond' || id === 'free') Object.assign(fleet.forklift, { x: 7.6, z: 13.8 })
@@ -354,6 +354,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const busy = Boolean(work || trip?.job)
     return {
       active,
+      beaconOn: fleet[active].beaconOn,
       stage,
       cycles,
       paused,
@@ -415,6 +416,12 @@ export function createGame(events, initialLevelId = 'sandpit') {
     paused = value
     stick = { x: 0, z: 0 }
     fleet[active].speed = 0
+    notify()
+  }
+  function toggleBeacon() {
+    if (paused) return
+    const vehicle = fleet[active]
+    vehicle.beaconOn = !vehicle.beaconOn
     notify()
   }
 
@@ -894,6 +901,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     select,
     steering,
     setPaused,
+    toggleBeacon,
     goTo,
     marker,
     get direction() {
