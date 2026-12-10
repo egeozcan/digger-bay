@@ -537,9 +537,13 @@ export function createWorld(scene, sandMap) {
   pads.receiveShadow = true
   scene.add(pads)
 
-  function setFill(state, x = fillX, z = fillZ) {
-    fillPile.visible = state === 'pile'
-    if (fillPile.visible) fillPile.position.set(x, 0, z)
+  function setFill(state, x = fillX, z = fillZ, fraction = 1) {
+    fillPile.visible = state === 'pile' && fraction > 0
+    if (fillPile.visible) {
+      fillPile.position.set(x, 0, z)
+      const height = Math.sqrt(fraction), width = Math.sqrt(height)
+      fillPile.scale.set(width, height, width)
+    }
     if (state !== 'flat') return
     // Overlapping deliveries are one finishing pass. Preserve distant pads
     // and recycle the oldest only when all sixteen places are occupied.

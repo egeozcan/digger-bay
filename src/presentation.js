@@ -92,8 +92,8 @@ export function createMarker(scene) {
   }
 }
 
-export function createParticles(scene) {
-  const count = 72
+export function createParticles(scene, groundHeight, excavator, truck) {
+  const count = 84
   const mesh = new THREE.InstancedMesh(
     new THREE.DodecahedronGeometry(1, 0),
     new THREE.MeshStandardMaterial({ roughness: 1 }),
@@ -104,132 +104,248 @@ export function createParticles(scene) {
   const dummy = new THREE.Object3D()
   const color = new THREE.Color()
   const grains = []
+  const gravity = 8.5
+  const pourCount = 57
+  const soilColors = ['#b77840', '#d69d58', '#e3b469', '#cc9756']
+  const lip = new THREE.Vector3(), across = new THREE.Vector3()
+  const previousLip = new THREE.Vector3(), previousAcross = new THREE.Vector3()
+  const source = new THREE.Vector3(), widthAxis = new THREE.Vector3(), floor = new THREE.Vector3()
+  let lastWork, bankDeposit, lastMass = 0
   mesh.count = 0
   scene.add(mesh)
-  function burst(action, spot) {
-    const celebration = action === 'grade'
-    const pouring = action === 'load' || action === 'bank'
-    const n = celebration ? 28 : 18
-    const palette = celebration
-      ? ['#ffd051', '#3eb8ac', '#ff8051', '#fff4bd']
-      : ['#b77840', '#d69d58', '#e3b469']
-    for (let i = 0; i < n && grains.length < count; i++) {
+
+  function celebrate(spot) {
+    const palette = ['#ffd051', '#3eb8ac', '#ff8051', '#fff4bd']
+    for (let i = 0; i < 28 && grains.length < count; i++) {
       const t = Math.random() * Math.PI * 2,
         r = Math.random() * 0.6
       grains.push({
         x: spot.x + Math.cos(t) * r,
         z: spot.z + Math.sin(t) * r,
-        y: pouring ? 2.45 : action === 'tip' ? 1.32 : 0.27,
-        vx: Math.cos(t) * (0.25 + Math.random()) * (celebration ? 3 : 1),
-        vz: Math.sin(t) * (0.25 + Math.random()) * (celebration ? 3 : 1),
-        vy: pouring ? 0.15 : (2.1 + Math.random() * 2.5) * (celebration ? 1.35 : 0.74),
-        age: 0,
-        size: 0.05 + Math.random() * 0.093,
-        thin: celebration ? 0.26 : 0.85,
+        y: 0.27,
+        vx: Math.cos(t) * (0.25 + Math.random()) * 3,
+        vz: Math.sin(t) * (0.25 + Math.random()) * 3,
+        vy: (2.1 + Math.random() * 2.5) * 1.35,
+        age: 0, spin: i, size: 0.05 + Math.random() * 0.093, thin: 0.26, floor: 0,
         color: palette[i % palette.length],
       })
     }
   }
-  function tick(dt) {
+
+  function shedSoil(work, dt) {
+    const action = work?.job.action
+    const digging = action === 'dig'
+    if (!digging && action !== 'load' && action !== 'bank') {
+      lastWork = null
+      return
+    }
+    // Measure discharge by the amount leaving the bucket. Interpolate the lip
+    // between rendered poses so slower frames still lay down a continuous stream.
+    const mass = digging ? 23 * excavator.bucketFill : pourCount * (1 - excavator.bucketFill)
+    excavator.bucketEdge.updateWorldMatrix(true, false)
+    lip.setFromMatrixPosition(excavator.bucketEdge.matrixWorld)
+    across.setFromMatrixColumn(excavator.bucketEdge.matrixWorld, 0).normalize()
+    if (lastWork !== work) {
+      lastWork = work
+      bankDeposit = action === 'bank' ? { spot: work.target, landed: 0 } : null
+      lastMass = 0
+      previousLip.copy(lip)
+      previousAcross.copy(across)
+    }
+    if (action === 'load' && mass > lastMass) truck.loadFloor.getWorldPosition(floor)
+    for (let i = Math.floor(lastMass) + 1; i <= mass && grains.length < count; i++) {
+      const u = (i - lastMass) / (mass - lastMass)
+      const side = Math.random() * 2 - 1
+      widthAxis.lerpVectors(previousAcross, across, u).normalize()
+      source.lerpVectors(previousLip, lip, u).addScaledVector(widthAxis, 0.46 * side)
+      const bedY = action === 'load' ? floor.y : undefined
+      let vx, vy, vz
+      if (digging) {
+        const scatter = side * (0.48 + 0.66 * Math.random())
+        const drag = 0.14 / Math.max(dt, 0.001)
+        vx = widthAxis.x * scatter + (lip.x - previousLip.x) * drag
+        vz = widthAxis.z * scatter + (lip.z - previousLip.z) * drag
+        vy = 1.65 + 1.06 * Math.random()
+      } else {
+        const catchY = bedY ?? groundHeight(work.target.x, work.target.z)
+        vy = -0.75 - 0.65 * Math.random()
+        const drop = Math.max(0, source.y - catchY)
+        const flight = Math.max(0.1, (vy + Math.sqrt(vy * vy + 2 * gravity * drop)) / gravity)
+        const spread = side * (0.34 + 0.26 * Math.random())
+        vx = (work.target.x + spread * widthAxis.x - source.x) / flight
+        vz = (work.target.z + spread * widthAxis.z - source.z) / flight
+      }
+      grains.push({
+        x: source.x, y: source.y, z: source.z, vx, vy, vz,
+        age: (1 - u) * dt, spin: i, size: 0.032 + Math.random() ** 1.4 * 0.06,
+        thin: 0.7 + 0.29 * Math.random(), color: soilColors[i % soilColors.length], floor: bedY,
+        deposit: bankDeposit,
+      })
+    }
+    lastMass = mass
+    previousLip.copy(lip)
+    previousAcross.copy(across)
+  }
+
+  function tick(dt, work) {
+    for (const p of grains) p.age += dt
+    shedSoil(work, dt)
+    let visible = 0, settled
     for (let i = grains.length - 1; i >= 0; i--) {
       const p = grains[i]
-      p.age += dt
-      p.vy -= 8.5 * dt
-      p.x += p.vx * dt
-      p.y += p.vy * dt
-      p.z += p.vz * dt
-      if (p.y < 0 || p.age > 1.8) grains.splice(i, 1)
-    }
-    mesh.count = grains.length
-    grains.forEach((p, i) => {
-      dummy.position.set(p.x, p.y, p.z)
-      dummy.rotation.set(i + p.age * 3, p.age * 5, i)
+      const x = p.x + p.age * p.vx, z = p.z + p.age * p.vz
+      const y = p.y + p.age * (p.vy - gravity * p.age * 0.5)
+      let surface = p.floor ?? groundHeight(x, z)
+      if (p.deposit?.landed) {
+        const height = Math.sqrt(p.deposit.landed / pourCount)
+        const radius = Math.hypot(x - p.deposit.spot.x, z - p.deposit.spot.z)
+        surface += Math.max(0, height - 0.8 * radius)
+      }
+      if ((y < surface && p.vy < gravity * p.age) || p.age > 1.8) {
+        if (p.deposit) {
+          p.deposit.landed++
+          settled = p.deposit
+        }
+        grains.splice(i, 1)
+        continue
+      }
+      dummy.position.set(x, y, z)
+      dummy.rotation.set(p.spin + p.age * 3, p.age * 5, p.spin)
       dummy.scale.set(p.size, p.size * p.thin, p.size)
       dummy.updateMatrix()
-      mesh.setMatrixAt(i, dummy.matrix)
-      mesh.setColorAt(i, color.set(p.color))
-    })
+      mesh.setMatrixAt(visible, dummy.matrix)
+      mesh.setColorAt(visible, color.set(p.color))
+      visible++
+    }
+    mesh.count = visible
     if (grains.length) {
       mesh.instanceMatrix.needsUpdate = true
       mesh.instanceColor.needsUpdate = true
     }
+    if (settled) return { spot: settled.spot, fraction: settled.landed / pourCount }
   }
   function reset() {
     grains.length = 0
     mesh.count = 0
+    lastWork = null
+    bankDeposit = null
+    lastMass = 0
   }
-  return { burst, tick, reset }
+  return { celebrate, tick, reset }
 }
 
 export function createTrackMarks(scene) {
-  const stamp = document.createElement('canvas')
-  stamp.width = 64
-  stamp.height = 32
-  const ink = stamp.getContext('2d')
-  ink.fillStyle = '#93744f'
-  for (const sign of [-1, 1]) {
-    ink.save()
-    ink.translate(sign < 0 ? 17 : 47, 16)
-    ink.rotate(sign * 0.18)
-    ink.beginPath()
-    ink.roundRect(-13, -4.5, 26, 9, 2.5)
-    ink.fill()
-    ink.restore()
-  }
-  const map = new THREE.CanvasTexture(stamp)
-  map.colorSpace = THREE.SRGBColorSpace
   const capacity = 520
-  const geometry = new THREE.PlaneGeometry(0.57, 0.36)
-  geometry.rotateX(-Math.PI / 2)
-  const material = new THREE.MeshBasicMaterial({ map, opacity: 0.21, transparent: true, depthWrite: false })
-  const prints = new THREE.InstancedMesh(geometry, material, capacity)
-  prints.count = 0
-  prints.frustumCulled = false
-  prints.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-  scene.add(prints)
-  let next = 0
-  let last = {}
   const pose = new THREE.Object3D()
-  function stampTracks(vehicle, onSand) {
-    const { x, z, yaw, type } = vehicle
-    if (!last[type]) {
-      last[type] = { x, z }
-      return
-    }
-    if (Math.hypot(x - last[type].x, z - last[type].z) < 0.33) return
-    last[type].x = x
-    last[type].z = z
-    const c = Math.cos(yaw),
-      s = Math.sin(yaw)
-    for (const side of [-1, 1]) {
-      const px = x + side * c - 1.15 * s,
-        pz = z - side * s - 1.15 * c
-      if (!onSand(px, pz)) continue
-      pose.position.set(px, 0.014, pz)
-      pose.rotation.y = yaw
-      pose.updateMatrix()
-      prints.setMatrixAt(next, pose.matrix)
-      next = (next + 1) % capacity
-      prints.count = Math.min(capacity, prints.count + 1)
-      prints.instanceMatrix.needsUpdate = true
-    }
-  }
   const transform = new THREE.Matrix4()
-  function clearHole(spot) {
-    for (let i = 0; i < prints.count; i++) {
-      prints.getMatrixAt(i, transform)
-      const m = transform.elements
-      if (Math.hypot(m[12] - spot.x, m[14] - spot.z) < 2.3) {
-        transform.makeScale(0, 0, 0)
-        prints.setMatrixAt(i, transform)
+  const last = {}
+  function makePrints(crawler) {
+    const stamp = document.createElement('canvas')
+    stamp.width = 64
+    stamp.height = 32
+    const ink = stamp.getContext('2d')
+    ink.fillStyle = '#93744f'
+    if (crawler) {
+      // The broad contact patch is shallow. The crosswise grouser digs deeper.
+      ink.globalAlpha = 0.32
+      ink.beginPath()
+      ink.roundRect(2, 4, 60, 25, 4)
+      ink.fill()
+      ink.globalAlpha = 1
+      ink.fillRect(1, 16, 62, 6)
+    } else {
+      for (const sign of [-1, 1]) {
+        ink.save()
+        ink.translate(sign < 0 ? 17 : 47, 16)
+        ink.rotate(sign * 0.41)
+        ink.beginPath()
+        ink.roundRect(-14, -4.5, 28, 9, 2.5)
+        ink.fill()
+        ink.restore()
       }
     }
-    prints.instanceMatrix.needsUpdate = true
+    const map = new THREE.CanvasTexture(stamp)
+    map.colorSpace = THREE.SRGBColorSpace
+    const geometry = new THREE.PlaneGeometry(1, 1)
+    geometry.rotateX(-Math.PI / 2)
+    const material = new THREE.MeshBasicMaterial({ map, opacity: 0.23, transparent: true, depthWrite: false })
+    const mesh = new THREE.InstancedMesh(geometry, material, capacity)
+    mesh.count = 0
+    mesh.frustumCulled = false
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    scene.add(mesh)
+    return { mesh, next: 0 }
+  }
+  const shoes = makePrints(true), tires = makePrints(false)
+  // Contact positions, print widths and pitch follow the modeled undercarriages.
+  const footprints = {
+    excavator: { x: 1.05, z: -1.33, width: 0.74, pitch: 0.25, prints: shoes },
+    dozer: { x: 0.94, z: -1.04, width: 0.73, pitch: 0.25, prints: shoes },
+    truck: { x: 1.04, z: -1.56, width: 0.38, pitch: 0.27, prints: tires },
+    forklift: { x: 0.8, z: -0.99, width: 0.29, pitch: 0.21, prints: tires },
+    crane: { x: 1.065, z: -1.23, width: 0.43, pitch: 0.30, prints: tires },
+  }
+  function stampTracks({ x, z, yaw, type }, onSand) {
+    const footprint = footprints[type], { prints, width, pitch } = footprint
+    const c = Math.cos(yaw), s = Math.sin(yaw)
+    const contacts = last[type] ??= []
+    for (let i = 0; i < 2; i++) {
+      const axleX = (2 * i - 1) * footprint.x
+      const px = x + c * axleX + s * footprint.z
+      const pz = z - s * axleX + c * footprint.z
+      const prior = contacts[i]
+      if (!prior) {
+        contacts[i] = { x: px, z: pz, yaw, gap: pitch }
+        continue
+      }
+      const dx = px - prior.x, dz = pz - prior.z
+      const distance = Math.hypot(dx, dz)
+      if (!distance) continue
+      // Worksite setup can move a parked vehicle to an available bay.
+      if (distance > 1.5) prior.gap = pitch
+      else {
+        const angle = Math.atan2(Math.sin(yaw - prior.yaw), Math.cos(yaw - prior.yaw))
+        while (prior.gap <= distance) {
+          const t = prior.gap / distance
+          const atX = prior.x + dx * t, atZ = prior.z + dz * t
+          if (onSand(atX, atZ)) {
+            pose.position.set(atX, 0.014, atZ)
+            pose.rotation.y = prior.yaw + angle * t
+            pose.scale.set(width, 1, pitch * 0.96)
+            pose.updateMatrix()
+            prints.mesh.setMatrixAt(prints.next, pose.matrix)
+            prints.next = (prints.next + 1) % capacity
+            prints.mesh.count = Math.min(capacity, prints.mesh.count + 1)
+            prints.mesh.instanceMatrix.needsUpdate = true
+          }
+          prior.gap += pitch
+        }
+        prior.gap -= distance
+      }
+      prior.x = px
+      prior.z = pz
+      prior.yaw = yaw
+    }
+  }
+  function clearHole(spot) {
+    for (const { mesh } of [shoes, tires]) {
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, transform)
+        const m = transform.elements
+        if (Math.hypot(m[12] - spot.x, m[14] - spot.z) < 2.3) {
+          transform.makeScale(0, 0, 0)
+          mesh.setMatrixAt(i, transform)
+        }
+      }
+      mesh.instanceMatrix.needsUpdate = true
+    }
   }
   function reset() {
-    prints.count = 0
-    next = 0
-    last = {}
+    for (const prints of [shoes, tires]) {
+      prints.mesh.count = 0
+      prints.next = 0
+    }
+    for (const type of Object.keys(last)) delete last[type]
   }
   return { stamp: stampTracks, clearHole, reset }
 }

@@ -5,6 +5,7 @@ import { createGame, scoopDepth, sites, vehicles } from '../src/game.js'
 import { craneReachOffset } from '../src/worksite-geometry.js'
 import { createWorld } from '../src/world.js'
 import { createVehicle } from '../src/vehicles.js'
+import { createParticles } from '../src/presentation.js'
 
 function driveToWork(game) {
   game.select(game.getState().suggested)
@@ -155,6 +156,35 @@ test('excavator teeth pull toward the cab through the sand and tip above the tru
   assert.ok(raised.y > 1)
   const tip = tooth('load', 0.66)
   assert.ok(Math.hypot(tip.x - 4.1, tip.z - 1.5) < 0.15 && tip.y > 2.4)
+})
+
+test('bank and truck piles build as the sand lands at different render rates', () => {
+  for (const fps of [15, 60]) {
+    const dt = 1 / fps
+    const digger = createVehicle('excavator'), truck = createVehicle('truck')
+    const particles = createParticles(new Scene(), () => 0, digger.parts, truck.parts)
+    const work = { job: { action: 'bank' }, target: { x: 4.1, z: 1.5 } }
+    let bank = 0, tipped = 0, partialBank = false, partialTip = false
+    for (let frame = 0; frame <= 4 * fps; frame++) {
+      const time = frame / fps
+      const progress = Math.min(1, time / 2.45)
+      digger.update({ time, phase: 'load', progress, loaded: progress < 0.66 })
+      const deposit = particles.tick(dt, time < 2.45 ? work : null)
+      if (deposit) {
+        assert.ok(deposit.fraction >= bank)
+        bank = deposit.fraction
+        if (bank > 0 && bank < 1) partialBank = true
+      }
+      truck.update({ time, phase: 'tip', progress: Math.min(1, time / 2.7) })
+      assert.ok(truck.parts.tippedFraction >= tipped)
+      tipped = truck.parts.tippedFraction
+      if (tipped > 0 && tipped < 1) partialTip = true
+      if (progress < 0.55) assert.equal(bank, 0)
+    }
+    assert.ok(partialBank && partialTip)
+    assert.equal(bank, 1)
+    assert.equal(tipped, 1)
+  }
 })
 
 test('each scoop leaves a solid dirt floor at the depth used by the vehicles', () => {

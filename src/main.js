@@ -57,7 +57,7 @@ function start() {
     /* Optional preference storage. */
   }
   sound.setMuted(muted)
-  const particles = createParticles(scene)
+  const particles = createParticles(scene, world.groundHeight, rigs.excavator.parts, rigs.truck.parts)
   const mark = createMarker(scene)
   const tracks = createTrackMarks(scene)
   const keys = new Set()
@@ -106,20 +106,23 @@ function start() {
         tracks.clearHole(spot)
       },
       fill(state, spot) {
-        world.setFill(state, spot.x, spot.z)
+        // The visible piles form as the falling sand reaches them.
+        if (state === 'flat') world.setFill(state, spot.x, spot.z)
       },
       cargo(items) {
         world.setCargo(items)
       },
       contact(action, spot) {
-        if (['dig', 'bank', 'load', 'tip', 'grade'].includes(action)) particles.burst(action, spot)
         sound.effect(action)
-        if (action === 'grade') hud.celebrate()
+        if (action === 'grade') {
+          particles.celebrate(spot)
+          hud.celebrate()
+        }
       },
       finish(id) {
         sound.effect('finish')
         if (id === 'pond' || id === 'bridge' || id === 'depot') {
-          particles.burst('grade', game.resultFocus)
+          particles.celebrate(game.resultFocus)
           hud.celebrate()
         }
       },
@@ -370,6 +373,7 @@ function start() {
     )
   }
 
+  const previousYaw = {}
   let lastTime,
     time = 0,
     seconds = 0,
@@ -383,6 +387,7 @@ function start() {
     if (paused && !redraw) return
     if (!paused) {
       time += dt
+      for (const type of vehicles) previousYaw[type] = game.fleet[type].yaw
       // Substeps keep driving and animation contact stable on slower GPUs.
       let remaining = dt
       while (remaining > 0) {
@@ -410,23 +415,30 @@ function start() {
         )
         tracks.stamp(v, game.onSand)
         const work = type === game.active ? game.work : null
+        const yawChange = v.yaw - previousYaw[type]
         rig.update({
           time,
           motion: v.speed / 5,
+          turnRate: dt > 0 ? Math.atan2(Math.sin(yawChange), Math.cos(yawChange)) / dt : 0,
           beaconOn: v.beaconOn,
           phase: work?.job.phase || work?.job.action || 'idle',
           progress: work?.progress || 0,
+          retreat: !!work?.job.retreat,
           loaded: v.loaded,
           digDepth: work?.digDepth || 0,
           yaw: v.yaw,
           baseY: work?.target.y ?? 0,
         })
+        if (work?.job.action === 'tip' && rig.parts.tippedFraction > 0) {
+          world.setFill('pile', work.target.x, work.target.z, rig.parts.tippedFraction)
+        }
       }
       world.update(dt, time)
       const marker = game.marker()
       if (marker?.parking) marker.y += world.groundHeight(marker.x, marker.z)
       mark(marker, time)
-      particles.tick(dt)
+      const deposit = particles.tick(dt, game.work)
+      if (deposit) world.setFill('pile', deposit.spot.x, deposit.spot.z, deposit.fraction)
       sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
       sound.tool(game.work?.job.action, game.work?.progress || 0)
       moveCamera(dt)

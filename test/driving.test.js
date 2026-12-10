@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { Matrix4, PerspectiveCamera, Vector3 } from 'three'
 import { createGame } from '../src/game.js'
 import { createChaseCamera } from '../src/chase-camera.js'
+import { createVehicle } from '../src/vehicles.js'
 
 test('right turns the machine in place, then forward and reverse follow its new heading', () => {
   const game = createGame({})
@@ -26,6 +27,42 @@ test('right turns the machine in place, then forward and reverse follow its new 
   assert.ok(distanceAhead() < forwardTravel - 1)
   assert.ok(machine.speed < -2 && machine.speed > -3)
   assert.equal(machine.yaw, heading)
+})
+
+test('crawler shoes counter-rotate during a pivot and retrace the same path when it is reversed', () => {
+  for (const type of ['excavator', 'dozer']) {
+    const rig = createVehicle(type)
+    const pads = rig.root.getObjectByName('moving track pads')
+    const matrix = new Matrix4()
+    // Sample one shoe on the upper straight run of each belt.
+    const indices = [3, pads.count / 2 + 3]
+    const positions = () => indices.map(i => {
+      pads.getMatrixAt(i, matrix)
+      return matrix.elements[14]
+    })
+    const start = positions()
+    for (let frame = 1; frame <= 6; frame++) rig.update({ time: frame / 30, turnRate: 1.1 })
+    const turned = positions()
+    assert.ok(turned[0] > start[0] + 0.1 && turned[1] < start[1] - 0.1)
+    for (let frame = 1; frame <= 12; frame++) rig.update({ time: 0.2 + frame / 60, turnRate: -1.1 })
+    positions().forEach((z, i) => assert.ok(Math.abs(z - start[i]) < 1e-6))
+  }
+})
+
+test('the forklift steers its rear axle and the truck steers its front axle through a reversing turn', () => {
+  for (const [type, frontSteers] of [['forklift', false], ['truck', true]]) {
+    const rig = createVehicle(type)
+    const wheels = rig.root.getObjectsByProperty('name', 'road wheel')
+    const turning = wheels.filter(wheel => (wheel.position.z > 0) === frontSteers)
+    const fixed = wheels.filter(wheel => !turning.includes(wheel))
+    assert.equal(turning.length, 2)
+    for (let frame = 1; frame <= 30; frame++) rig.update({ time: frame / 60, motion: 0.7, turnRate: 1 })
+    const forwardAngles = turning.map(wheel => wheel.rotation.y)
+    assert.ok(forwardAngles.every(angle => (frontSteers ? angle : -angle) > 0.1))
+    for (let frame = 31; frame <= 60; frame++) rig.update({ time: frame / 60, motion: -0.7, turnRate: 1 })
+    assert.ok(turning.every((wheel, i) => wheel.rotation.y * forwardAngles[i] < 0))
+    assert.ok(fixed.every(wheel => wheel.rotation.y === 0))
+  }
 })
 
 test('the rear chase tracks a half turn and reverse at 30 and 60 fps', () => {
