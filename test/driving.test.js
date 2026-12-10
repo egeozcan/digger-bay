@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, Vector3 } from 'three'
 import { createGame } from '../src/game.js'
 import { createChaseCamera } from '../src/chase-camera.js'
 
@@ -115,4 +115,21 @@ test('a truck turning toward the crane keeps the camera in front of the mast', (
   const eyeDistance = Math.hypot(camera.position.x - truck.x, camera.position.z - truck.z)
   const mastDistance = Math.hypot(mast.x - truck.x, mast.z - truck.z)
   assert.ok(eyeDistance > 4 && eyeDistance < mastDistance - mast.radius)
+})
+
+test('dragging to a high view frames both the cab and a distant task ring', () => {
+  const truck = { type: 'truck', x: -7, z: -5, yaw: -1.2, speed: 0 }
+  const ring = { x: 7, z: 9, parking: true }
+  for (const aspect of [0.6, 1.5]) {
+    const camera = new PerspectiveCamera()
+    const chase = createChaseCamera(camera)
+    chase.resize(aspect)
+    chase.orbit(0.7, 0.9)
+    for (let i = 0; i < 180; i++) chase.update(truck, 1 / 60, 0, { truck }, null, true, ring)
+    camera.updateMatrixWorld()
+    for (const p of [truck, ring]) {
+      const screen = new Vector3(p.x, 0, p.z).project(camera)
+      assert.ok(Math.abs(screen.x) < 0.9 && Math.abs(screen.y) < 0.8)
+    }
+  }
 })

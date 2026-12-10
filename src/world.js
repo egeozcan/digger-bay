@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { scoopDepth } from './game.js'
 import { createProjects } from './projects.js'
 import { createCargo } from './cargo.js'
+import { barriers, cones, rockGardens } from './worksite-geometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const TAU = Math.PI * 2
@@ -947,17 +948,11 @@ export function createWorld(scene, sandMap) {
       blob(g, a, 1.121, 0, 0.113, 0.121, 0.11, '#f3a448')
     }
   }
-  const boundary = viewGroup(-6.7, 11.35, 0.41)
-  barrier(boundary, -1, 0, 0.1)
-  cone(boundary, 0.77, 0.13, 0.89)
-  const edgeR = viewGroup(9.8, 9.8, 0.93)
-  barrier(edgeR, 0, 0, -0.04)
-  cone(edgeR, 1.71, 0.41)
-  cone(fixed, 1.01, 6.37, 0.76)
-  cone(fixed, -2.76, 5.15, 0.76)
-  cone(fixed, -9.74, 5.48, 0.81)
-  cone(fixed, 10.96, 0.29, 0.85)
-  cone(fixed, -8.97, -4.43, 0.87)
+  for (const { x, z, yaw } of barriers) {
+    const edge = group(x, 0, z, yaw)
+    barrier(edge, 0, 0)
+  }
+  for (const [x, z, scale] of cones) cone(fixed, x, z, scale)
 
   // Timber safety fence with short open sections on the horizon.
   function fence(uStart, uEnd, v) {
@@ -1101,15 +1096,7 @@ export function createWorld(scene, sandMap) {
     pebble.rotation.y = rng() * TAU
   }
   // Coastal rock gardens hug the outer corners of the worksite.
-  for (const [u, v] of [
-    [-13, 1.0],
-    [15, 5.2],
-    [-12.6, 14.5],
-    [14.5, 13.1],
-    [-16, -3.7],
-    [15, -4.0],
-  ]) {
-    const [x, z] = fromView(u, v)
+  for (const [x, z] of rockGardens) {
     for (let i = 0; i < 5; i++) {
       const sz = between(0.18, 0.61),
         px = x + between(-1, 1),

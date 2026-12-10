@@ -1,0 +1,45 @@
+// Ground dimensions in the vehicle's local X and Z directions.
+export const halfFootprint = {
+  excavator: [1.43, 1.87],
+  truck: [1.25, 2.45],
+  dozer: [1.31, 1.55],
+  forklift: [1.03, 1.65],
+  crane: [1.37, 2.09],
+}
+export const turningRadius = Object.fromEntries(
+  Object.entries(halfFootprint).map(([type, size]) => [type, Math.hypot(...size)]),
+)
+export const spanHalfLength = 2.325
+export const craneReachOffset = 3.7
+
+// Keep the marked edges and rocky corners clear when planning automatic trips.
+export const barriers = [
+  { x: 13.4, z: 5.4, yaw: 0.51 },
+  { x: -2.3, z: 14.8, yaw: 0.89 },
+]
+export const cones = [
+  ...barriers.map(({ x, z, yaw }) => [x + 1.8 * Math.cos(yaw), z - 1.8 * Math.sin(yaw), 0.9]),
+  [12.4, 3.2, 0.76],
+  [-13.8, -1, 0.76],
+  [-14.1, 7, 0.81],
+  [13, 1.0, 0.85],
+  [-13.6, 10.5, 0.87],
+]
+export const rockGardens = [
+  [11.18, -6.72],
+  [-9.21, 12.94],
+  [18.68, 4.51],
+  [-4.22, 19.09],
+  [10.89, -12.29],
+  [-14.54, 5.44],
+]
+
+export function distanceToFootprint(x, z, body, halfWidth, halfLength) {
+  const dx = x - body.x,
+    dz = z - body.z
+  const c = Math.cos(body.yaw),
+    s = Math.sin(body.yaw)
+  const across = Math.abs(dx * c - dz * s) - halfWidth
+  const along = Math.abs(dx * s + dz * c) - halfLength
+  return Math.hypot(Math.max(0, across), Math.max(0, along)) + Math.min(0, Math.max(across, along))
+}

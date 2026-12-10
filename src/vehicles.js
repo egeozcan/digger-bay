@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { craneReachOffset } from './worksite-geometry.js'
 import { createCargo } from './cargo.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -1292,7 +1293,7 @@ function crane(root, parts) {
     0.03,
   )
 
-  const radius = Math.SQRT2 * 3.1,
+  const radius = Math.SQRT2 * craneReachOffset,
     angle = 0.62,
     pivotZ = -0.51,
     hingeY = 0.85

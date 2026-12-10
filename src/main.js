@@ -202,7 +202,7 @@ function start() {
   function moveCamera(dt) {
     chase.update(
       game.fleet[game.active], dt, rigs[game.active].root.position.y,
-      game.fleet, game.resultFocus, pointer?.dragging,
+      game.fleet, game.resultFocus, pointer?.dragging, game.marker(),
     )
   }
   moveCamera(0)

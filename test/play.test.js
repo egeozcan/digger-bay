@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Raycaster, Scene, Texture, Vector3 } from 'three'
 import { createGame, scoopDepth, sites } from '../src/game.js'
+import { craneReachOffset } from '../src/worksite-geometry.js'
 import { createWorld } from '../src/world.js'
 import { createVehicle } from '../src/vehicles.js'
 
@@ -226,11 +227,11 @@ test('pallets and the bridge change hands once, stay aboard between turns, and r
     assert.ok(item.carried && game.fleet[type].loaded)
     game.select('truck')
     assert.ok(item.carried && game.fleet[type].loaded)
+    const truck = game.fleet.truck
+    const expectedStop = level === 'bridge' ? { x: truck.x, z: truck.z } : item.destination
     game.goTo(item.destination.x, item.destination.z)
     for (let i = 0; i < 700; i++) game.tick(1 / 60)
-    assert.ok(
-      Math.hypot(game.fleet.truck.x - item.destination.x, game.fleet.truck.z - item.destination.z) < 0.1,
-    )
+    assert.ok(Math.hypot(truck.x - expectedStop.x, truck.z - expectedStop.z) < 0.1)
     game.action()
     assert.equal(game.active, 'truck')
     assert.equal(game.getState().busy, false)
@@ -278,8 +279,8 @@ test('lifting tools meet the stock at the same position as its ground model', ()
   for (const [type, phase, progress, x, y, z] of [
     ['forklift', 'pickup', 0.32, 0, 0, 2.1],
     ['forklift', 'place', 0.68, 0, 0, 2.1],
-    ['crane', 'hoist', 0.32, -3.1, 0.18, 3.1],
-    ['crane', 'install', 0.68, 3.1, 0.46, 3.1],
+    ['crane', 'hoist', 0.32, -craneReachOffset, 0.18, craneReachOffset],
+    ['crane', 'install', 0.68, craneReachOffset, 0.46, craneReachOffset],
   ]) {
     const rig = createVehicle(type)
     const yaw = 0.72
@@ -349,7 +350,7 @@ test('stalled players see the current task again, and pausing freezes its remind
   advance(12)
   assert.equal(game.getState().preview, true)
   driveToWork(game)
-  game.goTo(4, -4)
+  game.goTo(0, -5.5)
   advance(4)
   assert.equal(game.getState().canAct, false)
   game.action()

@@ -36,8 +36,17 @@ export function createChaseCamera(camera, scenery = []) {
     camera.updateProjectionMatrix()
   }
 
-  function update(vehicle, dt, height, fleet, result, orbiting = false) {
+  function update(vehicle, dt, height, fleet, result, orbiting = false, parking) {
+    const overview = parking?.parking && !result ? MathUtils.smoothstep(pitch, chasePitch + 0.1, 1.05) : 0
     target.set(result?.x ?? vehicle.x, result ? 0 : height, result?.z ?? vehicle.z)
+    let separation = 0
+    if (overview) {
+      const dx = parking.x - vehicle.x,
+        dz = parking.z - vehicle.z
+      target.x += dx * overview * 0.5
+      target.z += dz * overview * 0.5
+      separation = Math.hypot(dx, dz)
+    }
     // The excavator's long tool sits beyond the cab, so look over its shoulder.
     const speed = Math.abs(vehicle.speed)
     const yawChange = vehicle.yaw - previousYaw
@@ -87,7 +96,10 @@ export function createChaseCamera(camera, scenery = []) {
       normalDistance,
       11.6 / (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)) * camera.aspect),
     )
-    const radius = MathUtils.lerp(normalDistance, craneDistance, craneView) / Math.cos(chasePitch)
+    const followRadius = MathUtils.lerp(normalDistance, craneDistance, craneView) / Math.cos(chasePitch)
+    const frameRadius =
+      (separation / 2 + 4) / (Math.tan(MathUtils.degToRad(camera.fov / 2)) * Math.min(1, camera.aspect))
+    const radius = MathUtils.lerp(followRadius, Math.max(followRadius, frameRadius), overview)
     const distance = radius * Math.cos(pitch)
     const backX = -Math.sin(heading + shoulder + orbitYaw)
     const backZ = -Math.cos(heading + shoulder + orbitYaw)

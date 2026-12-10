@@ -1,6 +1,10 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
+import { spanHalfLength } from './worksite-geometry.js'
+
+export { spanHalfLength }
+
 const TAU = Math.PI * 2
 
 const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 })
@@ -93,7 +97,6 @@ export function createPaintedProp(name, draw) {
   return mesh
 }
 
-export const spanHalfLength = 2.325
 export const spanDeckHeight = 0.24
 
 function pallet() {
