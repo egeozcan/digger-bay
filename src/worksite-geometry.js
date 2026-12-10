@@ -10,6 +10,12 @@ export const turningRadius = Object.fromEntries(
   Object.entries(halfFootprint).map(([type, size]) => [type, Math.hypot(...size)]),
 )
 export const spanHalfLength = 2.325
+export const cargoFootprints = {
+  pallet: [0.8, 0.7],
+  pipes: [0.8, 0.76],
+  timber: [0.8, 0.98],
+  span: [spanHalfLength, 1],
+}
 export const craneReachOffset = 3.7
 
 // Keep the marked edges and rocky corners clear when planning automatic trips.
@@ -42,4 +48,18 @@ export function distanceToFootprint(x, z, body, halfWidth, halfLength) {
   const across = Math.abs(dx * c - dz * s) - halfWidth
   const along = Math.abs(dx * s + dz * c) - halfLength
   return Math.hypot(Math.max(0, across), Math.max(0, along)) + Math.min(0, Math.max(across, along))
+}
+
+// Test the two axes of each rotated rectangle for a separating gap.
+export function footprintsOverlap(a, sizeA, b, sizeB) {
+  const turn = b.yaw - a.yaw
+  const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn))
+  function overlapsAxes(body, own, other) {
+    const dx = a.x - b.x, dz = a.z - b.z
+    const across = Math.abs(dx * Math.cos(body.yaw) - dz * Math.sin(body.yaw))
+    const along = Math.abs(dx * Math.sin(body.yaw) + dz * Math.cos(body.yaw))
+    return across < own[0] + c * other[0] + s * other[1] &&
+      along < own[1] + s * other[0] + c * other[1]
+  }
+  return overlapsAxes(a, sizeA, sizeB) && overlapsAxes(b, sizeB, sizeA)
 }

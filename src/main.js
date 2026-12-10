@@ -101,6 +101,10 @@ function start() {
         sound.effect('select')
         clearInput()
       },
+      sand(terrain, spot) {
+        world.setSandboxSand(terrain)
+        if (spot) tracks.clearHole(spot)
+      },
       dig(spot) {
         world.setDig(spot.depth, spot.x, spot.z)
         tracks.clearHole(spot)
@@ -116,7 +120,7 @@ function start() {
         sound.effect(action)
         if (action === 'grade') {
           particles.celebrate(spot)
-          hud.celebrate()
+          if (game.getState().levelId !== 'free') hud.celebrate()
         }
       },
       finish(id) {
@@ -130,14 +134,14 @@ function start() {
     savedLevel,
   )
 
-  function work() {
+  function work(which) {
     sound.wake()
     if (game.getState().canAct) {
       joy.set(0, 0)
       keys.clear()
       hud.release()
       sound.effect('start')
-      game.action()
+      game.action(which)
     }
   }
   function select(type) {
@@ -169,6 +173,12 @@ function start() {
       game.startLevel(id)
       sound.effect('select')
     },
+    onResetVehicles() {
+      clearInput()
+      game.resetVehicles()
+      chase.recenter()
+    },
+    onResetWorld: game.resetWorld,
     onSelect: select,
     onSound: toggleSound,
     onHorn() {
@@ -248,7 +258,7 @@ function start() {
       keys.add(e.code)
       readInput()
     } else if (e.code === 'Space') {
-      if (e.target.closest?.('.vehicle-signals button:focus-visible')) return
+      if (e.target.closest?.('.vehicle-signals button:focus-visible, .empty-bucket:focus-visible')) return
       e.preventDefault()
       if (!e.repeat) work()
     } else if (/^Digit[1-5]$/.test(e.code) && !e.repeat) select(vehicles[Number(e.code[5]) - 1])
@@ -347,8 +357,7 @@ function start() {
     ) {
       const marker = game.marker()
       if (marker && Math.hypot(groundHit.x - marker.x, groundHit.z - marker.z) < 1.6) {
-        if (game.getState().levelId === 'free') work()
-        else game.goTo(marker.x, marker.z)
+        game.goTo(marker.x, marker.z)
       } else game.goTo(groundHit.x, groundHit.z)
     }
   })
@@ -383,7 +392,7 @@ function start() {
     lastTime = stamp
     if (document.hidden) return
     const dt = Math.min(0.085, elapsed)
-    const paused = game.getState().paused
+    const { paused, levelId } = game.getState()
     if (paused && !redraw) return
     if (!paused) {
       time += dt
@@ -425,20 +434,23 @@ function start() {
           progress: work?.progress || 0,
           retreat: !!work?.job.retreat,
           loaded: v.loaded,
+          cargoKind: v.cargoKind,
+          toolYaw: work?.toolYaw,
+          toolReach: work?.toolReach,
           digDepth: work?.digDepth || 0,
           yaw: v.yaw,
-          baseY: work?.target.y ?? 0,
+          baseY: (work?.target.y ?? 0) - (levelId === 'free' ? rig.root.position.y : 0),
         })
-        if (work?.job.action === 'tip' && rig.parts.tippedFraction > 0) {
+        if (levelId !== 'free' && work?.job.action === 'tip' && rig.parts.tippedFraction > 0) {
           world.setFill('pile', work.target.x, work.target.z, rig.parts.tippedFraction)
         }
       }
-      world.update(dt, time)
+      world.update(dt, time, game.ball)
       const marker = game.marker()
       if (marker?.parking) marker.y += world.groundHeight(marker.x, marker.z)
       mark(marker, time)
       const deposit = particles.tick(dt, game.work)
-      if (deposit) world.setFill('pile', deposit.spot.x, deposit.spot.z, deposit.fraction)
+      if (deposit && levelId !== 'free') world.setFill('pile', deposit.spot.x, deposit.spot.z, deposit.fraction)
       sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
       sound.tool(game.work?.job.action, game.work?.progress || 0)
       moveCamera(dt)

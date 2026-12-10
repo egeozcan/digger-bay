@@ -924,7 +924,7 @@ function excavator(root, parts) {
     const slope = (1 - u) * tangent(poses, i - 1, channel) - u * tangent(poses, i, channel)
     return mix(a[channel], b[channel], u * u * (3 - 2 * u)) + duration * u * (1 - u) * slope
   }
-  return ({ time, motion, turnRate, phase, progress: t, loaded, digDepth = 0 }) => {
+  return ({ time, motion, turnRate, phase, progress: t, loaded, digDepth = 0, toolReach, toolYaw, baseY = 0 }) => {
     moveTracks(time, motion, turnRate)
     let reach = loaded ? full[1] : empty[1]
     let height = loaded ? full[2] : empty[2]
@@ -936,6 +936,11 @@ function excavator(root, parts) {
       reach = stroke(poses, i, 1, t)
       height = stroke(poses, i, 2, t)
       pitch = stroke(poses, i, 3, t)
+      if (phase === 'load' && toolReach !== undefined) {
+        const aim = pulse(t, 0.17, 0.49, 0.78, 0.99)
+        reach += (toolReach - 4.36) * aim
+        height += baseY * aim
+      }
       if (phase === 'dig') height -= digDepth * pulse(t, 0.21, 0.42, 0.64, 0.85)
     }
     const tipY = -0.77,
@@ -948,7 +953,8 @@ function excavator(root, parts) {
     )
     const boomAngle = -Math.atan2(pinY, pinZ) - elbow
     const stickAngle = Math.atan2(-pinY - boomLen * Math.sin(boomAngle), pinZ - boomLen * Math.cos(boomAngle))
-    upper.rotation.y = phase === 'load' ? 1.14 * pulse(t, 0.17, 0.49, 0.78, 0.99) : 0
+    upper.rotation.y = phase === 'load' ? (toolYaw ?? 1.14) * pulse(t, 0.17, 0.49, 0.78, 0.99)
+      : phase === 'dig' ? (toolYaw ?? 0) * pulse(t, 0, 0.25, 0.73, 1) : 0
     upper.rotation.z = Math.sin(time * 8) * Math.min(1, Math.abs(motion)) * 0.009
     boom.rotation.x = boomAngle
     stick.rotation.x = stickAngle - boomAngle
@@ -2053,7 +2059,7 @@ function crane(root, parts) {
     right = Math.PI / 4,
     carried = 1.64,
     empty = 1.86
-  return ({ time, motion, turnRate = 0, phase, progress: t, loaded, yaw = 0, baseY = 0 }) => {
+  return ({ time, motion, turnRate = 0, phase, progress: t, loaded, yaw = 0, baseY = 0, toolReach, toolYaw }) => {
     roll(time, motion, turnRate)
     let loadY = loaded ? carried : empty
     let slew = left
@@ -2072,10 +2078,12 @@ function crane(root, parts) {
         mix(carried + 0.28 * pulse(t, 0, 0.18, 0.38, 0.55), baseY, smooth(0.43, 0.68, t)) +
         (empty - baseY) * smooth(0.68, 0.85, t)
     }
+    const aim = phase === 'hoist' ? pulse(t, 0, 0.30, 0.48, 1) : 0
+    if (toolYaw !== undefined) slew += Math.atan2(Math.sin(toolYaw - left), Math.cos(toolYaw - left)) * aim
     upper.rotation.y = slew
     // Luff the boom under load and telescope to hold the hook over the deck lugs.
     const boomAngle = mix(0.66, angle, reach) + 0.078 * lifted
-    const tipZ = radius - 1.1 * (1 - reach)
+    const tipZ = radius - 1.1 * (1 - reach) + ((toolReach ?? radius) - radius) * aim
     const length = (tipZ - pivotZ) / Math.cos(boomAngle)
     const tipY = hingeY + Math.sin(boomAngle) * length
     boom.rotation.x = -boomAngle
@@ -2125,10 +2133,17 @@ export function createVehicle(type) {
   parts.beacon.add(beaconFlare.clone())
   if (parts.cargoMount) {
     parts.cargo = createCargo(cargoKinds[type])
+    parts.cargo.userData.kind = cargoKinds[type]
     parts.cargoMount.add(parts.cargo)
   }
   const update = (state) => {
     const pose = { ...idle, ...state }
+    if (parts.cargoMount && pose.cargoKind && pose.cargoKind !== parts.cargo.userData.kind) {
+      parts.cargoMount.remove(parts.cargo)
+      parts.cargo = createCargo(pose.cargoKind)
+      parts.cargo.userData.kind = pose.cargoKind
+      parts.cargoMount.add(parts.cargo)
+    }
     animate(pose)
     if (head) {
       const { phase, progress, motion, turnRate } = pose

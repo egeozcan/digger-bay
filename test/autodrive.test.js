@@ -9,12 +9,10 @@ import { createVehicle } from '../src/vehicles.js'
 function operate(game, tick) {
   const state = game.getState()
   game.select(state.suggested)
-  if (state.levelId !== 'free') {
-    const ring = game.marker()
-    assert.ok(ring?.parking)
-    game.goTo(ring.x, ring.z)
-    for (let i = 0; i < 1500 && !game.getState().canAct; i++) tick()
-  }
+  const ring = game.marker()
+  assert.ok(ring?.parking)
+  game.goTo(ring.x, ring.z)
+  for (let i = 0; i < 1500 && !game.getState().canAct; i++) tick()
   assert.equal(game.getState().canAct, true)
   game.action()
   assert.equal(game.getState().busy, true)
@@ -22,40 +20,37 @@ function operate(game, tick) {
   assert.equal(game.getState().busy, false)
 }
 
-for (const level of ['sandpit', 'free']) {
-  test(level + ' keeps the sand delivery vehicles on solid ground throughout automatic driving', () => {
-    let pit
-    const game = createGame(
-      {
-        dig: (p) => {
-          pit = p
-        },
+test('Sandpit keeps the sand delivery vehicles on solid ground throughout automatic driving', () => {
+  let pit
+  const game = createGame(
+    {
+      dig: (p) => {
+        pit = p
       },
-      level,
-    )
-    const tick = () => {
-      game.tick(1 / 60)
-      if (!pit) return
-      for (const [type, width, length] of [
-        ['excavator', 1.43, 1.87],
-        ['truck', 1.25, 2.45],
-        ['dozer', 1.31, 1.55],
-      ]) {
-        const v = game.fleet[type]
-        const dx = pit.x - v.x,
-          dz = pit.z - v.z
-        const c = Math.cos(v.yaw),
-          s = Math.sin(v.yaw)
-        const across = Math.max(0, Math.abs(dx * c - dz * s) - width)
-        const along = Math.max(0, Math.abs(dx * s + dz * c) - length)
-        assert.ok(Math.hypot(across, along) >= 2.2, type + ' entered the excavation')
-      }
+    },
+    'sandpit',
+  )
+  const tick = () => {
+    game.tick(1 / 60)
+    if (!pit) return
+    for (const [type, width, length] of [
+      ['excavator', 1.43, 1.87],
+      ['truck', 1.25, 2.45],
+      ['dozer', 1.31, 1.55],
+    ]) {
+      const v = game.fleet[type]
+      const dx = pit.x - v.x,
+        dz = pit.z - v.z
+      const c = Math.cos(v.yaw),
+        s = Math.sin(v.yaw)
+      const across = Math.max(0, Math.abs(dx * c - dz * s) - width)
+      const along = Math.max(0, Math.abs(dx * s + dz * c) - length)
+      assert.ok(Math.hypot(across, along) >= 2.2, type + ' entered the excavation')
     }
-    const cycles = level === 'free' ? 6 : 1
-    for (let stage = 0; stage < 4 * cycles; stage++) operate(game, tick)
-    assert.equal(game.getState().cycles, cycles)
-  })
-}
+  }
+  for (let stage = 0; stage < 4; stage++) operate(game, tick)
+  assert.equal(game.getState().cycles, 1)
+})
 
 test('all four crane stabilizers stand on the bank while installing the bridge', () => {
   const world = createWorld(new Scene(), new Texture())

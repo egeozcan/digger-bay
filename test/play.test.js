@@ -20,12 +20,12 @@ function driveToWork(game) {
 }
 
 function finishStep(game) {
-  const { stage, levelId } = game.getState()
-  if (levelId !== 'free') driveToWork(game)
+  const { stage } = game.getState()
+  driveToWork(game)
   game.action()
   for (let frame = 0; frame < 60 * 18 && game.getState().stage === stage; frame++) game.tick(1 / 60)
   const state = game.getState()
-  assert.equal(state.stage, state.levelId === 'free' ? (stage + 1) % state.total : stage + 1)
+  assert.equal(state.stage, stage + 1)
 }
 
 test('each machine keeps its rotating beacon until switched off or the project restarts', () => {
@@ -87,35 +87,71 @@ test('the excavator drives around the dug pond and unloads on the bank', () => {
   assert.equal(excavator.loaded, false)
 })
 
-test('two assisted deliveries keep cargo, holes and finished ground in sync', () => {
-  const digs = [],
-    fills = []
-  const game = createGame(
-    {
-      dig: (h) => digs.push({ ...h }),
-      fill: (state, p) => fills.push({ state, ...p }),
-    },
-    'free',
-  )
-  for (let cycle = 0; cycle < 2; cycle++) {
-    // Let a child select a different machine before starting a job.
-    game.select('dozer')
-    finishStep(game)
-    assert.equal(game.fleet.excavator.loaded, true)
-    finishStep(game)
-    assert.equal(game.fleet.excavator.loaded, false)
-    assert.equal(game.fleet.truck.loaded, true)
-    finishStep(game)
-    assert.equal(game.fleet.truck.loaded, false)
-    finishStep(game)
-    assert.equal(game.getState().cycles, cycle + 1)
-  }
-  assert.equal(digs.length, 2)
-  assert.deepEqual(
-    fills.map((p) => p.state),
-    ['pile', 'flat', 'pile', 'flat'],
-  )
-  assert.notDeepEqual(fills[1], fills[3])
+function useTool(game, expectedAction) {
+  assert.equal(game.getState().action, expectedAction)
+  assert.ok(game.getState().canAct)
+  game.action()
+  assert.ok(game.getState().busy)
+  for (let i = 0; i < 900 && game.getState().busy; i++) game.tick(1 / 60)
+  assert.equal(game.getState().busy, false)
+}
+
+test('free play works from the selected cab and updates controls as it approaches the truck', () => {
+  const contacts = [], shown = []
+  let sand
+  const game = createGame({
+    contact: (action, spot) => contacts.push({ action, ...spot }),
+    change: state => shown.push(state.action),
+    sand: terrain => { sand = terrain },
+  }, 'free')
+  assert.equal(game.marker(), null)
+  assert.equal(game.direction, null)
+  assert.equal(game.getState().suggested, undefined)
+  game.select('truck')
+  assert.equal(game.getState().action, undefined)
+  game.action()
+  assert.equal(game.getState().busy, false)
+  assert.equal(game.active, 'truck')
+
+  game.select('dozer')
+  useTool(game, 'grade')
+  const graded = contacts.at(-1)
+  assert.ok(sand.heightAt(graded.x, graded.z) < 0.1)
+  assert.equal(game.fleet.excavator.loaded, false)
+
+  game.select('excavator')
+  useTool(game, 'dig')
+  const cut = contacts.at(-1)
+  const firstDepth = sand.heightAt(cut.x, cut.z)
+  assert.ok(firstDepth < -0.5)
+  game.steering(1, 0)
+  for (let i = 0; i < 9; i++) game.tick(1 / 60)
+  game.steering(0, 0)
+  useTool(game, 'dig')
+  const adjacent = contacts.at(-1)
+  assert.ok(Math.hypot(adjacent.x - cut.x, adjacent.z - cut.z) > 0.8)
+  assert.ok(sand.heightAt(cut.x, cut.z) < firstDepth)
+  assert.ok(sand.heightAt(adjacent.x, adjacent.z) < -0.5)
+  assert.equal(contacts.at(-2).action, 'bank')
+
+  const truck = { ...game.fleet.truck }
+  game.goTo(5, 1.7)
+  for (let i = 0; i < 600; i++) game.tick(1 / 60)
+  assert.equal(shown.at(-1), 'load')
+  useTool(game, 'load')
+  assert.deepEqual(game.fleet.truck, { ...truck, loaded: true })
+  game.select('truck')
+  useTool(game, 'tip')
+  assert.equal(game.getState().canAct, false)
+  const dumped = contacts.at(-1)
+  assert.ok(sand.heightAt(dumped.x, dumped.z) > 0.9)
+
+  game.select('excavator')
+  useTool(game, 'load') // The empty bucket scoops locally before filling the nearby truck.
+  assert.deepEqual(contacts.slice(-2).map(c => c.action), ['dig', 'load'])
+  assert.equal(game.getState().stage, 0)
+  assert.equal(game.getState().complete, false)
+  assert.equal(game.marker(), null)
 })
 
 test('pausing a scoop holds its pose and repeated taps cannot duplicate cargo', () => {
@@ -313,23 +349,117 @@ test('pallets and the bridge change hands once, stay aboard between turns, and r
   }
 })
 
-test('both free-play lift jobs keep their own loads and share the yard with the digging jobs', () => {
-  const game = createGame({}, 'free')
-  const work = (type, action) => {
-    game.select(type)
-    assert.equal(game.getState().action, action)
-    game.action()
-    for (let i = 0; i < 1800 && game.getState().busy; i++) game.tick(1 / 60)
-    assert.equal(game.getState().busy, false)
+test('free-play carriers lift nearby props and put the same load down at the current tool', () => {
+  let items
+  const game = createGame({ cargo: stock => { items = stock } }, 'free')
+  const pipes = items.find(item => item.kind === 'pipes')
+  const timber = items.find(item => item.kind === 'timber')
+  game.select('forklift')
+  useTool(game, 'pickup')
+  assert.ok(pipes.carried)
+  game.select('crane')
+  useTool(game, 'hoist')
+  game.select('forklift')
+  game.goTo(5, 13)
+  for (let i = 0; i < 600; i++) game.tick(1 / 60)
+  useTool(game, 'place')
+  assert.ok(!pipes.carried && game.fleet.crane.loaded)
+  assert.ok(Math.hypot(pipes.x - pipes.source.x, pipes.z - pipes.source.z) > 2)
+  Object.assign(game.fleet.forklift, { x: timber.x, z: timber.z - 2.8, yaw: 0 })
+  useTool(game, 'pickup')
+  assert.equal(game.fleet.forklift.cargoKind, 'timber')
+  assert.ok(timber.carried && !pipes.carried)
+  game.select('crane')
+  useTool(game, 'install')
+  Object.assign(game.fleet.crane, { x: 10, z: 0 })
+  assert.equal(game.getState().canAct, false)
+})
+
+test('resetting vehicles keeps the yard and carried loads, while resetting the world restores the sandbox', () => {
+  const scene = new Scene()
+  const world = createWorld(scene, new Texture())
+  let sand, items
+  const game = createGame({
+    levelStart: () => world.resetWorksite(),
+    sand(terrain) {
+      sand = terrain
+      world.setSandboxSand(terrain)
+    },
+    cargo(stock) {
+      items = stock
+      world.setCargo(stock)
+    },
+  }, 'free')
+  const home = structuredClone(game.fleet)
+  const initialSand = sand.heights.slice()
+  game.select('forklift')
+  useTool(game, 'pickup')
+  game.select('excavator')
+  useTool(game, 'dig')
+  const cut = { x: 4.6 * Math.sin(home.excavator.yaw), z: 4.6 * Math.cos(home.excavator.yaw) }
+  game.select('truck')
+  game.goTo(3, 5)
+  for (let i = 0; i < 12; i++) game.tick(1 / 60)
+  game.resetVehicles()
+  for (let i = 0; i < 120; i++) game.tick(1 / 60)
+  assert.equal(game.active, 'truck')
+  assert.equal(game.fleet.forklift.loaded, true)
+  assert.equal(items.find(item => item.kind === 'pipes').carried, true)
+  assert.equal(game.fleet.excavator.loaded, true)
+  for (const type of vehicles) {
+    assert.equal(game.fleet[type].x, home[type].x)
+    assert.equal(game.fleet[type].z, home[type].z)
+    assert.equal(game.fleet[type].yaw, home[type].yaw)
   }
-  work('forklift', 'pickup')
-  work('crane', 'hoist')
-  assert.ok(game.fleet.crane.loaded && game.fleet.forklift.loaded)
-  work('forklift', 'place')
-  work('crane', 'install')
-  work('excavator', 'dig')
-  assert.equal(game.getState().action, 'load')
-  assert.ok(!game.fleet.crane.loaded && !game.fleet.forklift.loaded)
+  assert.ok(world.groundHeight(cut.x, cut.z) < -0.5)
+  scene.updateMatrixWorld(true)
+  const ray = new Raycaster(new Vector3(cut.x, 3, cut.z), new Vector3(0, -1, 0))
+  const hit = ray.intersectObject(scene.getObjectByName('Sandbox sand'))[0]
+  assert.ok(Math.abs(hit.point.y - world.groundHeight(cut.x, cut.z)) < 0.001)
+  game.select('excavator')
+  game.action()
+  game.tick(0.1)
+  game.setPaused(true)
+  game.resetWorld()
+  assert.equal(game.getState().paused, false)
+  assert.equal(game.work, null)
+  assert.deepEqual(game.fleet, home)
+  assert.deepEqual(sand.heights, initialSand)
+  assert.ok(items.every(item => !item.carried && item.x === item.source.x && item.z === item.source.z))
+  assert.equal(world.groundHeight(cut.x, cut.z), 0)
+  game.startLevel('depot')
+  assert.equal(scene.getObjectByName('Sandbox sand').visible, false)
+  assert.equal(world.groundHeight(-6, 5.2), 0)
+})
+
+test('resetting the fleet during a project keeps its load and replans the current task', () => {
+  const game = createGame({}, 'depot')
+  finishStep(game)
+  driveToWork(game)
+  game.resetVehicles()
+  assert.equal(game.getState().stage, 1)
+  assert.equal(game.getState().action, 'place')
+  assert.equal(game.fleet.forklift.loaded, true)
+  finishStep(game)
+  assert.equal(game.getState().stage, 2)
+  assert.equal(game.fleet.forklift.loaded, false)
+})
+
+test('a vehicle can push the ball, park, and find it where it rolled', () => {
+  const game = createGame({}, 'free')
+  const start = { ...game.ball }
+  Object.assign(game.fleet.excavator, { x: start.x, z: start.z - 4.5, yaw: 0 })
+  game.steering(0, 1)
+  for (let i = 0; i < 80; i++) game.tick(1 / 60)
+  assert.ok(game.ball.z > start.z + 2 && game.ball.rollX > 0)
+  const moved = { ...game.ball }
+  game.resetVehicles()
+  assert.deepEqual(game.ball, moved)
+  game.setPaused(true)
+  game.tick(1)
+  assert.deepEqual(game.ball, moved)
+  game.resetWorld()
+  assert.deepEqual(game.ball, start)
 })
 
 test('lifting tools meet the stock at the same position as its ground model', () => {

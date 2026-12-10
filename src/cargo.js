@@ -99,13 +99,17 @@ export function createPaintedProp(name, draw) {
 
 export const spanDeckHeight = 0.24
 
+function palletBase(box) {
+  // Forks pass between the three runners under the slatted top.
+  for (const z of [-0.57, 0, 0.57]) box('#926540', 0, 0.025, z, 1.58, 0.05, 0.22)
+  for (const x of [-0.67, 0, 0.67]) box('#a77648', x, 0.105, 0, 0.17, 0.12, 1.4)
+  for (let i = 0; i < 6; i++)
+    box(i % 2 ? '#c08c55' : '#d19f68', 0, 0.196, -0.588 + i * 0.235, 1.6, 0.064, 0.205)
+}
+
 function pallet() {
   return createPaintedProp('Strapped supply pallet', ({ box }) => {
-    // Forks pass between the three runners under the slatted top.
-    for (const z of [-0.57, 0, 0.57]) box('#926540', 0, 0.025, z, 1.58, 0.05, 0.22)
-    for (const x of [-0.67, 0, 0.67]) box('#a77648', x, 0.105, 0, 0.17, 0.12, 1.4)
-    for (let i = 0; i < 6; i++)
-      box(i % 2 ? '#c08c55' : '#d19f68', 0, 0.196, -0.588 + i * 0.235, 1.6, 0.064, 0.205)
+    palletBase(box)
     const honey = '#dea964',
       light = '#eabf85',
       edge = '#aa7546',
@@ -184,13 +188,47 @@ function bridgeSpan() {
   })
 }
 
+function pipePallet() {
+  return createPaintedProp('Drainpipe pallet', ({ box, tube, hoop }) => {
+    palletBase(box)
+    for (const [x, y] of [[-0.42, 0.45], [0, 0.45], [0.42, 0.45], [-0.21, 0.81], [0.21, 0.81]]) {
+      tube('#529c9b', x, y, 0, 0.205, 0.205, 1.48, Math.PI / 2)
+      for (const sign of [-1, 1]) {
+        tube('#284d56', x, y, sign * 0.745, 0.163, 0.163, 0.012, Math.PI / 2)
+        hoop('#92c7bb', x, y, sign * 0.745, 0.18, 0.023)
+      }
+    }
+    for (const z of [-0.43, 0.43]) {
+      box('#dfad48', 0, 1.01, z, 0.53, 0.04, 0.075)
+      for (const sign of [-1, 1]) box('#dfad48', sign * 0.45, 0.69, z, 0.04, 0.76, 0.075, 0, 0, sign * 0.51)
+    }
+  })
+}
+
+function timberPallet() {
+  return createPaintedProp('Banded lumber pallet', ({ box }) => {
+    palletBase(box)
+    for (let layer = 0; layer < 5; layer++) {
+      for (let i = 0; i < 4; i++) {
+        const color = ['#d58f52', '#e7b979', '#c78851'][(i + layer) % 3]
+        box(color, (i - 1.5) * 0.32, 0.31 + layer * 0.15, 0.025 * ((i + layer) % 2), 0.305, 0.14, 1.9)
+      }
+    }
+    for (const z of [-0.55, 0.55]) {
+      box('#486c75', 0, 1, z, 1.29, 0.035, 0.09)
+      for (const sign of [-1, 1]) box('#486c75', sign * 0.64, 0.62, z, 0.034, 0.76, 0.09)
+    }
+  })
+}
+
+const cargoModels = { pallet, span: bridgeSpan, pipes: pipePallet, timber: timberPallet }
 const templates = new Map()
 // Both the yard and a machine clone the same painted mesh. Its origin is the
 // center of the resting underside, so attaching or releasing keeps the pose.
 export function createCargo(kind) {
   if (!templates.has(kind)) {
-    if (kind !== 'pallet' && kind !== 'span') throw new RangeError('Unknown construction load: ' + kind)
-    templates.set(kind, kind === 'pallet' ? pallet() : bridgeSpan())
+    if (!Object.hasOwn(cargoModels, kind)) throw new RangeError('Unknown construction load: ' + kind)
+    templates.set(kind, cargoModels[kind]())
   }
   return templates.get(kind).clone()
 }

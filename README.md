@@ -25,7 +25,9 @@ Open the local address printed by Vite. A phone or tablet on the same Wi-Fi can 
 - **Work** when the yellow button lights up. Tap it or press Space and the machine lines up its tool for the job. If you get stuck, the preview plays again and the matching vehicle picture lights up.
 - **Build a project.** Make a sandcastle, dig a duck pond, pave a road, deliver two pallets to a supply depot, or hoist a bridge over water. The yellow button becomes a Next arrow when the project is ready.
 - **Pick or replay a level** using its picture in the pause menu. The browser remembers which level to open the next time. Reopening or replaying starts that project from its first task.
-- **Free Play** lets you choose where to dig, dump, or set a load down. Drive a loaded machine to a clear spot, then press the work button. Switching machines keeps the cargo on board.
+- **Free Play** gives you the whole yard. Scoop wherever the bucket reaches, join cuts into trenches, and empty the bucket to build mounds. Beside an empty truck, the excavator offers **Load**. Drive the truck to your own dump site and spread the sand with the dozer.
+- Lift pipe, timber, and crate pallets with the forklift. Swing a bridge span over a trench with the crane or push the striped beach ball around with any machine. Each vehicle keeps its load when you switch.
+- **Reset** beside Horn returns the fleet to its parking spots and keeps your earthworks and cargo. **Reset world** in the pause menu starts the current yard over.
 - **Listen** for the bucket scraping sand, wooden pallets settling, or the crane hook catching its load. Each machine has its own motor sound. The speaker button remembers the sound setting on this browser.
 - **Pause** with the pause button or Escape. Pausing or leaving the game window quiets the worksite.
 

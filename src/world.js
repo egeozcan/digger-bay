@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { ballRadius } from './beach-ball.js'
+import { sandPatch } from './sandbox-sand.js'
 import { scoopDepth } from './game.js'
 import { createProjects } from './projects.js'
-import { createCargo } from './cargo.js'
+import { createCargo, spanDeckHeight, spanHalfLength } from './cargo.js'
 import { barriers, cones, rockGardens } from './worksite-geometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -333,7 +335,51 @@ export function createWorld(scene, sandMap) {
   const digRings = [0, 0.35, 0.57, 0.72, 0.83, 0.88, 0.94, 1]
   const ringDepths = [1, 0.99, 0.91, 0.72, 0.5, 0.3, 0.095, 0]
 
+  let sandbox, editableSurface, beachBall
+  function setSandboxSand(terrain) {
+    sandbox = terrain
+    if (!editableSurface) {
+      const { minX, maxX, minZ, maxZ } = sandPatch
+      const geometry = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, terrain.columns - 1, terrain.rows - 1)
+      geometry.rotateX(-Math.PI / 2)
+      geometry.translate((maxX + minX) / 2, 0, (maxZ + minZ) / 2)
+      groundMap(geometry)
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(terrain.heights.length * 3), 3))
+      editableSurface = put(scene, geometry, new THREE.MeshStandardMaterial({ map: sand.map, vertexColors: true, roughness: 1 }), 0, 0, 0, false)
+      editableSurface.name = 'Sandbox sand'
+    }
+    if (!top.holes.length) {
+      const { minX, maxX, minZ, maxZ } = sandPatch
+      const opening = new THREE.Path()
+      opening.moveTo(minX, -minZ).lineTo(maxX, -minZ).lineTo(maxX, -maxZ).lineTo(minX, -maxZ).closePath()
+      top.holes.push(opening)
+      refreshGround()
+    }
+    editableSurface.visible = true
+    const geometry = editableSurface.geometry
+    const { position, color } = geometry.attributes
+    for (let i = 0; i < terrain.heights.length; i++) {
+      const y = terrain.heights[i], mark = terrain.worked[i]
+      const depth = Math.max(0, -y)
+      position.setY(i, y)
+      color.setXYZ(i, 1 - 0.12 * mark - 0.14 * depth, 1 - 0.18 * mark - 0.21 * depth, 1 - 0.27 * mark - 0.22 * depth)
+    }
+    position.needsUpdate = color.needsUpdate = true
+    geometry.computeVertexNormals()
+    geometry.computeBoundingSphere()
+  }
+
   function groundHeight(x, z) {
+    if (sandbox) {
+      let height = sandbox.heightAt(x, z)
+      for (const mesh of cargoMeshes.values()) {
+        if (mesh.visible && mesh.userData.kind === 'span' &&
+          Math.abs(x - mesh.position.x) <= spanHalfLength && Math.abs(z - mesh.position.z) <= 1) {
+          height = Math.max(height, mesh.position.y + spanDeckHeight)
+        }
+      }
+      return height
+    }
     const bridgeSurface = projects.groundHeight(x, z)
     if (bridgeSurface !== undefined) return bridgeSurface
     for (const pit of pits) {
@@ -1276,7 +1322,10 @@ export function createWorld(scene, sandMap) {
   }
   function resetWorksite() {
     setCargo([])
-    if (pits.length) {
+    sandbox = null
+    if (editableSurface) editableSurface.visible = false
+    if (beachBall) beachBall.visible = false
+    if (top.holes.length) {
       for (const { mesh, surface } of pits) {
         scene.remove(mesh)
         surface.dispose()
@@ -1291,7 +1340,28 @@ export function createWorld(scene, sandMap) {
     projects.setProject('free')
   }
 
-  function update(dt, time) {
+  function update(dt, time, ball) {
+    if (ball) {
+      if (!beachBall) {
+        const shell = new THREE.SphereGeometry(ballRadius, 36, 20).toNonIndexed()
+        const points = shell.attributes.position
+        const colors = []
+        const stripes = ['#e66c4e', '#fdf1cf', '#40a9a4', '#fdf1cf', '#f1bb47', '#fdf1cf']
+        for (let i = 0; i < points.count; i += 3) {
+          const angle = Math.atan2(points.getZ(i) + points.getZ(i + 1) + points.getZ(i + 2),
+            points.getX(i) + points.getX(i + 1) + points.getX(i + 2))
+          const panel = Math.floor((angle / TAU + 1) * stripes.length) % stripes.length
+          const color = new THREE.Color(Math.abs(points.getY(i + 1)) > ballRadius * 0.95 ? '#ffe4aa' : stripes[panel])
+          for (let j = 0; j < 3; j++) colors.push(color.r, color.g, color.b)
+        }
+        shell.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+        beachBall = put(scene, shell, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.56 }), 0, 0, 0)
+        beachBall.name = 'Striped beach ball'
+      }
+      beachBall.visible = true
+      beachBall.position.set(ball.x, groundHeight(ball.x, ball.z) + ballRadius, ball.z)
+      beachBall.rotation.set(ball.rollX, 0, ball.rollZ)
+    }
     projects.update(time)
     for (const { p, left, rightWing, x, z, h, phase } of birds) {
       const swing = Math.sin(time * 1.8 + phase) * 0.24
@@ -1307,6 +1377,7 @@ export function createWorld(scene, sandMap) {
   return {
     update,
     setDig,
+    setSandboxSand,
     setFill,
     setCargo,
     groundHeight,

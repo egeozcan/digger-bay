@@ -140,7 +140,7 @@ const portrait = (type) => new URL(`./portraits/${type}.webp`, import.meta.url).
 const stepLabel = (index, total) => `Step ${Math.min(index + 1, total)} of ${total}`
 const titleForSound = (muted) => (muted ? 'Turn sound on' : 'Mute sound')
 
-export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPause, onMove, onLevel }) {
+export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld }) {
   const root = document.createElement('div')
   root.className = 'game-ui'
   root.innerHTML = `
@@ -192,13 +192,15 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
         .join('')}
     </div>
     <div class="work-control">
-      <div class="vehicle-signals" role="group" aria-label="Vehicle signals">
+      <div class="vehicle-signals" role="group" aria-label="Vehicle controls">
+        <button class="ui-square reset-vehicles" type="button" aria-label="Reset vehicles" title="Return all vehicles to their parking spots">${icons.replay}<span>Reset</span></button>
         <button class="ui-square horn-button" type="button" aria-label="Sound horn" title="Sound horn">${icons.horn}<span>Horn</span></button>
         <button class="ui-square beacon-toggle" type="button" aria-label="Rotating beacon" aria-pressed="false" title="Turn beacon on">${icons.beacon}<span>Beacon</span></button>
       </div>
-      <button class="control-disc work-button" type="button" aria-label="Scoop" title="Scoop (Space)">
+      <button class="empty-bucket" type="button" title="Empty bucket here" aria-label="Empty bucket here" hidden>${icons.bank}<span>Empty</span></button>
+      <div class="work-slot"><button class="control-disc work-button" type="button" aria-label="Scoop" title="Scoop (Space)">
         <span class="work-face"><span class="work-icon">${icons.dig}</span><span class="work-name">Scoop</span></span>
-      </button>
+      </button></div>
       <div class="control-hint work-hint" aria-hidden="true">${icons.space}<span>Space</span></div>
     </div>
     <div class="pause-screen" hidden>
@@ -219,6 +221,7 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
         </div>
         <div class="pause-actions">
           <button type="button" class="ui-square dialog-sound" aria-label="Mute sound">${icons.sound}</button>
+          <button type="button" class="dialog-reset" title="Restart the current world">${icons.replay}<span>Reset world</span></button>
           <button type="button" class="dialog-play" aria-label="Resume game">${icons.play}<span>Play</span></button>
         </div>
       </section>
@@ -298,6 +301,9 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
     image.src = portrait(type)
     button.addEventListener('click', () => onSelect(type))
   }
+  find('reset-vehicles').addEventListener('click', onResetVehicles)
+  find('dialog-reset').addEventListener('click', onResetWorld)
+  find('empty-bucket').addEventListener('click', () => onAction('bank'))
   pause.addEventListener('click', onPause)
   resume.addEventListener('click', onPause)
   sound.addEventListener('click', onSound)
@@ -344,6 +350,7 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
     ) {
       const card = find('job-card')
       card.dataset.level = levelId
+      find('job-line').hidden = jobProgress.hidden = levelId === 'free'
       card.classList.toggle('project-complete', complete)
       find('project-title').textContent = levelTitle || levelNames[levelId]
       find('project-art').innerHTML = levelArt[levelId] || levelArt.free
@@ -358,7 +365,9 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
       }
       if (complete && !old.complete) celebrate()
     }
-    if (action !== old.action) {
+    workButton.hidden = find('work-hint').hidden = !action
+    find('empty-bucket').hidden = !state.canEmpty
+    if (action && action !== old.action) {
       find('work-icon').innerHTML = icons[action] || icons.dig
       find('job-picto').innerHTML = action === 'next' ? icons.check : icons[action] || icons.dig
       const name = actionNames[action] || 'Go'
@@ -371,7 +380,7 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
       workButton.title = 'Play ' + (levelNames[nextLevelId] || 'next project') + ' (Space)'
     }
     if (job !== old.job) find('job-title').textContent = job
-    if (step !== old.step || total !== old.total) {
+    if (total && (step !== old.step || total !== old.total)) {
       jobProgress.innerHTML = Array.from(
         { length: total },
         (_, i) => `<i class="${i < step ? 'done' : i === step ? 'current' : ''}"></i>`,
@@ -406,6 +415,7 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
       find('cue-picture').innerHTML = picture
       find('cue-text').textContent = cue
     }
+    find('reset-vehicles').disabled = !state.canResetVehicles
     workButton.disabled = !state.canAct
     if (state.beaconOn !== old.beaconOn) {
       beacon.setAttribute('aria-pressed', String(state.beaconOn))
