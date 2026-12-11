@@ -9,9 +9,10 @@ import { outings } from './outings.js'
 import { createLevelScenery } from './level-worlds.js'
 import { paintLevelGround } from './level-ground.js'
 import { createProjects } from './projects.js'
-import { createCargo, spanDeckHeight, spanHalfLength } from './cargo.js'
+import { finishPart, glass, metal, mineral, propMaterial, timber } from './prop-material.js'
+import { createCargo, drainpipe, spanDeckHeight, spanHalfLength, stripedBall, trafficCone } from './cargo.js'
 import { barriers, cones, rockGardens } from './worksite-geometry.js'
-import { mergeParts } from './batch-geometry.js'
+import { mergeParts, roundedRock as softRock } from './batch-geometry.js'
 
 const TAU = Math.PI * 2
 const forward = new THREE.Vector2(0.58, 0.815).normalize()
@@ -173,7 +174,8 @@ export function createWorld(scene, sandMap) {
     return palette.get(color)
   }
   function put(parent, geo, mat, x, y, z, cast = true) {
-    const mesh = new THREE.Mesh(geo, material(mat))
+    const mesh = new THREE.Mesh(geo, material(mat.tile === undefined ? mat : mat.color))
+    if (mat.tile !== undefined) mesh.userData.finish = mat
     mesh.position.set(x, y, z)
     mesh.castShadow = cast
     mesh.receiveShadow = true
@@ -190,7 +192,6 @@ export function createWorld(scene, sandMap) {
   const waterPatch = new THREE.CircleGeometry(1, 12)
   waterPatch.rotateX(-Math.PI / 2)
   const faceted = new THREE.IcosahedronGeometry(1, 0)
-  const softRock = new THREE.IcosahedronGeometry(1, 1)
   function blob(p, x, y, z, w, h, d, color, geo = sphere) {
     const mesh = put(p, geo, color, x, y, z)
     mesh.scale.set(w, h, d)
@@ -570,7 +571,7 @@ export function createWorld(scene, sandMap) {
     wave.castShadow = false
   }
 
-  const bark = '#805b40',
+  const bark = timber('#805b40'),
     leaf = ['#528d63', '#6da86e', '#84ad66', '#a5bd71', '#467c62']
   function tree(p, x, y, z, scale = 1, variant = 0) {
     const g = group(x, y, z, rng() * TAU, p)
@@ -832,14 +833,14 @@ export function createWorld(scene, sandMap) {
   const yellow = '#ebad3e',
     golden = '#ce8232',
     cream = '#ffefc9',
-    steel = '#53656a',
+    steel = metal('#53656a'),
     dark = '#485356'
   // Trussed tower crane standing along the eastern edge of the expanded island.
   const crane = group(39.5, 0, 22, -2.62)
   cameraObstacles.push({ x: crane.position.x, z: crane.position.z, radius: 0.96, height: 8.6 })
   for (const a of [-1, 1])
     for (const b of [-1, 1]) {
-      box(crane, a * 0.68, 0.17, b * 0.68, 0.82, 0.34, 0.82, '#a69b83')
+      box(crane, a * 0.68, 0.17, b * 0.68, 0.82, 0.34, 0.82, mineral('#a69b83'))
       beam(crane, [a * 0.57, 0.32, b * 0.57], [a * 0.57, 6.32, b * 0.57], 0.082, yellow)
     }
   for (let i = 0; i < 5; i++) {
@@ -877,8 +878,8 @@ export function createWorld(scene, sandMap) {
     box(jib, -3.22 + i * 0.34, -0.11, 0, 0.3, 0.83, 1.05, i % 2 ? '#9b9f91' : '#adb0a0')
   box(jib, 0.03, -0.12, -0.76, 1.03, 0.22, 0.85, golden)
   box(jib, 0.04, 0.32, -0.76, 0.86, 0.72, 0.69, '#e7bc69')
-  box(jib, 0.04, 0.37, -1.12, 0.66, 0.48, 0.025, '#608c98')
-  box(jib, 0.49, 0.37, -0.76, 0.035, 0.47, 0.47, '#739ca3')
+  box(jib, 0.04, 0.37, -1.12, 0.66, 0.48, 0.025, glass('#608c98'))
+  box(jib, 0.49, 0.37, -0.76, 0.035, 0.47, 0.47, glass('#739ca3'))
   box(jib, 0, 0.74, -0.76, 1.1, 0.12, 0.87, cream)
   box(jib, 4.87, -0.08, 0, 0.56, 0.18, 0.84, '#526364')
   for (const side of [-0.09, 0.09]) beam(jib, [4.87 + side, -0.13, 0], [4.87 + side, -2.14, 0], 0.023, dark)
@@ -893,20 +894,18 @@ export function createWorld(scene, sandMap) {
   )
   craneHook.rotation.z = 0.6
 
+  const coneShell = trafficCone()
   function cone(p, x, z, s = 1) {
     const g = group(x, 0, z, between(0, 0.1), p)
     g.scale.setScalar(s)
     box(g, 0, 0.07, 0, 0.55, 0.13, 0.55, '#735e51')
     box(g, 0, 0.139, 0, 0.5, 0.055, 0.5, '#c96137')
-    cylinder(g, 0, 0.285, 0, 0.151, 0.22, 0.25, '#ea7b42', 12)
-    cylinder(g, 0, 0.467, 0, 0.111, 0.154, 0.118, cream, 12)
-    cylinder(g, 0, 0.615, 0, 0.055, 0.114, 0.19, '#eb7947', 12)
-    cylinder(g, 0, 0.722, 0, 0.048, 0.055, 0.025, '#dd7541', 12)
+    put(g, coneShell, '#ffffff', 0, 0.038, 0)
   }
   function barrier(p, x, z, rotation = 0) {
     const g = group(x, 0, z, rotation, p)
     for (const a of [-0.92, 0.92]) {
-      box(g, a, 0.501, 0, 0.13, 0.98, 0.14, '#745f48')
+      box(g, a, 0.501, 0, 0.13, 0.98, 0.14, timber('#745f48'))
       box(g, a, 0.1, 0, 0.34, 0.2, 0.63, '#7c7564')
     }
     box(g, 0, 0.74, 0, 2.52, 0.38, 0.16, cream)
@@ -918,7 +917,7 @@ export function createWorld(scene, sandMap) {
       p.needsUpdate = true
     }
     for (const a of [-0.91, 0.91]) {
-      box(g, a, 0.99, 0, 0.19, 0.15, 0.16, '#79624b')
+      box(g, a, 0.99, 0, 0.19, 0.15, 0.16, timber('#79624b'))
       blob(g, a, 1.121, 0, 0.113, 0.121, 0.11, '#f3a448')
     }
   }
@@ -936,10 +935,10 @@ export function createWorld(scene, sandMap) {
     for (let i = 0; i <= n; i++) {
       const x = xStart + (length * i) / n
       const z = zLine + 0.25 * Math.sin(i * 0.8)
-      box(fixed, x, 0.56, z, 0.155, 1.13, 0.155, '#9b7151')
-      box(fixed, x, 1.13, z, 0.176, 0.09, 0.176, '#d7ad79')
+      box(fixed, x, 0.56, z, 0.155, 1.13, 0.155, timber('#9b7151'))
+      box(fixed, x, 1.13, z, 0.176, 0.09, 0.176, timber('#d7ad79'))
       if (last) {
-        for (const y of [0.4, 0.81]) beam(fixed, [last[0], y, last[1]], [x, y, z], 0.056, '#bb9067')
+        for (const y of [0.4, 0.81]) beam(fixed, [last[0], y, last[1]], [x, y, z], 0.056, timber('#bb9067'))
       }
       last = [x, z]
     }
@@ -949,22 +948,22 @@ export function createWorld(scene, sandMap) {
   // A sea-green site office, window awning, step and white-framed door along the north rim.
   const office = group(-14, 0, 42.5, 0.15)
   cameraObstacles.push({ x: office.position.x, z: office.position.z, radius: 2.45, height: 2.75 })
-  for (const x of [-1.4, 1.4]) box(office, x, 0.19, 0, 0.45, 0.36, 1.7, '#a59a80')
+  for (const x of [-1.4, 1.4]) box(office, x, 0.19, 0, 0.45, 0.36, 1.7, mineral('#a59a80'))
   box(office, 0, 1.35, 0, 4.0, 2.23, 2.1, '#69988d')
   for (let i = 0; i < 17; i++) box(office, -1.9 + 0.238 * i, 1.39, -1.061, 0.037, 2.08, 0.028, '#83aa99')
   for (const x of [-1.97, 1.97]) box(office, x, 1.38, -1.087, 0.11, 2.2, 0.09, '#e0c498')
   box(office, 0, 2.49, 0, 4.25, 0.18, 2.34, '#e8c999')
   box(office, 0, 2.6, 0, 4.31, 0.1, 2.4, '#596a64')
   box(office, -0.65, 1.55, -1.1, 1.42, 0.88, 0.07, '#f0d7b1')
-  box(office, -0.65, 1.55, -1.15, 1.25, 0.7, 0.05, '#628b8d')
+  box(office, -0.65, 1.55, -1.15, 1.25, 0.7, 0.05, glass('#628b8d'))
   box(office, -0.65, 1.55, -1.185, 0.06, 0.71, 0.05, '#e4d8ba')
   const awning = box(office, -0.65, 2.1, -1.28, 1.72, 0.1, 0.53, '#bf7852')
   awning.rotation.x = -0.15
   box(office, 1.14, 1.23, -1.1, 0.89, 1.95, 0.09, '#e7d0a6')
-  box(office, 1.14, 1.24, -1.16, 0.69, 1.76, 0.06, '#bc8962')
-  box(office, 1.14, 1.6, -1.21, 0.48, 0.55, 0.06, '#7c9a98')
+  box(office, 1.14, 1.24, -1.16, 0.69, 1.76, 0.06, timber('#bc8962'))
+  box(office, 1.14, 1.6, -1.21, 0.48, 0.55, 0.06, glass('#7c9a98'))
   box(office, 1.37, 1.11, -1.23, 0.07, 0.09, 0.04, dark)
-  box(office, 1.12, 0.16, -1.47, 1.1, 0.28, 0.59, '#a29a85')
+  box(office, 1.12, 0.16, -1.47, 1.1, 0.28, 0.59, mineral('#a29a85'))
   cylinder(office, -1.02, 2.97, 0.45, 0.1, 0.1, 0.7, '#67736c', 9)
   cylinder(office, -1.02, 3.35, 0.45, 0.18, 0.14, 0.12, '#405757', 9)
 
@@ -989,22 +988,17 @@ export function createWorld(scene, sandMap) {
     tube.rotation.z = -Math.PI * 0.49
   }
   const supplies = group(18, 0, 42.5, -0.35)
-  for (const x of [-1.08, 1.08]) box(supplies, x, 0.12, 0, 0.26, 0.23, 2.6, '#856344')
+  const stockPipe = drainpipe(0.375, 3.18)
+  for (const x of [-1.08, 1.08]) box(supplies, x, 0.12, 0, 0.26, 0.23, 2.6, timber('#856344'))
   for (let j = 0; j < 2; j++)
     for (let i = 0; i < 3 - j; i++) {
       const z = (i - (2 - j) / 2) * 0.75,
-        y = 0.58 + j * 0.65
-      const pipe = cylinder(supplies, 0, y, z, 0.389, 0.389, 3.14, '#8b9b93', 16)
+        y = 0.61 + j * 0.65
+      const pipe = put(supplies, stockPipe, metal('#ffffff'), 0, y, z)
       pipe.rotation.z = Math.PI / 2
-      for (const x of [-1.583, 1.583]) {
-        const hole = cylinder(supplies, x, y, z, 0.285, 0.285, 0.012, '#405c5a', 16)
-        hole.rotation.z = Math.PI / 2
-        const ring = put(supplies, new THREE.TorusGeometry(0.344, 0.041, 6, 16), '#aeb4a3', x, y, z)
-        ring.rotation.y = Math.PI / 2
-      }
     }
   const lumber = group(27, 0, 40.8, -0.62)
-  for (const x of [-0.9, 0.9]) box(lumber, x, 0.11, 0, 0.3, 0.2, 1.83, '#795d45')
+  for (const x of [-0.9, 0.9]) box(lumber, x, 0.11, 0, 0.3, 0.2, 1.83, timber('#795d45'))
   for (let y = 0; y < 4; y++)
     for (let row = 0; row < 5; row++) {
       box(
@@ -1015,10 +1009,10 @@ export function createWorld(scene, sandMap) {
         3.08,
         0.15,
         0.276,
-        ['#b9885c', '#d6a36f', '#c39162'][(y + row) % 3],
+        timber(['#b9885c', '#d6a36f', '#c39162'][(y + row) % 3]),
       )
     }
-  for (const x of [-0.85, 0.85]) box(lumber, x, 0.93, 0, 0.095, 0.03, 1.49, '#6b7770')
+  for (const x of [-0.85, 0.85]) box(lumber, x, 0.93, 0, 0.095, 0.03, 1.49, metal('#6b7770'))
 
   const yardTrees = [
     [-40.5, 16, 1.08],
@@ -1139,7 +1133,7 @@ export function createWorld(scene, sandMap) {
   }
   box(hut, -0.59, 0.7, 0.959, 0.9, 1.42, 0.09, '#659b98')
   box(hut, 0.65, 1.01, 0.961, 0.77, 0.6, 0.1, '#f2dfbe')
-  box(hut, 0.65, 1.01, 1.026, 0.62, 0.44, 0.05, '#638e97')
+  box(hut, 0.65, 1.01, 1.026, 0.62, 0.44, 0.05, glass('#638e97'))
   box(hut, 0.65, 1.01, 1.063, 0.055, 0.43, 0.04, '#e1ccac')
   box(hut, 0.69, 2.01, -0.33, 0.3, 0.88, 0.32, '#b58c70')
   for (const [tx, tz, scale] of [
@@ -1150,9 +1144,9 @@ export function createWorld(scene, sandMap) {
   ])
     tree(harbor, tx, 1.84, tz, scale, tx < 0 ? 1 : 0)
   for (const z of [3.7, 5.25])
-    for (const x of [-0.55, 0.55]) cylinder(harbor, x, 0.57, z, 0.085, 0.11, 1.12, '#927755', 8)
+    for (const x of [-0.55, 0.55]) cylinder(harbor, x, 0.57, z, 0.085, 0.11, 1.12, timber('#927755'), 8)
   for (let i = 0; i < 11; i++)
-    box(harbor, 0, 1.08, 3.55 + i * 0.19, 1.45, 0.12, 0.17, i % 3 ? '#ae8960' : '#c49b6a')
+    box(harbor, 0, 1.08, 3.55 + i * 0.19, 1.45, 0.12, 0.17, timber(i % 3 ? '#ae8960' : '#c49b6a'))
   cliffIsland(-64, -52, 8.0, 4.4, 2.4, 6, '#c7a582')
   cliffIsland(72, -38, 9.5, 5.2, 3.0, 9, '#bfa58a')
   for (const [u, v] of [
@@ -1183,7 +1177,6 @@ export function createWorld(scene, sandMap) {
   // Batch static geometry by material and shadow settings for a low draw-call count.
   fixed.updateMatrixWorld(true)
   const batches = new Map()
-  const solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 })
   fixed.traverse((obj) => {
     if (!obj.isMesh) return
     const original = obj.material
@@ -1193,16 +1186,16 @@ export function createWorld(scene, sandMap) {
       !original.map &&
       !original.vertexColors &&
       original.side === THREE.FrontSide
-    const mat = solid ? solidMat : original,
+    const mat = solid ? propMaterial : original,
       key = mat.uuid + '|' + obj.castShadow
     if (!batches.has(key)) batches.set(key, { mat, cast: obj.castShadow, parts: [] })
     const geo = new THREE.BufferGeometry().copy(obj.geometry)
-    if (!mat.map) geo.deleteAttribute('uv')
     if (solid) {
-      const colors = new Float32Array(geo.attributes.position.count * 3)
-      for (let i = 0; i < colors.length; i += 3) original.color.toArray(colors, i)
-      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    } else if (!mat.vertexColors) geo.deleteAttribute('color')
+      finishPart(geo, obj.geometry, obj.userData.finish ?? original.color, obj.scale, batches.get(key).parts.length)
+    } else {
+      if (!mat.map) geo.deleteAttribute('uv')
+      if (!mat.vertexColors) geo.deleteAttribute('color')
+    }
     geo.applyMatrix4(obj.matrixWorld)
     batches.get(key).parts.push(geo)
   })
@@ -1338,20 +1331,8 @@ export function createWorld(scene, sandMap) {
     interactiveProps?.update(time, dt)
     if (ball) {
       if (!beachBall) {
-        const shell = new THREE.SphereGeometry(ballRadius, 36, 20).toNonIndexed()
-        const points = shell.attributes.position
-        const colors = []
-        const stripes = ['#e66c4e', '#fdf1cf', '#40a9a4', '#fdf1cf', '#f1bb47', '#fdf1cf']
-        for (let i = 0; i < points.count; i += 3) {
-          const angle = Math.atan2(points.getZ(i) + points.getZ(i + 1) + points.getZ(i + 2),
-            points.getX(i) + points.getX(i + 1) + points.getX(i + 2))
-          const panel = Math.floor((angle / TAU + 1) * stripes.length) % stripes.length
-          const color = new THREE.Color(Math.abs(points.getY(i + 1)) > ballRadius * 0.95 ? '#ffe4aa' : stripes[panel])
-          for (let j = 0; j < 3; j++) colors.push(color.r, color.g, color.b)
-        }
-        shell.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-        beachBall = put(scene, shell, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.56 }), 0, 0, 0)
-        beachBall.name = 'Striped beach ball'
+        beachBall = stripedBall(ballRadius)
+        scene.add(beachBall)
       }
       beachBall.visible = true
       beachBall.position.set(ball.x, groundHeight(ball.x, ball.z) + ballRadius, ball.z)

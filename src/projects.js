@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { metal, mineral, timber } from './prop-material.js'
 import { createPaintedProp as model, spanHalfLength, spanDeckHeight } from './cargo.js'
 
 const TAU = Math.PI * 2
@@ -20,38 +21,38 @@ export function createProjects(scene) {
 
   const sandpit = project('Sandbox')
   const flag = model('Sandbox flag', ({ tube, globe, flag }) => {
-    tube('#985f36', -2.27, 0.85, 1.58, 0.045, 0.065, 1.7)
+    tube(timber('#985f36'), -2.27, 0.85, 1.58, 0.045, 0.065, 1.7)
     globe('#efbd5d', -2.27, 1.76, 1.58, 0.085, 0.09, 0.085)
     flag(-2.27, 1.68, 1.58, 0.7, 0.41, '#ed7752')
-    tube('#bc9566', -2.27, 0.09, 1.58, 0.14, 0.18, 0.18)
+    tube(timber('#bc9566'), -2.27, 0.09, 1.58, 0.14, 0.18, 0.18)
   })
   sandpit.add(flag)
   const castle = model('Timber sandbox with sandcastle', ({ box, globe, tube, hoop, flag }) => {
     for (const side of [-1, 1]) {
-      box('#a86e40', 0, 0.17, side * 1.5, 4.52, 0.29, 0.19)
-      box('#d59b60', 0, 0.34, side * 1.5, 4.52, 0.065, 0.24)
-      box('#af7747', side * 2.15, 0.17, 0, 0.19, 0.29, 2.88)
-      box('#dba770', side * 2.15, 0.34, 0, 0.24, 0.065, 2.88)
+      box(timber('#a86e40'), 0, 0.17, side * 1.5, 4.52, 0.29, 0.19)
+      box(timber('#d59b60'), 0, 0.34, side * 1.5, 4.52, 0.065, 0.24)
+      box(timber('#af7747'), side * 2.15, 0.17, 0, 0.19, 0.29, 2.88)
+      box(timber('#dba770'), side * 2.15, 0.34, 0, 0.24, 0.065, 2.88)
       for (const z of [-1.5, 1.5]) {
-        box('#d8a56a', side * 2.15, 0.23, z, 0.34, 0.39, 0.33)
-        box('#e2bd82', side * 2.15, 0.43, z, 0.39, 0.055, 0.38)
-        tube('#7f6851', side * 2.15, 0.465, z, 0.036, 0.036, 0.016)
+        box(timber('#d8a56a'), side * 2.15, 0.23, z, 0.34, 0.39, 0.33)
+        box(timber('#e2bd82'), side * 2.15, 0.43, z, 0.39, 0.055, 0.38)
+        tube(metal('#7f6851'), side * 2.15, 0.465, z, 0.036, 0.036, 0.016)
       }
     }
     const castleX = -0.48,
       castleZ = 0.4
-    box('#e6b570', castleX, 0.45, castleZ, 1.27, 0.76, 0.95)
-    box('#efc58a', castleX, 0.86, castleZ, 1.32, 0.11, 0.99)
+    box(mineral('#e6b570'), castleX, 0.45, castleZ, 1.27, 0.76, 0.95)
+    box(mineral('#efc58a'), castleX, 0.86, castleZ, 1.32, 0.11, 0.99)
     box('#956837', castleX, 0.36, castleZ - 0.485, 0.31, 0.4, 0.038)
     globe('#956837', castleX, 0.55, castleZ - 0.5, 0.156, 0.155, 0.02)
     for (const x of [-0.54, 0.54])
       for (const z of [-0.39, 0.39]) {
-        tube('#e6b369', castleX + x, 0.58, castleZ + z, 0.255, 0.34, 0.93)
-        tube('#f0c687', castleX + x, 1.04, castleZ + z, 0.32, 0.28, 0.13)
+        tube(mineral('#e6b369'), castleX + x, 0.58, castleZ + z, 0.255, 0.34, 0.93)
+        tube(mineral('#f0c687'), castleX + x, 1.04, castleZ + z, 0.32, 0.28, 0.13)
         for (let i = 0; i < 5; i++) {
           const a = (i / 5) * TAU
           box(
-            '#e9bc76',
+            mineral('#e9bc76'),
             castleX + x + 0.218 * Math.cos(a),
             1.16,
             castleZ + z + 0.218 * Math.sin(a),
@@ -63,9 +64,9 @@ export function createProjects(scene) {
           )
         }
       }
-    tube('#db9c57', castleX, 1.1, castleZ, 0.23, 0.27, 0.54)
-    tube('#e9b46b', castleX, 1.51, castleZ, 0.025, 0.32, 0.32)
-    tube('#906540', castleX, 1.81, castleZ, 0.027, 0.029, 0.44)
+    tube(mineral('#db9c57'), castleX, 1.1, castleZ, 0.23, 0.27, 0.54)
+    tube(mineral('#e9b46b'), castleX, 1.51, castleZ, 0.025, 0.32, 0.32)
+    tube(timber('#906540'), castleX, 1.81, castleZ, 0.027, 0.029, 0.44)
     flag(castleX, 2.02, castleZ, 0.43, 0.24, '#ed674b')
     // A hollow coral pail with a curved handle, beside a child's blue spade.
     const bx = 1.12,
@@ -75,7 +76,7 @@ export function createProjects(scene) {
     tube('#963e33', bx, 0.608, bz, 0.281, 0.281, 0.012)
     hoop('#f9c84e', bx, 0.57, bz, 0.313, 0.033, 0, 0, 0, Math.PI)
     box('#2f9295', 1.33, 0.27, -0.46, 0.21, 0.34, 0.075, -0.12, 0, -0.32)
-    box('#d3a76a', 1.45, 0.54, -0.46, 0.062, 0.46, 0.057, 0, 0, -0.32)
+    box(timber('#d3a76a'), 1.45, 0.54, -0.46, 0.062, 0.46, 0.057, 0, 0, -0.32)
     hoop('#37a3a1', 1.54, 0.78, -0.46, 0.084, 0.027, 0, 0, -0.32)
   })
   sandpit.add(castle)
@@ -185,15 +186,10 @@ export function createProjects(scene) {
   })
   const roadWidth = 3.28, sectionLength = 3.298, pavementHeight = 0.154
   const pavement = model('Freshly paved road with lane markings', ({ box }) => {
-    box('#746f62', 0, 0.054, 0, 3.55, 0.105, sectionLength)
-    box('#4f6269', 0, pavementHeight - 0.037, 0, roadWidth, 0.074, sectionLength)
+    box(mineral('#746f62'), 0, 0.054, 0, 3.55, 0.105, sectionLength)
+    box(mineral('#4f6269'), 0, pavementHeight - 0.037, 0, roadWidth, 0.074, sectionLength)
     for (const x of [-1.42, 1.42]) box('#f3e7c7', x, 0.162, 0, 0.082, 0.014, sectionLength)
     box('#f7cd6b', 0, 0.164, 0, 0.105, 0.017, 1.23)
-    for (let i = 0; i < 22; i++) {
-      const x = Math.sin(i * 2.39) * 1.48,
-        z = Math.cos(i * 1.35) * 1.48
-      box(i % 2 ? '#647378' : '#586970', x, 0.156, z, 0.023, 0.005, 0.033, 0, i)
-    }
   })
   const sections = Array.from({ length: 3 }, (_, i) => {
     const segment = new THREE.Group()
@@ -204,7 +200,7 @@ export function createProjects(scene) {
     return { segment, gravel, asphalt }
   })
   const roadSign = model('Road works sign', ({ box, tube }) => {
-    tube('#8e7155', 1.99, 0.64, 0.76, 0.045, 0.056, 1.28)
+    tube(timber('#8e7155'), 1.99, 0.64, 0.76, 0.045, 0.056, 1.28)
     box('#51626a', 1.99, 1.38, 0.76, 0.61, 0.61, 0.095, 0, 0, Math.PI / 4)
     for (const face of [-1, 1]) {
       box('#f8c34a', 1.99, 1.38, 0.76 + 0.062 * face, 0.53, 0.53, 0.036, 0, 0, Math.PI / 4)
@@ -237,14 +233,14 @@ export function createProjects(scene) {
   ]
   for (const bay of depotBays) depot.add(bay.mesh)
   const shed = model('Depot shelter', ({ box, tube }) => {
-    const post = '#ab7e51',
-      trim = '#e2bc84',
-      steel = '#4b737b'
+    const post = timber('#ab7e51'),
+      trim = timber('#e2bc84'),
+      steel = metal('#4b737b')
     // The shallow open-sided shed sits behind the receiving bays, leaving
     // both bays accessible from either side with no roof over the driver.
     for (const x of [-2.3, 2.3])
       for (const z of [-0.7, 0.7]) {
-        box('#9c9886', x, 0.13, z, 0.44, 0.26, 0.43)
+        box(mineral('#9c9886'), x, 0.13, z, 0.44, 0.26, 0.43)
         box(post, x, 1.26, z, 0.18, 2.27, 0.18)
       }
     for (const x of [-2.3, 2.3]) box(trim, x, 2.35, 0, 0.23, 0.22, 1.69)
@@ -254,10 +250,10 @@ export function createProjects(scene) {
     box('#5a8690', 0, 1.25, 0.755, 4.5, 2.08, 0.14)
     for (let i = 0; i < 12; i++) box('#6f9297', -2.1 + i * 0.38, 1.25, 0.671, 0.044, 2.06, 0.042)
     box(steel, 0, 1.82, 0.38, 4.64, 0.11, 0.73)
-    box('#bd9361', 0, 0.66, 0.33, 4.64, 0.115, 0.85)
+    box(timber('#bd9361'), 0, 0.66, 0.33, 4.64, 0.115, 0.85)
     for (const x of [-1.48, -0.97, 0.94, 1.44]) {
-      box('#bc8d57', x, 0.88, 0.31, 0.43, 0.33, 0.41)
-      box('#e0b577', x, 1.06, 0.31, 0.45, 0.06, 0.43)
+      box(timber('#bc8d57'), x, 0.88, 0.31, 0.43, 0.33, 0.41)
+      box(timber('#e0b577'), x, 1.06, 0.31, 0.45, 0.06, 0.43)
     }
     for (const x of [-2.32, 2.32]) {
       tube('#dd9a53', x, 0.51, -0.76, 0.102, 0.107, 1.02)
@@ -285,19 +281,19 @@ export function createProjects(scene) {
     }
     for (const sign of [-1, 1]) {
       const px = sign * 2.235
-      box('#a2947e', px, 0.115, 0, 0.62, 0.49, 2.16)
-      box('#bcb59c', px, 0.345, 0, 0.71, 0.12, 2.25)
-      for (const z of [-0.79, 0.79]) box('#566667', px, 0.4325, z, 0.44, 0.055, 0.35)
+      box(mineral('#a2947e'), px, 0.115, 0, 0.62, 0.49, 2.16)
+      box(mineral('#bcb59c'), px, 0.345, 0, 0.71, 0.12, 2.25)
+      for (const z of [-0.79, 0.79]) box(metal('#566667'), px, 0.4325, z, 0.44, 0.055, 0.35)
       // Tapered wing walls and a timber approach meet the deck at exactly
       // the same height as the shared prefab's road surface.
       const x = sign * (spanHalfLength + rampRun * 0.5)
-      ramp('#c59c6d', x, 0, rampRun, deckGrade, 1.96, sign)
+      ramp(timber('#c59c6d'), x, 0, rampRun, deckGrade, 1.96, sign)
       const angle = Math.atan2(deckGrade, rampRun),
         topLength = Math.hypot(deckGrade, rampRun)
       for (let i = 0; i < 5; i++) {
         const f = (i + 0.5) / 5
         box(
-          i % 2 ? '#deb780' : '#d6aa74',
+          timber(i % 2 ? '#deb780' : '#d6aa74'),
           sign * (spanHalfLength + rampRun * f),
           deckGrade * (1 - f) + 0.003,
           0,
@@ -310,7 +306,7 @@ export function createProjects(scene) {
         )
       }
       for (const z of [-1.02, 1.02]) {
-        ramp('#ab9c82', x, z, rampRun, deckGrade * 0.79, 0.105, sign)
+        ramp(mineral('#ab9c82'), x, z, rampRun, deckGrade * 0.79, 0.105, sign)
       }
     }
     // Rock and grass at the open sides of the creek frame the water.
@@ -329,8 +325,8 @@ export function createProjects(scene) {
   bridge.add(crossing)
   const sleepers = model('Bridge staging sleepers', ({ box }) => {
     for (const x of [-1.52, 1.52]) {
-      box('#a57d54', x, 0.09, 0, 0.27, 0.18, 2.08)
-      for (const z of [-0.77, 0.77]) box('#7e7360', x, 0.137, z, 0.276, 0.083, 0.067)
+      box(timber('#a57d54'), x, 0.09, 0, 0.27, 0.18, 2.08)
+      for (const z of [-0.77, 0.77]) box(metal('#7e7360'), x, 0.137, z, 0.276, 0.083, 0.067)
     }
   })
   bridge.add(sleepers)

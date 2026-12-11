@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { createPaintedProp } from './cargo.js'
+import { brick, bristles, cable, fabric, glass, metal, mineral, plate, straw, timber } from './prop-material.js'
+import { createPaintedProp, stripedBall, trafficCone, turnedShell } from './cargo.js'
 
 const TAU = Math.PI * 2
 const cream = '#fff1d0'
@@ -7,9 +8,9 @@ const ink = '#2e4a52'
 const coral = '#df6654'
 const gold = '#eeb74c'
 const teal = '#449994'
-const wood = '#9f734e'
-const plank = '#c69566'
-const steel = '#6e8185'
+const wood = timber('#9f734e')
+const plank = timber('#c69566')
+const steel = metal('#6e8185')
 const xyloColors = ['#e6684f', '#f29a49', '#f4c84d', '#68b578', '#4fa4a8', '#5683b5', '#916aa6']
 
 export function createInteractiveProps(levelId, interactions) {
@@ -37,13 +38,13 @@ export function createInteractiveProps(levelId, interactions) {
   // Free Play gets East Harbor Service Pier and West Fun Deck timber structures over the bay.
   let tugboat = null
   if (levelId === 'free') {
-    const deck = '#ad8d68'
+    const deck = timber('#ad8d68')
     addProp('East Harbor Service Pier', 0, 0, ({ box, tube, flag }) => {
       // Wide timber pier emerging cleanly from the eastern shoreline (x: 20..54, z: -13..9)
       box(wood, 37.0, -0.23, -2.0, 34.4, 0.32, 22.4)
-      for (let i = 0; i < 68; i++) box(i % 4 ? deck : '#bc9a73', 20.1 + i * 0.502, -0.052, -2.0, 0.47, 0.12, 22.2)
+      for (let i = 0; i < 68; i++) box(i % 4 ? deck : timber('#bc9a73'), 20.1 + i * 0.502, -0.052, -2.0, 0.47, 0.12, 22.2)
       // Clean transition curb where the sandy lane meets the pier planks
-      box('#926a48', 19.9, 0.012, -2.0, 0.34, 0.08, 22.3)
+      box(timber('#926a48'), 19.9, 0.012, -2.0, 0.34, 0.08, 22.3)
       // Pilings and bollards around the perimeter
       for (const x of [21.0, 27.6, 34.2, 40.8, 47.4, 53.6]) {
         for (const z of [-12.9, 8.9]) {
@@ -59,7 +60,7 @@ export function createInteractiveProps(levelId, interactions) {
       box('#5e8f8a', 51.2, 1.15, 5.5, 2.8, 2.3, 2.4)
       box(cream, 51.2, 2.38, 5.5, 3.05, 0.18, 2.65)
       box(coral, 51.2, 2.62, 5.5, 3.2, 0.22, 2.8, 0.08)
-      box('#416972', 49.78, 1.35, 5.5, 0.08, 0.9, 1.05)
+      box(glass('#416972'), 49.78, 1.35, 5.5, 0.08, 0.9, 1.05)
       box(gold, 50.1, 0.32, 3.85, 0.72, 0.55, 0.62)
       box(coral, 50.7, 0.32, 3.75, 0.58, 0.48, 0.56)
       tube(wood, 53.2, 1.65, -12.3, 0.06, 0.08, 3.2)
@@ -72,7 +73,7 @@ export function createInteractiveProps(levelId, interactions) {
       box(cream, 0, 0.82, 0, 2.36, 0.14, 5.26)
       box('#3a6168', 0, 1.48, -0.35, 1.55, 1.25, 2.1)
       box(cream, 0, 2.15, -0.35, 1.72, 0.16, 2.28)
-      box('#7bb8c2', 0, 1.66, 0.72, 1.18, 0.55, 0.08)
+      box(glass('#7bb8c2'), 0, 1.66, 0.72, 1.18, 0.55, 0.08)
       tube(gold, 0, 2.75, -0.7, 0.24, 0.28, 1.15)
       tube(ink, 0, 3.35, -0.7, 0.26, 0.26, 0.22)
       for (const s of [-1, 1]) globe(ink, s * 1.16, 0.42, 0.9, 0.16, 0.24, 0.32)
@@ -82,8 +83,8 @@ export function createInteractiveProps(levelId, interactions) {
     // West Quarry & Fun Pier emerging cleanly from the western shoreline (x: -54..-20, z: -14..9)
     addProp('West Quarry Fun Deck', 0, 0, ({ box, tube, flag }) => {
       box(wood, -37.0, -0.23, -2.5, 34.4, 0.32, 23.4)
-      for (let i = 0; i < 68; i++) box(i % 4 ? deck : '#bc9a73', -53.9 + i * 0.502, -0.052, -2.5, 0.47, 0.12, 23.2)
-      box('#926a48', -19.9, 0.012, -2.5, 0.34, 0.08, 23.3)
+      for (let i = 0; i < 68; i++) box(i % 4 ? deck : timber('#bc9a73'), -53.9 + i * 0.502, -0.052, -2.5, 0.47, 0.12, 23.2)
+      box(timber('#926a48'), -19.9, 0.012, -2.5, 0.34, 0.08, 23.3)
       for (const x of [-53.6, -47.0, -40.4, -33.8, -27.2, -20.8]) {
         for (const z of [-13.9, 8.9]) {
           tube(wood, x, -0.62, z, 0.2, 0.25, 2.9)
@@ -170,19 +171,32 @@ export function createInteractiveProps(levelId, interactions) {
     g.position.set(w.x, 0, w.z)
     g.rotation.y = w.yaw
     root.add(g)
-    addProp('Vehicle wash frame', 0, 0, ({ box, tube, globe }) => {
+    addProp('Vehicle wash frame', 0, 0, ({ box, tube, globe, hoop }) => {
       // Base curbs
       for (const s of [-1, 1]) {
-        box('#7c8e91', s * 2.95, 0.12, 0, 0.56, 0.24, 4.6)
+        box(mineral('#7c8e91'), s * 2.95, 0.12, 0, 0.56, 0.24, 4.6)
         box(teal, s * 2.95, 2.45, 0, 0.36, 4.65, 0.46)
         box(cream, s * 2.95, 2.45, 0, 0.4, 0.52, 0.5)
+        box(ink, s * 2.95, 0.45, 0, 0.46, 0.45, 0.54)
+        box(steel, s * 2.71, 3.95, 0, 0.67, 0.22, 0.23)
+        tube(ink, s * 2.22, 0.1, 0, 0.15, 0.21, 0.18)
+        tube(teal, s * 2.22, 0.23, 0, 0.14, 0.14, 0.13)
+        box(ink, s * 1.83, 0.03, 0, 0.42, 0.02, 3.56)
+        for (let k = -7; k <= 7; k++) box(steel, s * 1.83, 0.045, k * 0.24, 0.4, 0.015, 0.13)
       }
       box(teal, 0, 4.75, 0, 6.4, 0.46, 0.7)
       box(gold, 0, 5.06, 0, 4.9, 0.26, 0.44)
+      // A bubble badge reads from either approach, above the tallest cab.
+      tube(ink, 0, 4.96, 0, 0.53, 0.53, 0.79, Math.PI / 2, 0, 0, 20)
+      for (const z of [-0.4, 0.4]) {
+        hoop(cream, -0.07, 4.89, z, 0.21, 0.042)
+        hoop('#8ce1e2', 0.19, 5.13, z, 0.1, 0.031)
+        globe(cream, -0.2, 5.21, z, 0.06, 0.06, 0.06)
+      }
       // Overhead spray nozzles
       for (let i = -3; i <= 3; i++) tube(steel, i * 0.65, 4.44, 0, 0.05, 0.08, 0.22)
       // Wet glossy floor mat with wheel guide lines
-      box('#589ea4', 0, 0.018, 0, 5.1, 0.024, 4.4)
+      box(plate('#589ea4'), 0, 0.018, 0, 5.1, 0.024, 4.4)
       for (const z of [-1.95, 1.95]) box(cream, 0, 0.032, z, 4.9, 0.01, 0.12)
       for (const s of [-1, 1]) {
         box(gold, s * 1.15, 0.034, 0, 0.12, 0.01, 4.0)
@@ -194,7 +208,7 @@ export function createInteractiveProps(levelId, interactions) {
       const brush = addProp('Wash roller brush', x, 0, ({ tube }) => {
         tube(steel, 0, 2.3, 0, 0.09, 0.09, 4.3)
         for (let k = 0; k < 10; k++) {
-          tube(k % 2 ? '#61c4cc' : cream, 0, 0.62 + k * 0.35, 0, 0.4, 0.4, 0.3, 0, 0, 0, 10)
+          tube(bristles(k % 2 ? '#44bacc' : cream), 0, 0.62 + k * 0.35, 0, 0.4, 0.4, 0.3, 0, 0, 0, 10)
         }
       }, 0, g)
       return brush
@@ -202,7 +216,7 @@ export function createInteractiveProps(levelId, interactions) {
     const topBrush = addProp('Top wash roller', 0, 0, ({ tube }) => {
       tube(steel, 0, 0, 0, 0.08, 0.08, 4.5, 0, 0, Math.PI / 2)
       for (let k = -5; k <= 5; k++) {
-        tube(k % 2 ? '#61c4cc' : cream, k * 0.36, 0, 0, 0.32, 0.32, 0.3, 0, 0, Math.PI / 2, 10)
+        tube(bristles(k % 2 ? '#44bacc' : cream), k * 0.36, 0, 0, 0.32, 0.32, 0.3, 0, 0, Math.PI / 2, 10)
       }
     }, 0, g)
     topBrush.position.y = 3.95
@@ -222,22 +236,26 @@ export function createInteractiveProps(levelId, interactions) {
         for (let k = -3; k <= 3; k++) box(ink, side * 2.28, 0.145, k * 0.7, 0.29, 0.014, 0.24)
       }
       // Tall analog scale tower on the side
-      box(steel, 2.95, 1.55, 0, 0.56, 3.1, 0.56)
-      box(cream, 2.95, 3.15, 0, 1.38, 1.38, 0.42)
+      box(mineral('#889896'), 2.95, 0.13, 0, 0.84, 0.26, 0.9)
+      box(steel, 2.95, 1.35, 0, 0.47, 2.45, 0.42)
+      for (const y of [0.43, 2.33]) box(gold, 2.95, y, 0, 0.52, 0.14, 0.49)
+      tube(ink, 2.95, 3.15, 0, 0.73, 0.73, 0.38, Math.PI / 2, 0, 0, 24)
+      tube(cream, 2.95, 3.15, 0, 0.61, 0.61, 0.42, Math.PI / 2, 0, 0, 24)
       hoop(coral, 2.95, 3.15, 0.22, 0.58, 0.065)
       hoop(coral, 2.95, 3.15, -0.22, 0.58, 0.065)
       // Tick marks around dial face
-      for (let i = 0; i <= 8; i++) {
-        const a = Math.PI * 0.85 - (i / 8) * Math.PI * 1.35
-        box(ink, 2.95 + Math.cos(a) * 0.46, 3.15 + Math.sin(a) * 0.46, 0.23, 0.09, 0.04, 0.02, 0, 0, a)
-        box(ink, 2.95 + Math.cos(a) * 0.46, 3.15 + Math.sin(a) * 0.46, -0.23, 0.09, 0.04, 0.02, 0, 0, a)
+      for (let i = 0; i <= 16; i++) {
+        const a = Math.PI * 0.85 - (i / 16) * Math.PI * 1.35
+        const tint = i > 13 ? coral : i < 5 ? teal : ink
+        box(tint, 2.95 + Math.cos(a) * 0.46, 3.15 + Math.sin(a) * 0.46,
+          0, i % 2 ? 0.054 : 0.11, i % 2 ? 0.026 : 0.045, 0.438, 0, 0, a)
       }
       tube(steel, 2.95, 4.08, 0, 0.05, 0.06, 0.55)
       globe(gold, 2.95, 4.42, 0, 0.17, 0.17, 0.17)
     }, 0, g, s.id)
     const deck = addProp('Weighbridge steel deck', 0, 0, ({ box }) => {
-      box('#5d6e73', 0, 0.06, 0, 4.15, 0.12, 4.9)
-      for (let i = -3; i <= 3; i++) box('#788a8f', 0, 0.125, i * 0.65, 3.85, 0.016, 0.28)
+      box(metal('#5d6e73'), 0, 0.06, 0, 4.15, 0.12, 4.9)
+      for (let i = -3; i <= 3; i++) box(plate('#788a8f'), 0, 0.125, i * 0.65, 3.85, 0.016, 0.28)
     }, 0, g)
     const needle = new THREE.Group()
     needle.position.set(2.95, 3.15, 0)
@@ -270,7 +288,7 @@ export function createInteractiveProps(levelId, interactions) {
       const z = -((xylo.keys - 1) * spacing) / 2 + i * spacing
       const width = 4.1 - i * 0.12
       const key = addProp('Musical plank ' + i, 0, z, ({ box, globe }) => {
-        box(xyloColors[i % xyloColors.length], 0, 0.085, 0, width, 0.095, 0.72)
+        box(timber(xyloColors[i % xyloColors.length]), 0, 0.085, 0, width, 0.095, 0.72)
         for (const side of [-1, 1]) globe(gold, side * (width * 0.42), 0.135, 0, 0.07, 0.035, 0.07)
       }, 0, g)
       return key
@@ -285,14 +303,14 @@ export function createInteractiveProps(levelId, interactions) {
     g.rotation.y = gate.yaw
     root.add(g)
     addProp('Boom gate housing', 0, 0, ({ box, tube }) => {
-      box('#7d8784', -2.55, 0.12, 0, 0.85, 0.24, 0.85)
+      box(mineral('#7d8784'), -2.55, 0.12, 0, 0.85, 0.24, 0.85)
       box(gold, -2.55, 0.82, 0, 0.54, 1.24, 0.54)
       box(ink, -2.55, 1.48, 0, 0.62, 0.16, 0.62)
       // Catch post on the opposite side + flanking bollard curbs to ground the gate visually
       tube(steel, 2.55, 0.58, 0, 0.08, 0.1, 1.16)
       box(gold, 2.55, 1.18, 0, 0.24, 0.14, 0.24)
       for (const s of [-1, 1]) {
-        box('#8a928e', s * 3.35, 0.1, 0, 1.35, 0.2, 0.54)
+        box(mineral('#8a928e'), s * 3.35, 0.1, 0, 1.35, 0.2, 0.54)
         tube(coral, s * 3.75, 0.52, 0, 0.11, 0.12, 0.84)
         tube(cream, s * 3.75, 0.7, 0, 0.116, 0.116, 0.16)
       }
@@ -321,7 +339,7 @@ export function createInteractiveProps(levelId, interactions) {
     if (arch.kind === 'cowbell') {
       addProp('Alpine cowbell arch', 0, 0, ({ box, tube, beam, flag }) => {
         for (const s of [-1, 1]) {
-          box('#7a7d78', s * 2.65, 0.2, 0, 0.68, 0.4, 0.68)
+          box(mineral('#7a7d78'), s * 2.65, 0.2, 0, 0.68, 0.4, 0.68)
           box(wood, s * 2.65, 2.45, 0, 0.34, 4.4, 0.34)
           beam(plank, [s * 2.5, 3.2, 0], [s * 1.45, 4.45, 0], 0.11)
         }
@@ -336,7 +354,7 @@ export function createInteractiveProps(levelId, interactions) {
         g.add(pivot)
         addProp('Brass alpine cowbell', 0, 0, ({ box, tube, globe }) => {
           box(coral, 0, -0.18, 0, 0.16, 0.36, 0.08)
-          tube(gold, 0, -0.56, 0, 0.18, 0.31, 0.48, 0, 0, 0, 10)
+          tube(metal(gold), 0, -0.56, 0, 0.18, 0.31, 0.48, 0, 0, 0, 10)
           globe(ink, 0, -0.82, 0, 0.09, 0.09, 0.09)
         }, 0, pivot)
         return pivot
@@ -359,7 +377,7 @@ export function createInteractiveProps(levelId, interactions) {
           const slopeAngle = Math.atan2(hNext - hPrev, segLen)
           // Solid underside support + sloped plank top
           box(wood, 0, h * 0.45, z, 4.3, h * 0.9, segLen * 0.96)
-          box(i % 2 ? plank : '#d6a674', 0, h, z, 4.36, 0.055, segLen * 1.06, -slopeAngle)
+          box(i % 2 ? plank : timber('#d6a674'), 0, h, z, 4.36, 0.055, segLen * 1.06, -slopeAngle)
           // Raised side timber curbs following the ramp contour
           for (const s of [-1, 1]) {
             box(coral, s * 2.16, h + 0.08, z, 0.14, 0.14, segLen * 1.05, -slopeAngle)
@@ -385,58 +403,63 @@ export function createInteractiveProps(levelId, interactions) {
   })
 
   // 6. Knockable Cones & Barrels
-  const coneTemplate = createPaintedProp('Knockable traffic cone', ({ box, tube }) => {
-    box('#6a5b4f', 0, 0.055, 0, 0.56, 0.11, 0.56)
-    tube('#ef7a3c', 0, 0.32, 0, 0.12, 0.24, 0.44)
-    tube(cream, 0, 0.44, 0, 0.095, 0.14, 0.13)
-    tube('#ef7a3c', 0, 0.61, 0, 0.048, 0.098, 0.22)
+  const coneTemplate = () => createPaintedProp('Knockable traffic cone', ({ box, shape }) => {
+    box('#374449', 0, 0.044, 0, 0.56, 0.088, 0.56)
+    box('#5a5850', 0, 0.092, 0, 0.515, 0.035, 0.515)
+    const shell = trafficCone()
+    shape(shell, '#ffffff', 0, 0, 0)
+    shell.dispose()
   })
-  const barrelTemplate = createPaintedProp('Knockable worksite barrel', ({ tube }) => {
-    tube(coral, 0, 0.48, 0, 0.34, 0.34, 0.96, 0, 0, 0, 14)
-    tube(cream, 0, 0.48, 0, 0.352, 0.352, 0.26, 0, 0, 0, 14)
-    for (const y of [0.06, 0.92]) tube(ink, 0, y, 0, 0.36, 0.36, 0.07, 0, 0, 0, 14)
+  const barrelTemplate = () => createPaintedProp('Knockable worksite barrel', ({ shape, tube }) => {
+    const shell = turnedShell([
+      [0, 0.01, ink], [0.35, 0.01, ink], [0.36, 0.03, ink], [0.36, 0.08, ink],
+      [0.33, 0.09, '#a73629'], [0.33, 0.27, coral], [0.35, 0.29, '#ff926b'],
+      [0.35, 0.32, coral], [0.33, 0.34, '#ab4934'], [0.33, 0.36, coral],
+      [0.331, 0.362, cream], [0.331, 0.598, cream], [0.33, 0.60, coral],
+      [0.33, 0.62, '#af402f'], [0.35, 0.64, coral], [0.35, 0.67, '#ff926b'],
+      [0.33, 0.69, coral], [0.33, 0.88, coral], [0.36, 0.89, ink], [0.36, 0.94, ink],
+      [0.345, 0.96, '#607478'], [0.32, 0.96, ink], [0.31, 0.93, '#a24432'], [0, 0.93, coral],
+    ])
+    shape(shell, '#ffffff', 0, 0, 0)
+    shell.dispose()
+    tube(steel, 0.16, 0.938, 0, 0.074, 0.082, 0.022)
+    tube(ink, 0.16, 0.95, 0, 0.047, 0.047, 0.019, 0, 0, 0, 6)
   })
-  disposables.push(coneTemplate.geometry, barrelTemplate.geometry)
-  const knockableRigs = interactions.state.knockables.map(k => {
-    const holder = new THREE.Group()
-    holder.position.set(k.x, 0, k.z)
-    const inner = (k.kind === 'barrel' ? barrelTemplate : coneTemplate).clone()
-    holder.add(inner)
-    root.add(holder)
-    return { data: k, holder, inner }
-  })
+  const knockableRigs = []
+  for (const kind of ['cone', 'barrel']) {
+    const items = interactions.state.knockables.filter(k => k.kind === kind)
+    if (!items.length) continue
+    const prop = kind === 'cone' ? coneTemplate() : barrelTemplate()
+    const batch = new THREE.InstancedMesh(prop.geometry, prop.material, items.length)
+    batch.name = prop.name
+    batch.castShadow = batch.receiveShadow = true
+    root.add(batch)
+    disposables.push(batch)
+    knockableRigs.push({ items, batch, radius: kind === 'cone' ? 0.28 : 0.36, moving: true })
+  }
 
   // 7. Pushable Rolling Toys
   const toyRigs = interactions.state.toys.map(t => {
     let mesh
     if (t.kind === 'ball') {
-      const shell = new THREE.SphereGeometry(t.radius, 30, 18).toNonIndexed()
-      const pts = shell.attributes.position
-      const colors = []
-      const stripes = ['#eb6d52', '#fff2d0', '#40ada7', '#fff2d0', '#f4be48', '#fff2d0']
-      for (let i = 0; i < pts.count; i += 3) {
-        const a = Math.atan2(pts.getZ(i) + pts.getZ(i + 1) + pts.getZ(i + 2), pts.getX(i) + pts.getX(i + 1) + pts.getX(i + 2))
-        const panel = Math.floor((a / TAU + 1) * stripes.length) % stripes.length
-        const col = new THREE.Color(Math.abs(pts.getY(i + 1)) > t.radius * 0.94 ? '#ffe4aa' : stripes[panel])
-        for (let j = 0; j < 3; j++) colors.push(col.r, col.g, col.b)
-      }
-      shell.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 })
-      mesh = new THREE.Mesh(shell, mat)
-      mesh.castShadow = mesh.receiveShadow = true
-      disposables.push(shell, mat)
+      mesh = stripedBall(t.radius)
     } else if (t.kind === 'hay') {
       mesh = createPaintedProp('Rolling hay bale', ({ tube }) => {
-        tube('#d8ab54', 0, 0, 0, t.radius, t.radius, 1.35, 0, 0, Math.PI / 2, 16)
-        tube('#b8893c', 0, 0, 0, t.radius * 0.82, t.radius * 0.82, 1.37, 0, 0, Math.PI / 2, 14)
-        for (const x of [-0.38, 0.38]) tube('#8f6841', x, 0, 0, t.radius + 0.018, t.radius + 0.018, 0.07, 0, 0, Math.PI / 2, 16)
+        tube(straw('#d8ab54'), 0, 0, 0, t.radius, t.radius, 1.35, 0, 0, Math.PI / 2, 20)
+        tube(straw('#ce9849'), 0, 0, 0, t.radius * 0.88, t.radius * 0.88, 1.37, 0, 0, Math.PI / 2, 20)
+        for (const x of [-0.38, 0.38]) tube(fabric('#8f6841'), x, 0, 0, t.radius + 0.014, t.radius + 0.014, 0.061, 0, 0, Math.PI / 2, 20)
       })
     } else if (t.kind === 'spool') {
       mesh = createPaintedProp('Wooden cable spool', ({ tube }) => {
-        tube('#c97f42', 0, 0, 0, t.radius * 0.62, t.radius * 0.62, 1.0, 0, 0, Math.PI / 2, 14)
+        tube(cable('#c97f42'), 0, 0, 0, t.radius * 0.62, t.radius * 0.62, 1.0, 0, 0, Math.PI / 2, 14)
         for (const x of [-0.46, 0.46]) {
           tube(plank, x, 0, 0, t.radius, t.radius, 0.12, 0, 0, Math.PI / 2, 16)
-          tube(ink, x, 0, 0, 0.16, 0.16, 0.14, 0, 0, Math.PI / 2, 10)
+          tube(steel, x, 0, 0, 0.225, 0.225, 0.144, 0, 0, Math.PI / 2, 12)
+          tube(ink, x, 0, 0, 0.136, 0.136, 0.15, 0, 0, Math.PI / 2)
+          for (let i = 0; i < 6; i++) {
+            const a = i * TAU / 6
+            tube(steel, x, 0.4 * Math.cos(a), 0.4 * Math.sin(a), 0.041, 0.041, 0.148, 0, 0, Math.PI / 2, 6)
+          }
         }
       })
     } else {
@@ -459,23 +482,42 @@ export function createInteractiveProps(levelId, interactions) {
       root.add(g)
       // Base platform
       addProp('Carousel deck', 0, 0, ({ tube, box }) => {
-        tube('#9b6b49', 0, 0.18, 0, 3.65, 3.85, 0.36, 0, 0, 0, 20)
-        tube(cream, 0, 0.4, 0, 3.45, 3.55, 0.12, 0, 0, 0, 20)
-        tube(gold, 0, 2.55, 0, 0.48, 0.58, 4.3, 0, 0, 0, 12)
+        tube(teal, 0, 0.18, 0, 3.65, 3.85, 0.36, 0, 0, 0, 32)
+        tube(metal(gold), 0, 0.32, 0, 3.73, 3.76, 0.08, 0, 0, 0, 32)
+        tube(timber('#f5ca91'), 0, 0.4, 0, 3.56, 3.64, 0.12, 0, 0, 0, 32)
+        tube(teal, 0, 2.63, 0, 0.7, 0.7, 4.4, 0, 0, 0, 12)
+        for (const y of [0.61, 4.38]) {
+          tube(coral, 0, y, 0, 0.85, 0.85, 0.3)
+          tube(metal(gold), 0, y, 0, 0.88, 0.88, 0.095)
+        }
+        for (let i = 0; i < 12; i++) {
+          const a = i * TAU / 12
+          box(cream, 0.69 * Math.cos(a), 2.5, 0.69 * Math.sin(a), 0.12, 3.52, 0.09, 0, -a)
+        }
       }, 0, g, l.id)
       const spinner = new THREE.Group()
       g.add(spinner)
       // Striped canopy roof
-      const canopy = addProp('Carousel canopy', 0, 0, ({ tube, face, globe }) => {
+      addProp('Carousel canopy', 0, 0, ({ box, tube, face, globe }) => {
         for (let i = 0; i < 12; i++) {
           const a = (i / 12) * TAU, b = ((i + 1) / 12) * TAU
           const pA = [3.7 * Math.cos(a), 4.4, 3.7 * Math.sin(a)]
           const pB = [3.7 * Math.cos(b), 4.4, 3.7 * Math.sin(b)]
           const tint = i % 2 ? coral : cream
-          face(tint, [0, 6.0, 0], pB, pA)
-          face(tint, [0, 6.0, 0], pA, pB)
-          globe(i % 2 ? gold : cream, 3.55 * Math.cos((a + b) / 2), 4.3, 3.55 * Math.sin((a + b) / 2), 0.14, 0.14, 0.14)
+          face(fabric(tint), [0, 6.0, 0], pB, pA)
+          face(fabric(tint), [0, 6.0, 0], pA, pB)
+          const mid = (a + b) / 2
+          box(teal, 3.55 * Math.cos(mid), 4.26, 3.55 * Math.sin(mid), 0.11, 0.33, 1.91, 0, -mid)
+          box(gold, 3.56 * Math.cos(mid), 4.1, 3.56 * Math.sin(mid), 0.13, 0.067, 1.91, 0, -mid)
+          globe(cream, 3.63 * Math.cos(mid), 4.27, 3.63 * Math.sin(mid), 0.11, 0.11, 0.11)
+          // The six poles turn with the roof. Only the horses move independently.
+          if (i % 2 === 0) {
+            const x = 2.35 * Math.cos(a), z = 2.35 * Math.sin(a)
+            tube(metal(gold), x, 2.6, z, 0.055, 0.055, 4.45, 0, 0, 0, 8)
+            for (const y of [0.54, 4.72]) tube(metal(gold), x, y, z, 0.125, 0.125, 0.16, 0, 0, 0, 8)
+          }
         }
+        tube(teal, 0, 4.73, 0, 2.57, 2.6, 0.17, 0, 0, 0, 24)
         tube(gold, 0, 6.35, 0, 0.06, 0.12, 0.75)
         globe(coral, 0, 6.82, 0, 0.25, 0.25, 0.25)
       }, 0, spinner, l.id)
@@ -485,17 +527,28 @@ export function createInteractiveProps(levelId, interactions) {
         const a = (i / 6) * TAU
         const pole = new THREE.Group()
         pole.position.set(2.35 * Math.cos(a), 0, 2.35 * Math.sin(a))
-        pole.rotation.y = -a
+        pole.rotation.y = Math.PI - a
         spinner.add(pole)
-        addProp('Carousel brass pole', 0, 0, ({ tube }) => {
-          tube(gold, 0, 2.4, 0, 0.055, 0.055, 4.1)
-        }, 0, pole)
-        const horse = addProp('Carousel horse', 0, 0, ({ box, globe }) => {
-          box(tint, 0, 0, 0, 0.42, 0.46, 0.96)
-          box(coral, 0, 0.22, -0.04, 0.45, 0.12, 0.34)
-          box(tint, 0, 0.35, 0.38, 0.26, 0.46, 0.26, 0.32)
-          globe(tint, 0, 0.58, 0.56, 0.16, 0.15, 0.26)
-          for (const z of [-0.32, 0.32]) for (const x of [-0.14, 0.14]) box(tint, x, -0.34, z, 0.09, 0.38, 0.09)
+        const horse = addProp('Carousel horse', 0, 0, ({ box, globe, tube }) => {
+          const mane = '#653e38'
+          globe(tint, 0, 0, 0, 0.235, 0.26, 0.55)
+          globe(i % 2 ? teal : coral, 0, 0.12, -0.05, 0.244, 0.174, 0.285)
+          globe(mane, 0, 0.3, -0.05, 0.2, 0.065, 0.225)
+          tube(tint, 0, 0.32, 0.38, 0.146, 0.22, 0.6, 0.38, 0, 0, 8)
+          globe(mane, 0, 0.44, 0.277, 0.113, 0.31, 0.103, 0.42)
+          globe(mane, 0, -0.085, -0.55, 0.095, 0.32, 0.11, 0.52)
+          globe(tint, 0, 0.6, 0.55, 0.178, 0.18, 0.26, 0.28)
+          globe(cream, 0, 0.54, 0.74, 0.134, 0.115, 0.14)
+          for (const side of [-1, 1]) {
+            tube(tint, side * 0.1, 0.78, 0.47, 0.014, 0.068, 0.19, -0.21, 0, -side * 0.19, 6)
+            globe(ink, side * 0.154, 0.642, 0.616, 0.028, 0.042, 0.04)
+            for (const end of [-1, 1]) {
+              const pitch = end * (0.32 + side * 0.29)
+              box(tint, side * 0.132, -0.287, end * 0.369, 0.114, 0.422, 0.125, -pitch)
+              box(mane, side * 0.132, -0.287 - 0.22 * Math.cos(pitch),
+                end * 0.369 + 0.22 * Math.sin(pitch), 0.13, 0.105, 0.158, -pitch)
+            }
+          }
         }, 0, pole, l.id)
         horse.position.y = 1.65
         return horse
@@ -506,11 +559,11 @@ export function createInteractiveProps(levelId, interactions) {
       g.position.set(l.x, 0, l.z)
       root.add(g)
       addProp('Town square fountain', 0, 0, ({ tube, hoop }) => {
-        tube('#c7beab', 0, 0.4, 0, 2.65, 2.85, 0.8, 0, 0, 0, 20)
+        tube(mineral('#c7beab'), 0, 0.4, 0, 2.65, 2.85, 0.8, 0, 0, 0, 20)
         tube('#5bc1cb', 0, 0.68, 0, 2.35, 2.35, 0.18, 0, 0, 0, 20)
-        hoop('#ded6c3', 0, 0.82, 0, 2.52, 0.18, Math.PI / 2)
-        tube('#c2b9a5', 0, 1.35, 0, 0.45, 0.62, 1.35, 0, 0, 0, 14)
-        tube('#d3cbb8', 0, 2.02, 0, 1.35, 0.55, 0.36, 0, 0, 0, 16)
+        hoop(mineral('#ded6c3'), 0, 0.82, 0, 2.52, 0.18, Math.PI / 2)
+        tube(mineral('#c2b9a5'), 0, 1.35, 0, 0.45, 0.62, 1.35, 0, 0, 0, 14)
+        tube(mineral('#d3cbb8'), 0, 2.02, 0, 1.35, 0.55, 0.36, 0, 0, 0, 16)
         tube('#6ed0d8', 0, 2.18, 0, 1.15, 1.15, 0.08, 0, 0, 0, 16)
         tube(gold, 0, 2.55, 0, 0.12, 0.18, 0.68, 0, 0, 0, 10)
       }, 0, g, l.id)
@@ -534,8 +587,8 @@ export function createInteractiveProps(levelId, interactions) {
         globe('#f7fafb', 0, 1.66, 0, 0.72, 0.68, 0.72)
         globe('#ffffff', 0, 2.42, 0, 0.52, 0.5, 0.52)
         // Scarf & hat
-        tube(coral, 0, 2.08, 0, 0.48, 0.51, 0.22, 0, 0, 0, 14)
-        box(coral, 0.42, 1.82, 0.38, 0.22, 0.58, 0.12, 0.15, 0, -0.22)
+        tube(fabric(coral), 0, 2.08, 0, 0.48, 0.51, 0.22, 0, 0, 0, 14)
+        box(fabric(coral), 0.42, 1.82, 0.38, 0.22, 0.58, 0.12, 0.15, 0, -0.22)
         tube(ink, 0, 2.86, 0, 0.62, 0.62, 0.09, 0, 0, 0, 14)
         tube(ink, 0, 3.22, 0, 0.4, 0.44, 0.64, 0, 0, 0, 14)
         tube(gold, 0, 2.95, 0, 0.445, 0.45, 0.1, 0, 0, 0, 14)
@@ -549,8 +602,8 @@ export function createInteractiveProps(levelId, interactions) {
         pivot.position.set(side * 0.62, 1.76, 0)
         body.add(pivot)
         addProp('Snowman twig arm', 0, 0, ({ beam }) => {
-          beam('#7b573c', [0, 0, 0], [side * 0.95, 0.35, 0], 0.055)
-          beam('#7b573c', [side * 0.65, 0.24, 0], [side * 0.85, 0.56, 0.08], 0.035)
+          beam(timber('#7b573c'), [0, 0, 0], [side * 0.95, 0.35, 0], 0.055)
+          beam(timber('#7b573c'), [side * 0.65, 0.24, 0], [side * 0.85, 0.56, 0.08], 0.035)
         }, 0, pivot)
         return { pivot, side }
       })
@@ -594,7 +647,7 @@ export function createInteractiveProps(levelId, interactions) {
       g.position.set(l.x, 0, l.z)
       root.add(g)
       addProp('Marsh picnic gazebo', 0, 0, ({ tube, box, face }) => {
-        tube('#a8805a', 0, 0.16, 0, 2.35, 2.5, 0.32, 0, 0, 0, 8)
+        tube(timber('#a8805a'), 0, 0.16, 0, 2.35, 2.5, 0.32, 0, 0, 0, 8)
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * TAU
           tube(wood, 1.95 * Math.cos(a), 1.45, 1.95 * Math.sin(a), 0.09, 0.11, 2.5)
@@ -641,7 +694,7 @@ export function createInteractiveProps(levelId, interactions) {
       g.rotation.y = Math.PI / 2
       root.add(g)
       addProp('Airport fire station', 0, 0, ({ box, tube }) => {
-        box('#c95848', 0, 1.75, 0, 4.6, 3.5, 3.8)
+        box(brick('#c95848'), 0, 1.75, 0, 4.6, 3.5, 3.8)
         box(cream, 0, 3.6, 0, 4.88, 0.26, 4.1)
         box('#4a626a', 0, 1.35, 1.94, 3.1, 2.45, 0.08)
         for (let k = 0; k < 5; k++) box(cream, 0, 0.4 + k * 0.48, 1.99, 2.95, 0.12, 0.04)
@@ -720,6 +773,7 @@ export function createInteractiveProps(levelId, interactions) {
   })
 
   const dummy = new THREE.Object3D()
+  const pose = new THREE.Object3D()
 
   function update(time, dt) {
     if (tugboat) {
@@ -765,11 +819,21 @@ export function createInteractiveProps(levelId, interactions) {
       }
     }
 
-    // Knockables
-    for (const { data, holder, inner } of knockableRigs) {
-      holder.position.set(data.x, 0, data.z)
-      holder.rotation.y = data.fallDir
-      inner.rotation.x = data.tilt
+    // Upload each bowling set once at rest, while it falls, and once on reset.
+    for (const rig of knockableRigs) {
+      const { batch, items, radius } = rig
+      const moving = items.some(item => item.knocked)
+      if (!moving && !rig.moving) continue
+      rig.moving = moving
+      for (let i = 0; i < items.length; i++) {
+        const k = items[i]
+        pose.position.set(k.x, radius * Math.sin(k.tilt), k.z)
+        pose.rotation.set(k.tilt, k.fallDir, 0, 'YXZ')
+        pose.updateMatrix()
+        batch.setMatrixAt(i, pose.matrix)
+      }
+      batch.instanceMatrix.needsUpdate = true
+      batch.computeBoundingSphere()
     }
 
     // Pushable rolling toys
