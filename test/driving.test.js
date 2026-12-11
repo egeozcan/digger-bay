@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Matrix4, PerspectiveCamera, Vector3 } from 'three'
+import { Matrix4, PerspectiveCamera, Raycaster, Vector3 } from 'three'
 import { createGame } from '../src/game.js'
 import { createChaseCamera } from '../src/chase-camera.js'
 import { createVehicle } from '../src/vehicles.js'
@@ -168,5 +168,64 @@ test('dragging to a high view frames both the cab and a distant task ring', () =
       const screen = new Vector3(p.x, 0, p.z).project(camera)
       assert.ok(Math.abs(screen.x) < 0.9 && Math.abs(screen.y) < 0.8)
     }
+  }
+})
+
+test('a new parking ring eases into view alongside the cab on wide and tall screens', () => {
+  const truck = { type: 'truck', x: 0, z: 0, yaw: 0, speed: 0 }
+  const fleet = { truck }
+  for (const aspect of [390 / 844, 1.6]) {
+    const camera = new PerspectiveCamera(42, aspect, 0.13, 230)
+    const chase = createChaseCamera(camera)
+    chase.resize(aspect)
+    const tick = (ring, frames) => {
+      for (let i = 0; i < frames; i++) chase.update(truck, 1 / 60, 0, fleet, null, false, ring && { ...ring })
+      camera.updateMatrixWorld()
+    }
+    tick(null, 1)
+    const chasePosition = camera.position.clone()
+    for (const ring of [{ x: 17, z: -6, parking: true }, { x: -9, z: -16, parking: true }]) {
+      const before = camera.position.clone()
+      tick(ring, 1)
+      assert.ok(camera.position.distanceTo(before) < 1, 'revealing a new ring starts gently')
+      tick(ring, 90)
+      for (const [x, z] of [[0, 0], [1.55, 0], [-1.55, 0], [0, 1.55], [0, -1.55]]) {
+        const p = new Vector3(ring.x + x, 0.07, ring.z + z).project(camera)
+        assert.ok(Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.8 && Math.abs(p.z) < 1)
+      }
+      const cab = new Vector3(truck.x, 1.65, truck.z).project(camera)
+      assert.ok(Math.abs(cab.x) < 0.85 && Math.abs(cab.y) < 0.8 && Math.abs(cab.z) < 1)
+
+      chase.orbit(1.7, -0.8)
+      tick(ring, 180)
+      const manual = camera.position.clone()
+      tick(ring, 60)
+      assert.ok(camera.position.distanceTo(manual) < 0.01, 'the same ring respects a parked manual view')
+    }
+    chase.recenter()
+    tick(null, 180)
+    assert.ok(camera.position.distanceTo(chasePosition) < 0.05)
+  }
+})
+
+test('the first scoop ring can be tapped past the excavator bucket', () => {
+  const game = createGame({}, 'sandpit')
+  game.select('excavator')
+  const vehicle = game.fleet.excavator, ring = game.marker()
+  const rig = createVehicle(vehicle.type)
+  rig.root.position.set(vehicle.x, 0, vehicle.z)
+  rig.root.rotation.y = vehicle.yaw
+  rig.update({ time: 0 })
+  rig.root.updateMatrixWorld()
+  const meshes = []
+  rig.root.traverseVisible(node => { if (node.isMesh && node.material.depthWrite) meshes.push(node) })
+  for (const aspect of [390 / 844, 1.6]) {
+    const camera = new PerspectiveCamera()
+    const chase = createChaseCamera(camera)
+    chase.resize(aspect)
+    for (let i = 0; i < 90; i++) chase.update(vehicle, 1 / 60, 0, game.fleet, null, false, ring)
+    const toRing = new Vector3(ring.x, ring.y, ring.z).sub(camera.position)
+    const ray = new Raycaster(camera.position, toRing.clone().normalize(), 0, toRing.length())
+    assert.equal(ray.intersectObjects(meshes, false).length, 0)
   }
 })

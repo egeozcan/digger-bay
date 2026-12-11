@@ -423,8 +423,8 @@ export function createWorld(scene, sandMap) {
       }
       return height
     }
-    const bridgeSurface = projects.groundHeight(x, z)
-    if (bridgeSurface !== undefined) return bridgeSurface
+    const projectSurface = projects.groundHeight(x, z)
+    if (projectSurface !== undefined) return projectSurface
     for (const pit of pits) {
       const dx = x - pit.x,
         dz = z - pit.z

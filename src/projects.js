@@ -183,10 +183,11 @@ export function createProjects(scene) {
       stone(gravel[i % 4], x, y, z, size * 1.47, size * 0.74, size, angle)
     }
   })
+  const roadWidth = 3.28, sectionLength = 3.298, pavementHeight = 0.154
   const pavement = model('Freshly paved road with lane markings', ({ box }) => {
-    box('#746f62', 0, 0.054, 0, 3.55, 0.105, 3.298)
-    box('#4f6269', 0, 0.117, 0, 3.28, 0.074, 3.298)
-    for (const x of [-1.42, 1.42]) box('#f3e7c7', x, 0.162, 0, 0.082, 0.014, 3.298)
+    box('#746f62', 0, 0.054, 0, 3.55, 0.105, sectionLength)
+    box('#4f6269', 0, pavementHeight - 0.037, 0, roadWidth, 0.074, sectionLength)
+    for (const x of [-1.42, 1.42]) box('#f3e7c7', x, 0.162, 0, 0.082, 0.014, sectionLength)
     box('#f7cd6b', 0, 0.164, 0, 0.105, 0.017, 1.23)
     for (let i = 0; i < 22; i++) {
       const x = Math.sin(i * 2.39) * 1.48,
@@ -335,6 +336,12 @@ export function createProjects(scene) {
   bridge.add(sleepers)
   let spanInstalled = false
   function groundHeight(x, z) {
+    if (road.visible) {
+      for (const { asphalt, segment } of sections) {
+        if (asphalt.visible && Math.abs(x - segment.position.x) <= roadWidth / 2 &&
+            Math.abs(z - segment.position.z) <= sectionLength / 2) return pavementHeight
+      }
+    }
     if (!bridge.visible) return undefined
     const dx = Math.abs(x - crossing.position.x),
       dz = Math.abs(z - crossing.position.z)

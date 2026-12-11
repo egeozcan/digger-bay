@@ -80,6 +80,10 @@ test('scenery shows each built section, retains the completed project, and reuse
     world.setProject('road', stage, stage === 3, sites)
     assert.equal(visible('Chalk guides and gravel').length, 3 - stage)
     assert.equal(visible('Freshly paved road with lane markings').length, stage)
+    for (const [i, site] of sites.road.entries()) {
+      assert.equal(world.groundHeight(site.x, site.z) > 0.1, i < stage,
+        'parking rings follow the surface of each finished road section')
+    }
     assert.equal(visible('Rubber duck').length, 0)
   }
   world.setProject('pond', 2, true, sites)

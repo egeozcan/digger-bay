@@ -219,13 +219,13 @@ function start() {
   }
   resize()
   window.addEventListener('resize', resize)
-  function moveCamera(dt) {
+  function moveCamera(dt, marker) {
     chase.update(
       game.fleet[game.active], dt, rigs[game.active].root.position.y,
-      game.fleet, game.resultFocus, pointer?.dragging, game.marker(),
+      game.fleet, game.resultFocus, pointer?.dragging, marker,
     )
   }
-  moveCamera(0)
+  moveCamera(0, game.marker())
 
   function readInput() {
     const x =
@@ -452,7 +452,7 @@ function start() {
       particles.tick(dt, game.work, game.grains)
       sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
       sound.tool(game.work?.job.action, game.work?.progress || 0)
-      moveCamera(dt)
+      moveCamera(dt, marker)
       updateArrow()
     }
     yardRenderer.render()

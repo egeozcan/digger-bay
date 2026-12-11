@@ -18,7 +18,7 @@ Open the local address printed by Vite. A phone or tablet on the same Wi-Fi can 
 ## Play
 
 - **Drive** with the picture joystick, the arrow keys, or WASD. Up goes forward, down backs up, and left or right turns the machine, even while stopped. The chase camera follows the cab around turns. Tapping clear ground also drives there.
-- **Look around** by dragging the yard with a finger or mouse. Drag sideways to circle the vehicle and down for a higher view of the parking ring. The view stays where you leave it while parked and eases behind the vehicle when you drive.
+- **Look around** by dragging the yard with a finger or mouse. Drag sideways to circle the vehicle and down for a higher view. When a new parking ring appears, the camera tilts up to show it alongside your machine and draws closer as you approach. Your chosen angle holds while parked until you drive or the next ring appears.
 - **Switch machines** by tapping a vehicle in the yard, choosing its picture along the bottom, or pressing a number from 1 to 5.
 - **Tap Horn** for a short honk. **Tap Beacon** to switch the rotating amber roof light on or off. Each machine keeps its own beacon setting when you switch vehicles.
 - **Watch the task preview** to see the machine and tool in action. Choose its picture, then follow the translucent arrow to the parking ring. You can steer there or tap the ring to drive to it.
