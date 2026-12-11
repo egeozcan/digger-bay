@@ -55,12 +55,15 @@ export function rollBeachBall(ball, dt, sand, fleet, cargo) {
     bounce(item, width, length, length, 0)
   }
   // Keep the toy within reach of the fleet at the water's edge.
-  if (Math.abs(ball.x) > 13.4) {
-    ball.x = Math.sign(ball.x) * 13.4
+  const onJetty = z < -8.4 || (ball.z < -8.4 && Math.abs(ball.x) < 6.1)
+  const side = onJetty ? (ball.z < -18 ? 8.1 : 6.1) : 13.4
+  if (Math.abs(ball.x) > side) {
+    ball.x = Math.sign(ball.x) * side
     ball.vx = -Math.sign(ball.x) * Math.abs(ball.vx) * 0.5
   }
-  if (ball.z < -8.4 || ball.z > 15.4) {
-    ball.z = Math.max(-8.4, Math.min(15.4, ball.z))
+  const near = onJetty ? -32.3 : -8.4
+  if (ball.z < near || ball.z > 15.4) {
+    ball.z = Math.max(near, Math.min(15.4, ball.z))
     ball.vz = -Math.sign(ball.z) * Math.abs(ball.vz) * 0.5
   }
   ball.rollX += (ball.z - z) / ballRadius

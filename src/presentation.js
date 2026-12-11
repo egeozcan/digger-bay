@@ -77,12 +77,25 @@ export function createMarker(scene) {
     spark.add(mesh)
   }
   root.add(spark)
+  const flag = new THREE.Group()
+  const pin = new THREE.Mesh(new THREE.OctahedronGeometry(0.48),
+    new THREE.MeshStandardMaterial({ color: '#ffc551', emissive: '#ad6c25', emissiveIntensity: 0.34 }))
+  pin.scale.y = 1.65
+  flag.add(pin)
+  const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.061, 6, 24), gold)
+  stripe.rotation.x = Math.PI / 2
+  flag.add(stripe)
+  root.add(flag)
   scene.add(root)
   return (data, time) => {
     root.visible = Boolean(data)
     if (!data) return
     root.position.set(data.x, data.y, data.z)
-    parking.visible = Boolean(data.parking)
+    flag.visible = Boolean(data.outing)
+    flag.position.y = 3.05 + Math.sin(time * 2.8) * 0.24
+    flag.rotation.y = time * 1.55
+    spark.visible = !data.outing
+    parking.visible = Boolean(data.parking || data.outing)
     dotted.scale.setScalar(data.parking ? 1.32 : 1)
     dotted.position.y = 0.012
     dotted.visible = Boolean(data.ground)

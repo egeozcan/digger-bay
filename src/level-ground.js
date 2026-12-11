@@ -150,6 +150,23 @@ export function paintLevelGround(id, uvSize) {
       oval('#e8ece2', x + 0.2, z - 0.15, rx * 0.88, rz * 0.82, -0.35)
     }
   }
+  if (id === 'pond') {
+    const bank = [[-11, -13], [-14.7, -9], [-15.4, 2], [-14.6, 12], [-9, 17.5], [-2, 18.5], [6.8, 18.7]]
+    path('#a6ae7c', 4.8, bank)
+    path('#c9b991', 3.7, bank, true)
+    boardwalk(2.4, 16.9, 6.9, 4.3)
+  } else if (id === 'depot') {
+    const lane = [[-13.7, -14.5], [-16.5, -7], [-16.5, 12], [-13.7, 16], [-7.3, 20.7], [10, 20.7]]
+    path('#8c9594', 4.8, lane)
+    path('#ddbd66', 0.18, lane)
+    for (const z of [-12.8, 16]) {
+      path('#f0d7a1', 0.15, [[-15.5, z-1.6], [-17, z-1.6], [-17, z+1.6], [-15.5, z+1.6]])
+    }
+  } else if (id === 'bridge') {
+    path('#bbb09b', 4.2, [[14, 6], [14.9, 12], [10.5, 16.5], [0, 15.8], [-7, 17]], true)
+  } else if (id === 'road') {
+    path('#748080', 4.6, [[20, 17.8], [16, 18.8], [-16.5, 18.8], [-21, 17]])
+  }
   // Faded wheel paths lead between the work areas. All marks live in the
   // surface map so an excavation cuts through them along with the ground.
   const routes = {

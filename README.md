@@ -31,6 +31,19 @@ Open the local address printed by Vite. A phone or tablet on the same Wi-Fi can 
 - **Listen** for the bucket scraping sand, wooden pallets settling, or the crane hook catching its load. Each machine has its own motor sound. The speaker button remembers the sound setting on this browser.
 - **Pause** with the pause button or Escape. Pausing or leaving the game window quiets the worksite.
 
+## Site outings
+
+Choose the outing beside the sound button, or tap its sign in the world. You can steer yourself, tap a ground ring, or use **Drive there**. Tap the little route map to enlarge it. Leave with **×** to pick up your construction project at the same step. Each outing remembers your personal best on this browser.
+
+| Destination | Outing |
+| --- | --- |
+| Sunwheel Pier | Take the boardwalk to **Midway bell**. Time three mallet strikes to send the brass puck up to the bell. |
+| Willow Marsh | In **Duckling roundup**, whistle to three lost ducklings in any order and lead them to their nest. They use different hiding places on return visits. |
+| Tramway City | Race the **Signal sprint** street circuit. Cut across the gold arrows for a speed boost and beat your lap time. |
+| Skylark Airport | Hitch two luggage carts in **Baggage express**, tow them to the sorting shed, and unload their suitcases onto the conveyor. |
+| Summit Pass | Operate the **Skyhook drop** freight winch with the arrow keys, joystick, or hook buttons. Brake to steady the suspended crate, then drop it onto the landing pad. |
+| Free Play | Drive out onto the jetty for **Dockside football**. Push or kick the striped ball into the net from three starting positions. **Re-serve ball** sets up the current shot again. |
+
 ## Verify and build
 
 ```sh

@@ -1,4 +1,5 @@
 import './style.css'
+import { createOutingHUD } from './outing-hud.js'
 import { destinations } from './destinations.js'
 
 const machines = [
@@ -142,7 +143,7 @@ const portrait = (type) => new URL(`./portraits/${type}.webp`, import.meta.url).
 const stepLabel = (index, total) => `Step ${Math.min(index + 1, total)} of ${total}`
 const titleForSound = (muted) => (muted ? 'Turn sound on' : 'Mute sound')
 
-export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld }) {
+export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld, onOuting, onEndOuting, onWinch }) {
   const root = document.createElement('div')
   root.className = 'game-ui'
   root.innerHTML = `
@@ -166,9 +167,18 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
           <div class="preview-cue"><span class="cue-picture" aria-hidden="true"></span><span class="cue-text"></span></div>
         </div>
       </div>
+      <section class="outing-panel" hidden aria-label="Site outing">
+        <div class="outing-heading"><span class="outing-art"></span><div><span class="outing-district"></span><strong class="outing-title"></strong></div>
+          <button type="button" class="outing-exit" aria-label="Leave outing" title="Return to the project">×</button></div>
+        <div class="outing-body"><button class="map-toggle" type="button" aria-label="Resize route map" aria-expanded="false" title="Resize route map"><svg class="outing-map" aria-hidden="true"></svg><span aria-hidden="true">⤢</span></button>
+          <div class="outing-details"><span class="outing-text" role="status"></span><strong class="outing-stats"></strong><small class="outing-record" hidden></small><button class="outing-serve" type="button" hidden>Re-serve ball</button></div></div>
+        <div class="outing-meter" aria-hidden="true" hidden><span class="outing-band"></span><i class="outing-needle"></i></div>
+        <div class="winch-control" hidden><button type="button" data-winch="-1" aria-label="Move hook left">←</button><span>Move hook</span><button type="button" data-winch="1" aria-label="Move hook right">→</button></div>
+      </section>
     </header>
     <div class="route-arrow" hidden aria-hidden="true">${directionGlyph}</div>
     <div class="game-options">
+      <button class="outing-launch" type="button"></button>
       <button class="ui-square sound-toggle" type="button" aria-label="Mute sound" title="Mute sound">${icons.sound}</button>
       <button class="ui-square pause-toggle" type="button" aria-label="Pause game" title="Pause game (Esc)">${icons.pause}</button>
     </div>
@@ -248,6 +258,19 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
   const resume = find('dialog-play')
   const machineButtons = [...root.querySelectorAll('[data-machine]')]
   const levelChoices = [...dialog.querySelectorAll('.level-choice')]
+  for (const button of root.querySelectorAll('[data-winch]')) {
+    const stop = () => onWinch(0)
+    button.addEventListener('pointerdown', e => {
+      button.setPointerCapture(e.pointerId)
+      onWinch(Number(button.dataset.winch))
+    })
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(event, stop)
+    button.onclick = e => {
+      if (e.detail === 0) { onWinch(Number(button.dataset.winch)); stop() }
+    }
+  }
+  find('outing-serve').onclick = () => onAction('serve')
+  const sideTrip = createOutingHUD(root, onOuting, onEndOuting)
   let state = {}
   let pointer = null
   let celebrationTimer
@@ -376,7 +399,7 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
     }
     workButton.hidden = find('work-hint').hidden = !action
     find('empty-bucket').hidden = !state.canEmpty
-    if (action && action !== old.action) {
+    if (action && (action !== old.action || (old.outing && !state.outing))) {
       find('work-icon').innerHTML = icons[action] || icons.dig
       find('job-picto').innerHTML = action === 'next' ? icons.check : icons[action] || icons.dig
       const name = actionNames[action] || 'Go'
@@ -404,7 +427,8 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
         button.classList.toggle('suggested', reminder && suggested === id)
       })
     }
-    preview.hidden = !state.preview
+    machineButtons.forEach(button => { button.disabled = Boolean(state.outing) })
+    preview.hidden = !state.preview || Boolean(state.outing)
     if (state.preview && (!old.preview || action !== old.action || levelId !== old.levelId)) {
       const film = levelId === 'road' ? 'pave' : action
       const url = new URL(`./previews/${film}.webp`, import.meta.url)
@@ -440,6 +464,7 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
         button.title = titleForSound(muted)
       }
     }
+    sideTrip.setState(state, state.outingBest)
     if (paused !== old.paused) {
       dialog.hidden = !paused
       root.classList.toggle('is-paused', !!paused)
@@ -476,5 +501,5 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
     arrow.hidden = false
     arrow.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${angle}rad)`
   }
-  return { setState, release, celebrate, pointArrow }
+  return { setState, release, celebrate, pointArrow, updateOuting: sideTrip.update }
 }

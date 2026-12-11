@@ -132,7 +132,7 @@ function pier(root, place, edges) {
       face(tint, c, b, a)
     }
   })
-  place(flags, [[5, 18], [14.65, 18], [-19.5, -4, 1.43], [-19.5, 6, 1.7]])
+  place(flags, [[5, 18], [14.65, 18], [-20.8, -2.3, 0], [-26.4, -5.2, 0]])
   const islands = model('Barrier island', ({ stone, tube, globe }) => {
     stone('#d1b594', 0, -0.67, 0, 9.5, 1.84, 5.1)
     stone('#91ac8b', -0.5, 0.1, 0.1, 7.8, 1.31, 4.4)

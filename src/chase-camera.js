@@ -87,13 +87,14 @@ export function createChaseCamera(camera, scenery = []) {
     // Raising the camera shares the frame between the cab and the ground ring.
     // Lowering the manual view brings the focus back to the cab.
     const overview = ring ? MathUtils.smoothstep(pitch, chasePitch, parkingPitch) : 0
-    target.set(result?.x ?? vehicle.x, result ? 0 : height, result?.z ?? vehicle.z)
+    target.set(result?.x ?? vehicle.x, result ? (result.y ?? 0) : height, result?.z ?? vehicle.z)
     target.x += dx * overview * 0.5
     target.z += dz * overview * 0.5
     target.y += ((ring?.y ?? height) - height) * overview * 0.5
+    const targetHeading = result?.heading ?? vehicle.yaw
     if (heading === undefined) {
       anchor.copy(target)
-      heading = vehicle.yaw
+      heading = targetHeading
       shoulder = desiredShoulder
     } else {
       // Critical damping starts a vehicle switch gently and settles without overshoot.
@@ -104,7 +105,7 @@ export function createChaseCamera(camera, scenery = []) {
       anchor.copy(offset).addScaledVector(spring, dt).multiplyScalar(decay).add(target)
       velocity.addScaledVector(spring, -rate * dt).multiplyScalar(decay)
 
-      const gap = Math.atan2(Math.sin(vehicle.yaw - heading), Math.cos(vehicle.yaw - heading))
+      const gap = Math.atan2(Math.sin(targetHeading - heading), Math.cos(targetHeading - heading))
       const turn = gap * (1 - Math.exp(-7 * dt))
       heading += MathUtils.clamp(turn, -3.4 * dt, 3.4 * dt)
       shoulder = MathUtils.damp(shoulder, desiredShoulder, 5, dt)
@@ -129,7 +130,9 @@ export function createChaseCamera(camera, scenery = []) {
       (halfWidth + 2.3) / (tanHalfFov * camera.aspect * 0.8),
       (halfLength * Math.sin(pitch) + 2) / (tanHalfFov * 0.64),
     )
-    extraRadius = MathUtils.damp(extraRadius, Math.max(0, frameRadius - followRadius) * overview, 4, dt)
+    const attractionRadius = (result?.width ?? 0) / (2 * tanHalfFov * camera.aspect * 0.87)
+    const framing = Math.max(0, (frameRadius - followRadius) * overview, attractionRadius - followRadius)
+    extraRadius = MathUtils.damp(extraRadius, framing, 4, dt)
     const radius = followRadius + extraRadius
     const distance = radius * Math.cos(pitch)
     resultView = MathUtils.damp(resultView, result ? 1 : 0, 3.6, dt)

@@ -275,6 +275,31 @@ export function createSound() {
   function effect(name) {
     if (!audible()) return
     switch (name) {
+      case 'bell':
+      case 'clang':
+        metal(name === 'bell' ? 1260 : 513, 0, 0.135)
+        tone(name === 'bell' ? 940 : 323, name === 'bell' ? 939 : 305, 0.035, 0.82, 0.09)
+        break
+      case 'quack':
+        tone(970, 1550, 0, 0.14, 0.1)
+        for (const t of [0.24, 0.42]) tone(571, 332, t, 0.12, 0.08, 'sawtooth', 0.02)
+        break
+      case 'hitch':
+        metal(467, 0, 0.13)
+        wood(213, 0.09, 0.07)
+        break
+      case 'boost':
+        brush(460, 1890, 0, 0.58, 0.16, 0.08)
+        tone(253, 689, 0, 0.42, 0.073, 'triangle', 0.042)
+        break
+      case 'kick':
+        tone(124, 54, 0, 0.15, 0.18)
+        brush(544, 180, 0, 0.1, 0.13, 0.005)
+        break
+      case 'checkpoint':
+      case 'goal':
+        for (const [i, hz] of [523, 659, 784].entries()) tone(hz, hz, i * 0.085, 0.22, 0.092, 'triangle')
+        break
       case 'tap':
       case 'start':
         tone(305, 399, 0, 0.092, 0.095, 'triangle')

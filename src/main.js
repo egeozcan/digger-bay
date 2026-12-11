@@ -8,6 +8,7 @@ import { createWorld } from './world.js'
 import { createHUD } from './hud.js'
 import { createYardRenderer } from './render.js'
 import { createSound } from './sound.js'
+import { timedOuting } from './outings.js'
 import { createGame, sites, vehicles } from './game.js'
 import { contactShadow, createMarker, createParticles, createTrackMarks, lightScene } from './presentation.js'
 
@@ -51,9 +52,14 @@ function start() {
   const chase = createChaseCamera(camera, world.cameraObstacles)
   const rigs = Object.fromEntries(vehicles.map((t) => [t, createVehicle(t)]))
   const sound = createSound()
+  const bests = {}
   let muted = false
   let savedLevel = 'sandpit'
   try {
+    for (const id of ['sandpit','pond','road','depot','bridge','free']) {
+      const value = localStorage.getItem('digger-bay-best-' + id)
+      if (value !== null && Number.isFinite(+value) && +value >= 0) bests[id] = +value
+    }
     muted = localStorage.getItem('digger-bay-sound') === 'off'
     savedLevel = localStorage.getItem('digger-bay-level') || 'sandpit'
   } catch {
@@ -99,7 +105,18 @@ function start() {
           syncSound()
         }
         world.setProject(state.levelId, state.builtSteps, state.complete, sites)
-        hud?.setState({ ...state, muted })
+        hud?.setState({ ...state, muted, outingBest: bests[state.levelId] })
+      },
+      outingEffect(name, run) {
+        sound.effect(name)
+        if (name === 'finish') {
+          const best = bests[run.id]
+          if (best == null || (timedOuting(run.id) ? run.score < best : run.score > best)) {
+            bests[run.id] = run.score
+            try { localStorage.setItem('digger-bay-best-' + run.id, String(run.score)) } catch { /* Optional storage. */ }
+          }
+        }
+        if (['bell', 'goal', 'checkpoint', 'finish'].includes(name)) particles.celebrate(run.id === 'free' ? game.ball : run.target)
       },
       select() {
         chase.recenter()
@@ -138,7 +155,9 @@ function start() {
 
   function work(which) {
     sound.wake()
-    if (game.getState().canAct) {
+    const state = game.getState()
+    if (state.outing) { game.action(which); return }
+    if (state.canAct) {
       joy.set(0, 0)
       keys.clear()
       hud.release()
@@ -170,6 +189,17 @@ function start() {
   }
   hud = createHUD({
     onAction: work,
+    onWinch: x => game.steering(x, 0),
+    onOuting() {
+      sound.wake()
+      clearInput()
+      game.startOuting()
+      sound.effect('select')
+    },
+    onEndOuting() {
+      clearInput()
+      game.endOuting()
+    },
     onLevel(id) {
       sound.wake()
       game.startLevel(id)
@@ -195,7 +225,7 @@ function start() {
       readInput()
     },
   })
-  hud.setState({ ...game.getState(), muted })
+  hud.setState({ ...game.getState(), muted, outingBest: bests[game.getState().levelId] })
 
   for (const type of vehicles) {
     const rig = rigs[type]
@@ -219,10 +249,20 @@ function start() {
   }
   resize()
   window.addEventListener('resize', resize)
+  // Frame the attraction when parked at its controls. Driving away restores the cab view.
+  const viewpoints = {
+    sandpit: { x: -24.4, y: 1.25, z: 3.5, width: 7 }, bridge: { x: 0, y: 1.55, z: 20.7, width: 19, heading: 0.21 },
+    pond: { x: 5, y: 0.34, z: 21.3 }, depot: { x: 10.1, y: 0.52, z: 20.7 },
+    free: { x: 0, y: 0.4, z: -28.2 },
+  }
   function moveCamera(dt, marker) {
+    const run = game.outing
+    const v = game.fleet[game.active]
+    const show = run && (run.done || run.ready && (run.id === 'sandpit' || run.id === 'bridge')) &&
+      Math.hypot(run.target.x - v.x, run.target.z - v.z) < 6
     chase.update(
       game.fleet[game.active], dt, rigs[game.active].root.position.y,
-      game.fleet, game.resultFocus, pointer?.dragging, marker,
+      game.fleet, (show && viewpoints[run.id]) || game.resultFocus, pointer?.dragging, marker,
     )
   }
   moveCamera(0, game.marker())
@@ -260,7 +300,7 @@ function start() {
       keys.add(e.code)
       readInput()
     } else if (e.code === 'Space') {
-      if (e.target.closest?.('.vehicle-signals button:focus-visible, .empty-bucket:focus-visible')) return
+      if (e.target.closest?.('.vehicle-signals button:focus-visible, .empty-bucket:focus-visible, .outing-panel button:focus-visible, .outing-launch:focus-visible')) return
       e.preventDefault()
       if (!e.repeat) work()
     } else if (/^Digit[1-5]$/.test(e.code) && !e.repeat) select(vehicles[Number(e.code[5]) - 1])
@@ -342,6 +382,15 @@ function start() {
       for (let node = object; node; node = node.parent) if (!node.visible) return false
       return true
     })
+    if (!game.getState().outing && !game.getState().busy) {
+      const landmark = world.hitOuting(ray)
+      if (landmark && (!hit || landmark.distance < hit.distance)) {
+        clearInput()
+        game.startOuting()
+        sound.effect('select')
+        return
+      }
+    }
     if (hit) {
       let target = hit.object
       while (target && !vehicles.some((t) => rigs[t].root === target)) target = target.parent
@@ -353,9 +402,7 @@ function start() {
     }
     if (
       ray.ray.intersectPlane(ground, groundHit) &&
-      Math.abs(groundHit.x) <= 14 &&
-      groundHit.z >= -9 &&
-      groundHit.z <= 16
+      game.canDriveTo(groundHit.x, groundHit.z)
     ) {
       const marker = game.marker()
       if (marker && Math.hypot(groundHit.x - marker.x, groundHit.z - marker.z) < 1.6) {
@@ -437,7 +484,8 @@ function start() {
           baseY: (work?.target.y ?? 0) - (levelId === 'free' ? rig.root.position.y : 0),
         })
       }
-      world.update(dt, time, game.ball)
+      world.update(dt, time, game.ball, game.outingScene)
+      hud.updateOuting(game.fleet[game.active])
       if (reflectedLevel !== levelId) {
         const eye = rigs[game.active].root.position.clone()
         eye.y += 2.1
@@ -451,7 +499,10 @@ function start() {
       mark(marker, time)
       particles.tick(dt, game.work, game.grains)
       sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
-      sound.tool(game.work?.job.action, game.work?.progress || 0)
+      const run = game.outingScene
+      if (run?.id === 'bridge' && !run.done && !run.hold && Math.abs(run.velocity) > 0.035) {
+        sound.tool('hoist', Math.min(0.75, Math.abs(run.velocity) + 0.1))
+      } else sound.tool(game.work?.job.action, game.work?.progress || 0)
       moveCamera(dt, marker)
       updateArrow()
     }

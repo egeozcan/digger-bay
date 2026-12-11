@@ -1,4 +1,5 @@
 import { Euler, Vector3 } from 'three'
+import { advanceOuting, createOuting, inDistrict, kickOff, outings, playOuting } from './outings.js'
 import { destinations } from './destinations.js'
 import { createBeachBall, rollBeachBall } from './beach-ball.js'
 import { bladeSteps, createSandboxSand, insideSand, pitFloor } from './sandbox-sand.js'
@@ -113,7 +114,6 @@ const loadingBay = { x: 6, z: -3, yaw: -1.68 }
 const parkingRadius = 1.55
 const previewSeconds = 6
 const reminderSeconds = 12
-const bounds = { minX: -13.1, maxX: 13.1, minZ: -8.1, maxZ: 15.1 }
 const radius = { excavator: 1.53, truck: 1.59, dozer: 1.55, forklift: 1.18, crane: 1.72 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const delta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
@@ -131,6 +131,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
   const holes = []
   let bucketVolume = 0, truckVolume = 0, soilTime = 0
   let free, sand, ball, parkingSpots, lastFreeAction, lastCanEmpty
+  const outingVisits = new Map()
+  let outing, lastOuting, fixtures
   let cargo = []
   let active = 'excavator',
     stage = 0,
@@ -148,6 +150,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (!Object.hasOwn(levels, id)) return
     levelId = id
     level = levels[id]
+    outing = lastOuting = null
+    fixtures = outings[id].fixtures
     siteBarriers = id === 'free' ? barriers : []
     siteCones = id === 'free' ? cones : []
     siteEdges = destinations[id]?.edges ?? rockGardens
@@ -223,10 +227,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function clearAt(x, z, type, margin = 0) {
     return (
-      x >= bounds.minX &&
-      x <= bounds.maxX &&
-      z >= bounds.minZ &&
-      z <= bounds.maxZ &&
+      inDistrict(levelId, x, z) &&
+      fixtures.every(([cx, cz, r]) => Math.hypot(x - cx, z - cz) >= r + radius[type] + margin) &&
       (levelId === 'free' || siteEdges.every(([cx, cz]) =>
         Math.hypot(x - cx, z - cz) >= 1.4 + radius[type] + margin)) &&
       vehicles.every(
@@ -241,6 +243,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   // firm ground and measure parked equipment in its actual orientation.
   function travelClearance(x, z, type, dockingItem) {
     let space = Infinity
+    for (const [cx, cz, r] of fixtures) space = Math.min(space, Math.hypot(x - cx, z - cz) - r)
     for (const edge of siteBarriers) {
       space = Math.min(space, distanceToFootprint(x, z, edge, 1.3, 0.33))
     }
@@ -423,13 +426,14 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function getState() {
     const complete = !free && stage === level.jobs.length
-    const tool = free && !work && !trip?.job ? freeTool() : null
+    const tool = free && !outing && !work && !trip?.job ? freeTool() : null
     const job = complete
       ? { action: 'next', job: level.finish }
       : work?.label || work?.job || trip?.job || (free ? tool?.label || tool?.job : level.jobs[stage])
     const busy = Boolean(work || trip?.job)
     return {
       active,
+      outing,
       beaconOn: fleet[active].beaconOn,
       stage,
       cycles,
@@ -468,7 +472,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     }
   }
   function select(type) {
-    if (!vehicles.includes(type) || paused || (work && !free) || type === active) return
+    if (!vehicles.includes(type) || outing || paused || (work && !free) || type === active) return
     work = null
     if (trip) fleet[trip.type].speed = 0
     trip = null
@@ -484,6 +488,15 @@ export function createGame(events, initialLevelId = 'sandpit') {
     notify()
   }
   function steering(x, z) {
+    if (!paused && outing?.id === 'bridge' && outing.ready && !outing.done) {
+      if (x && !outing.winchInput) {
+        outing.nudge = clamp(x, -1, 1)
+        outing.nudgeTime = 0.16
+      }
+      outing.winchInput = clamp(x, -1, 1)
+      stick = { x: 0, z: 0 }
+      return
+    }
     stick = { x: clamp(x, -1, 1), z: clamp(z, -1, 1) }
     if (!paused && !work && Math.hypot(x, z) > 0.08) {
       resultFocus = null
@@ -492,6 +505,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
   function setPaused(value) {
     paused = value
+    if (outing) outing.winchInput = outing.nudgeTime = 0
     stick = { x: 0, z: 0 }
     fleet[active].speed = 0
     notify()
@@ -701,6 +715,16 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function action(which) {
     if (paused || work || trip?.job) return
+    if (outing) {
+      if (which === 'serve' && free && outing.arrived && !outing.done && !outing.hold) {
+        kickOff(outing, ball)
+        advanceOuting(outing, 0, fleet[active], ball, outingSignal)
+        driveToOuting()
+        notify()
+        return
+      }
+      return outingAction()
+    }
     if (free) {
       const tool = which === 'bank' && active === 'excavator' ? bucketDump() : freeTool()
       if (tool) useFreeTool(tool)
@@ -720,13 +744,15 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function resetVehicles() {
     if (paused || (work && !free)) return
+    if (outing) endOuting()
     trip = work = null
     stick = { x: 0, z: 0 }
     // A player may have dug up a parking space or left cargo on it.
     const parked = []
     function available(pose, type) {
       const size = halfFootprint[type]
-      if (pose.x < bounds.minX || pose.x > bounds.maxX || pose.z < bounds.minZ || pose.z > bounds.maxZ) return false
+      if (!inDistrict(levelId, pose.x, pose.z)) return false
+      if (fixtures.some(([x, z, r]) => distanceToFootprint(x, z, pose, ...size) < r)) return false
       if (sand && Math.abs(sand.heightAt(pose.x, pose.z)) > 0.2) return false
       if (holes.some(h => distanceToFootprint(h.x, h.z, pose, ...size) < 2.2)) return false
       if (parked.some(v => footprintsOverlap(pose, size, v, halfFootprint[v.type]))) return false
@@ -776,17 +802,71 @@ export function createGame(events, initialLevelId = 'sandpit') {
     return route(v, target)
   }
 
-  function goTo(x, z) {
+  function goTo(x, z, yaw) {
     if (paused || work || (levelId !== 'free' && trip?.job)) return
     const v = fleet[active]
-    const target = { x: clamp(x, bounds.minX, bounds.maxX), z: clamp(z, bounds.minZ, bounds.maxZ) }
+    const target = { x, z, yaw }
     if (!clearAt(target.x, target.z, active)) return
     const path = tapRoute(v, target)
     if (path.length) {
       resultFocus = null
       trip = { type: active, path, pose: target, job: null }
       notify()
+      return true
     }
+    return false
+  }
+
+  function startOuting() {
+    if (paused || work || trip?.job) return
+    trip = null
+    stick = { x: 0, z: 0 }
+    const visit = outingVisits.get(levelId) ?? 0
+    outing = createOuting(levelId, visit)
+    outingVisits.set(levelId, visit + 1)
+    resultFocus = null
+    guidance = null
+    driveToOuting()
+    notify()
+  }
+  function driveToOuting() {
+    const target = outing.target
+    if (goTo(target.x, target.z, target.yaw)) return
+    // A parked cab or moved pallet can occupy the exact ring. Try its approach apron.
+    const v = fleet[active]
+    const bearing = Math.atan2(v.z - target.z, v.x - target.x)
+    for (const gap of [2.2, 4.8, 5.7]) {
+      for (let i = 0; i < 12; i++) {
+        const a = bearing + i * Math.PI / 6
+        const x = target.x + gap * Math.cos(a), z = target.z + gap * Math.sin(a)
+        if (goTo(x, z, target.yaw)) {
+          outing.approach = { x, z, stop: target }
+          return
+        }
+      }
+    }
+    outing.blocked = true
+  }
+  function endOuting() {
+    if (!outing || paused) return
+    lastOuting = outing.done ? outing : null
+    outing = null
+    trip = null
+    fleet[active].speed = 0
+    beginTask()
+    notify()
+  }
+  function outingAction() {
+    if (!outing || paused || outing.hold) return
+    if (outing.done) return startOuting()
+    if (!outing.ready) {
+      outing.blocked = false
+      driveToOuting()
+    } else playOuting(outing, fleet[active], ball, outingSignal)
+    notify()
+  }
+  function outingSignal(name) {
+    events.outingEffect?.(name, outing)
   }
 
   function contact() {
@@ -850,8 +930,15 @@ export function createGame(events, initialLevelId = 'sandpit') {
     advance(dt)
     const soilMoved = sand?.tick(dt)
     if (soilMoved) events.sand?.(sand)
+    if (free) rollBeachBall(ball, dt, sand, fleet, cargo)
+    if (outing) {
+      if (advanceOuting(outing, dt, v, ball, outingSignal)) {
+        if (outing.ready) outing.blocked = false
+        notify()
+      }
+      return
+    }
     if (free) {
-      rollBeachBall(ball, dt, sand, fleet, cargo)
       if (!work && !trip?.job && (soilMoved || v.x !== x || v.z !== z || v.yaw !== yaw)) {
         const state = getState()
         if (state.action !== lastFreeAction || state.canEmpty !== lastCanEmpty) notify()
@@ -945,7 +1032,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
         }
         const desired = Math.atan2(to.x - moving.x, to.z - moving.z)
         const turn = delta(moving.yaw, desired)
-        const targetSpeed = 5.2 * Math.max(0.13, Math.cos(turn))
+        const targetSpeed = (outing?.boost > 0 ? 8.4 : 5.2) * Math.max(0.13, Math.cos(turn))
         moving.speed += (targetSpeed - moving.speed) * (1 - Math.exp(-5.3 * dt))
         moving.yaw += clamp(turn, -3.8 * dt, 3.8 * dt)
         const step = clamp(moving.speed * dt, 0, distance)
@@ -968,7 +1055,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (steer || throttle) resultFocus = null
     // Camera right is local -X, since the vehicle faces local +Z.
     v.yaw -= steer * 1.62 * dt
-    const desiredSpeed = throttle * (throttle < 0 ? 2.8 : 5)
+    const forwardSpeed = outing?.boost > 0 ? 9.5 : outing?.id === 'road' ? 6.6 : 5
+    const desiredSpeed = throttle * (throttle < 0 ? 2.8 : forwardSpeed)
     v.speed += (desiredSpeed - v.speed) * (1 - Math.exp(-(throttle ? 6.5 : 14) * dt))
     if (Math.abs(v.speed) < 0.015) {
       v.speed = 0
@@ -981,6 +1069,11 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
 
   function marker() {
+    if (outing) {
+      if (outing.done || outing.ready) return null
+      const target = outing.approach?.stop === outing.target ? outing.approach : outing.target
+      return { x: target.x, z: target.z, y: 0.075, ground: true, outing: true }
+    }
     if (!station || free || work || trip?.job || stage === level.jobs.length) return null
     return { x: station.parking.x, z: station.parking.z, y: 0.07, ground: true, parking: true }
   }
@@ -995,6 +1088,11 @@ export function createGame(events, initialLevelId = 'sandpit') {
     fleet,
     startLevel,
     resetVehicles,
+    startOuting,
+    endOuting,
+    get outing() { return outing },
+    get outingScene() { return outing || lastOuting },
+    canDriveTo: (x, z) => inDistrict(levelId, x, z),
     resetWorld: () => startLevel(levelId),
     getState,
     tick,
@@ -1006,6 +1104,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     goTo,
     marker,
     get direction() {
+      if (outing) return !paused && !outing.ready && !outing.done ? (outing.approach?.stop === outing.target ? outing.approach : outing.target) : null
       return guidance === 'drive' && !paused ? direction : null
     },
     onSand,

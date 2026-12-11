@@ -3,6 +3,8 @@ import { ballRadius } from './beach-ball.js'
 import { soilMaterial } from './soil-material.js'
 import { sandPatch } from './sandbox-sand.js'
 import { scoopDepth } from './game.js'
+import { createOutingScenery } from './outing-scenery.js'
+import { outings } from './outings.js'
 import { createLevelScenery } from './level-worlds.js'
 import { paintLevelGround } from './level-ground.js'
 import { createProjects } from './projects.js'
@@ -1199,6 +1201,8 @@ export function createWorld(scene, sandMap) {
     for (const part of parts) part.dispose()
   }
 
+  const fixtureObstacles = id => outings[id].fixtures.map(([x, z, radius]) => ({ x, z, radius, height: 4.8 }))
+  cameraObstacles.push(...fixtureObstacles('free'))
   const shoreObstacles = [...cameraObstacles]
   const beachMap = sand.map
   const skies = {
@@ -1210,7 +1214,18 @@ export function createWorld(scene, sandMap) {
     bridge: ['#ece8ee', '#b9c9e2', '#879cca', '#c8cbd7'],
   }
   let levelId = 'free', scenery, localTime = 0, finishedAt = null
+  let sideSite = createOutingScenery('free')
+  scene.add(sideSite.root)
   function enterDestination(id) {
+    if (!sideSite || levelId !== id) {
+      if (sideSite) {
+        scene.remove(sideSite.root)
+        sideSite.dispose()
+      }
+      sideSite = createOutingScenery(id)
+      scene.add(sideSite.root)
+    }
+    sideSite.update(null, 0, 0)
     localTime = 0
     finishedAt = null
     if (levelId === id) {
@@ -1227,6 +1242,7 @@ export function createWorld(scene, sandMap) {
     scenery = coast.visible ? null : createLevelScenery(id)
     if (scenery) scene.add(scenery.root)
     cameraObstacles.splice(0, cameraObstacles.length, ...(scenery?.obstacles ?? shoreObstacles))
+    if (scenery) cameraObstacles.push(...fixtureObstacles(id))
     top = coast.visible ? island : mainland
     sand.map = digMat.map = coast.visible ? beachMap : (sandMap ?? paintLevelGround(id, surfaceSize))
     sand.userData.windRipples.value = digMat.userData.windRipples.value = Number(coast.visible || id === 'sandpit')
@@ -1290,7 +1306,8 @@ export function createWorld(scene, sandMap) {
     enterDestination(id)
   }
 
-  function update(dt, time, ball) {
+  function update(dt, time, ball, outing) {
+    sideSite?.update(outing, time, dt)
     if (ball) {
       if (!beachBall) {
         const shell = new THREE.SphereGeometry(ballRadius, 36, 20).toNonIndexed()
@@ -1338,5 +1355,8 @@ export function createWorld(scene, sandMap) {
     resetWorksite,
     setProject,
     cameraObstacles,
+    hitOuting(ray) {
+      return ray.intersectObjects(sideSite.touchables, false).find(hit => hit.object.visible)
+    },
   }
 }
