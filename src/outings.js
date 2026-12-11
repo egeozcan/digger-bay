@@ -2,49 +2,44 @@ import { halfFootprint } from './worksite-geometry.js'
 
 // Service roads and their sidings are joined to the original project yard.
 // Rectangles describe drivable vehicle centres, including room at the shoreline.
-const yard = [-13.1, 13.1, -8.1, 15.1]
+const yard = [-36, 36, -11, 39]
 const point = (x, z, yaw) => ({ x, z, yaw })
 export const outings = {
   sandpit: {
     name: 'Midway bell', icon: 'bell', color: '#b04d3c',
     roads: [
-      [-16.5, 16, -12, 16],
-      [-27, -10, -6.8, 9.6],
-      [12, 31.5, -10, 12],
-      [-16, 28, -23.5, -9.5],
+      [-38, 46, -44, 24],
+      [-52, -28, -24, 24],
+      [36, 56, -34, 24],
     ],
     stops: [point(-21.8, 3.5, -Math.PI / 2)],
     directions: ['Take the boardwalk to the bell tower.'],
-    fixtures: [[-26.2, 3.5, 1.35], [-9, -15, 1], [6, -15, 1], [16, 12, 1], [28.5, -5.5, 3.1]],
+    fixtures: [[-26.2, 3.5, 1.35], [-24, -36, 1.2], [14, -38, 1.2], [44, 15, 1.2], [28.5, -5.5, 3.1], [-32, -41, 1.8], [34, -41, 1.3]],
   },
   pond: {
     name: 'Duckling roundup', icon: 'duck', color: '#52815d',
     roads: [
-      [-16.8, 15, -14.5, 19.8],
-      [12, 30.5, -12.5, 14],
-      [-14, 16, -26.5, -12],
+      [-36, 52, -42, 26],
+      [-50, -28, -32, 24],
+      [-40, 44, -52, -32],
     ],
     stops: [point(-12.4, -11.9), point(-14.6, 1.2), point(-9, 17.5), point(5, 18.7, 0)],
     directions: ['Find the duckling by the willow.', 'Find the duckling by the mill.', 'Find the last duckling in the reeds.', 'Lead the family to the nesting dock.'],
-    fixtures: [[-18, 11, 1.6], [1, 21, 1.6], [-10, -16, 1.6], [17.6, 17, 1.6], [13, -16, 1.6], [28.8, 10.5, 2.2]],
+    fixtures: [[-46, 20, 1.8], [-48, -24, 1.8], [48, 24, 1.8], [52, -16, 1.8], [-32, -50, 1.8], [34, -50, 1.8], [44, -38, 1.8], [28.8, 10.5, 2.2]],
   },
   road: {
     name: 'Signal sprint', icon: 'flag', color: '#386d79',
     roads: [
-      [-21.7, 21.3, -18.4, 19.4],
-      [18, 32.5, -18.4, 19.4],
-      [-21.7, 21.3, -31.5, -16],
+      [-48, 52, -48, 20.5],
     ],
     stops: [point(0, -17, Math.PI / 2), point(20, -8), point(20, 15), point(-12, 18.6), point(-20.7, -3), point(0, -17)],
     directions: ['Roll under the checkered arch to start the clock.', 'Turn onto East Street. Gold arrows give a boost.', 'Hit the gold arrows on East Street.', 'Cut across Market Square.', 'Turn up West Street.', 'Race back to the checkered arch!'],
-    fixtures: [[-16, 14, 1], [16, 13, 1], [14, -11, 1], [-17, -10, 1], [-7.8, -12.9, 0.18], [-2.2, 17.4, 0.18], [0, -25.5, 2.7]],
+    fixtures: [[-34, 15, 1.1], [38, 15, 1.1], [38, -12, 1.1], [-34, -12, 1.1], [-7.8, -12.9, 0.18], [-2.2, 17.4, 0.18], [0, -25.5, 2.7]],
   },
   depot: {
     name: 'Baggage express', icon: 'case', color: '#366c8b',
     roads: [
-      [-18.2, 16.8, -15.5, 22.8],
-      [-31.5, -15, -15.5, 18],
-      [-22, 22, -28.5, -13],
+      [-52, 52, -46, 24],
     ],
     stops: [point(-13.7, -12.8, 0), point(-13.7, 16, 0), point(8.8, 20.7, Math.PI / 2)],
     directions: ['Collect the blue cart at the baggage shed.', 'Collect the red cart on the far apron.', 'Tow both carts to the moving belt.'],
@@ -53,9 +48,9 @@ export const outings = {
   bridge: {
     name: 'Skyhook drop', icon: 'hook', color: '#826385',
     roads: [
-      [-17.5, 17.5, -13.8, 20.5],
-      [15, 32, -12, 13],
-      [-21, 20, -26.5, -11],
+      [-48, 52, -46, 20.8],
+      [-48, -12, 18, 26],
+      [12, 52, 18, 26],
     ],
     stops: [point(0, 15.8, 0)],
     directions: ['Drive to the timber loading gantry.'],
@@ -65,16 +60,13 @@ export const outings = {
     name: 'Dockside football', icon: 'ball', color: '#277d77',
     roads: [
       yard,
-      [-5.8, 5.8, -22, -6],
-      [-7.8, 7.8, -32, -18],
-      [11, 20, -4.8, -0.8],
-      [18, 33, -9.5, 3.5],
-      [-20, -11, -7.2, -3.0],
-      [-32, -18, -11.5, 3.5],
+      [-7.8, 7.8, -32, -8],
+      [20, 52, -12, 8],
+      [-52, -20, -13, 8],
     ],
     stops: [point(0, -17.3, Math.PI)],
     directions: ['Head down the jetty to kick off.'],
-    fixtures: [[-3.5, -29.8, 0.17], [3.5, -29.8, 0.17], [32.4, 2.2, 1.5]],
+    fixtures: [[-3.5, -29.8, 0.17], [3.5, -29.8, 0.17], [51.2, 5.5, 1.8]],
   },
 }
 

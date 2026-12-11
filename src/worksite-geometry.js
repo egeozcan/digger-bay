@@ -20,24 +20,24 @@ export const craneReachOffset = 3.7
 
 // Keep the marked edges and rocky corners clear when planning automatic trips.
 export const barriers = [
-  { x: 13.4, z: 5.4, yaw: 0.51 },
-  { x: -2.3, z: 14.8, yaw: 0.89 },
+  { x: 35.8, z: 16.4, yaw: 0.51 },
+  { x: -12.3, z: 39.2, yaw: 0.89 },
 ]
 export const cones = [
   ...barriers.map(({ x, z, yaw }) => [x + 1.8 * Math.cos(yaw), z - 1.8 * Math.sin(yaw), 0.9]),
-  [12.4, 3.2, 0.76],
-  [-13.8, -1, 0.76],
-  [-14.1, 7, 0.81],
-  [13, 1.0, 0.85],
-  [-13.6, 10.5, 0.87],
+  [36.2, 12.2, 0.76],
+  [-36.2, 12, 0.76],
+  [-36.5, 24, 0.81],
+  [36.2, 22.0, 0.85],
+  [-36.2, 32.5, 0.87],
 ]
 export const rockGardens = [
-  [11.18, -6.72],
-  [-9.21, 12.94],
-  [18.68, 4.51],
-  [-4.22, 19.09],
-  [10.89, -12.29],
-  [-14.54, 5.44],
+  [36.8, 37.5],
+  [-36.8, 37.5],
+  [38.5, 28.5],
+  [-38.5, 20.5],
+  [17.5, -13.2],
+  [-17.5, -13.2],
 ]
 
 export function distanceToFootprint(x, z, body, halfWidth, halfLength) {

@@ -308,7 +308,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const open = [{ x: from.x, z: from.z, cost: 0, score: 0, parent: null }]
     const visited = new Map()
     const step = 0.85
-    while (open.length) {
+    let expansions = 0
+    while (open.length && expansions++ < 3000) {
       open.sort((a, b) => b.score - a.score)
       const point = open.pop()
       if (clearLine(point, to, from.type)) {

@@ -1,4 +1,5 @@
 import { cargoFootprints, halfFootprint } from './worksite-geometry.js'
+import { inDistrict } from './outings.js'
 
 export const ballRadius = 0.67
 
@@ -54,17 +55,22 @@ export function rollBeachBall(ball, dt, sand, fleet, cargo) {
     const [width, length] = cargoFootprints[item.kind]
     bounce(item, width, length, length, 0)
   }
-  // Keep the toy within reach of the fleet at the water's edge.
-  const onJetty = z < -8.4 || (ball.z < -8.4 && Math.abs(ball.x) < 6.1)
-  const side = onJetty ? (ball.z < -18 ? 8.1 : 6.1) : 13.4
-  if (Math.abs(ball.x) > side) {
-    ball.x = Math.sign(ball.x) * side
-    ball.vx = -Math.sign(ball.x) * Math.abs(ball.vx) * 0.5
-  }
-  const near = onJetty ? -32.3 : -8.4
-  if (ball.z < near || ball.z > 15.4) {
-    ball.z = Math.max(near, Math.min(15.4, ball.z))
-    ball.vz = -Math.sign(ball.z) * Math.abs(ball.vz) * 0.5
+  // Keep the toy within reach of the fleet across the island, piers, and jetty.
+  if (!inDistrict('free', ball.x, ball.z)) {
+    const canX = inDistrict('free', ball.x, z)
+    const canZ = inDistrict('free', x, ball.z)
+    if (canX && !canZ) {
+      ball.z = z
+      ball.vz = -ball.vz * 0.5
+    } else if (canZ && !canX) {
+      ball.x = x
+      ball.vx = -ball.vx * 0.5
+    } else {
+      ball.x = x
+      ball.z = z
+      ball.vx = -ball.vx * 0.5
+      ball.vz = -ball.vz * 0.5
+    }
   }
   ball.rollX += (ball.z - z) / ballRadius
   ball.rollZ -= (ball.x - x) / ballRadius

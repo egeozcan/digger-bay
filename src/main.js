@@ -39,7 +39,7 @@ function start() {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.13, 230)
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.13, 380)
   const studio = new RoomEnvironment()
   const generator = new THREE.PMREMGenerator(renderer)
   const env = generator.fromScene(studio, 0.04, 0.1, 100, { size: 64 })
@@ -47,7 +47,7 @@ function start() {
   scene.environmentIntensity = 0.35
   generator.dispose()
   studio.dispose()
-  lightScene(scene)
+  const lights = lightScene(scene)
   const world = createWorld(scene)
   const chase = createChaseCamera(camera, world.cameraObstacles)
   const rigs = Object.fromEntries(vehicles.map((t) => [t, createVehicle(t)]))
@@ -545,6 +545,7 @@ function start() {
         sound.tool('hoist', Math.min(0.75, Math.abs(run.velocity) + 0.1))
       } else sound.tool(game.work?.job.action, game.work?.progress || 0)
       moveCamera(dt, marker)
+      lights.update(game.fleet[game.active].x, game.fleet[game.active].z)
       updateArrow()
     }
     yardRenderer.render()

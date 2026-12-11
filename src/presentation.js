@@ -7,16 +7,25 @@ export function lightScene(scene, shadows = true) {
   if (shadows) {
     sun.castShadow = true
     sun.shadow.mapSize.set(2048, 2048)
-    Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 0.1, far: 110 })
+    Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 0.1, far: 150 })
     sun.shadow.camera.updateProjectionMatrix()
     sun.shadow.radius = 3
     sun.shadow.normalBias = 0.025
     sun.shadow.bias = -0.00024
   }
   scene.add(sun)
+  scene.add(sun.target)
   const rim = new THREE.DirectionalLight('#d7f0ff', 0.46)
   rim.position.set(12, 9, 15)
   scene.add(rim)
+  return {
+    update(x, z) {
+      const sx = Math.round(x * 2) / 2
+      const sz = Math.round(z * 2) / 2
+      sun.target.position.set(sx, 0, sz)
+      sun.position.set(sx + 13, 23, sz - 18)
+    },
+  }
 }
 
 export function contactShadow(width, length) {

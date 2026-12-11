@@ -230,3 +230,36 @@ test('driving up to local landmarks triggers proximity reaction and discovering 
   assert.equal(game.getState().discoveries.found, game.getState().discoveries.total)
   assert.ok(effects.some(e => e.type === 'sound' && e.sound === 'finish'))
 })
+
+test('every world provides expansive drivable room across outer regions and routes cleanly there', () => {
+  const outerExploration = {
+    free: [[-30, 34], [30, 34], [48, -4], [-48, -4]],
+    sandpit: [[-46, 18], [50, 18], [38, -36], [-30, -34]],
+    pond: [[-44, 10], [46, 18], [32, -44], [-34, -44]],
+    road: [[-44, 16], [46, 16], [44, -42], [-44, -42]],
+    depot: [[-48, 18], [48, 18], [46, -40], [-46, -40]],
+    bridge: [[-42, 22], [44, 22], [42, -40], [-42, -40]],
+  }
+  for (const [id, points] of Object.entries(outerExploration)) {
+    const game = createGame({}, id)
+    game.select('truck')
+    for (const [x, z] of points) {
+      assert.ok(inDistrict(id, x, z), `${id} should include expanded point (${x}, ${z})`)
+      assert.ok(game.goTo(x, z), `${id} should route cleanly to expanded point (${x}, ${z})`)
+    }
+  }
+})
+
+test('free play supports digging across the expanded sandbox and rolling the beach ball past the old yard edge', () => {
+  const game = createGame({}, 'free')
+  // Excavator can dig far north in the expanded sandy yard
+  game.select('excavator')
+  Object.assign(game.fleet.excavator, { x: 18, z: 24, yaw: 0 })
+  assert.equal(game.getState().action, 'dig')
+  assert.equal(game.getState().canAct, true)
+
+  // Beach ball rolls cleanly beyond the old z=15.4 / x=13.4 limits
+  Object.assign(game.ball, { x: 24, z: 28, vx: 6, vz: 6 })
+  for (let i = 0; i < 30; i++) game.tick(1 / 60)
+  assert.ok(game.ball.x > 25 && game.ball.z > 29, 'beach ball should roll freely across expanded Free Play yard')
+})

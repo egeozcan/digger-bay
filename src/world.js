@@ -16,7 +16,7 @@ import { mergeParts } from './batch-geometry.js'
 const TAU = Math.PI * 2
 const forward = new THREE.Vector2(0.58, 0.815).normalize()
 const right = new THREE.Vector2(-forward.y, forward.x)
-const surfaceSize = 66
+const surfaceSize = 120
 const digX = 0,
   digZ = 4.6,
   digRadius = 2.05
@@ -45,17 +45,17 @@ function groundMap(geometry) {
 
 function sandTexture(rand) {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 1536
+  canvas.width = canvas.height = 2048
   const ctx = canvas.getContext('2d')
   ctx.fillStyle = '#e0b87f'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.scale(canvas.width / surfaceSize, canvas.height / surfaceSize)
   ctx.translate(surfaceSize / 2, surfaceSize / 2)
 
-  for (let i = 0; i < 250; i++) {
-    const x = (rand() - 0.5) * 55,
-      z = (rand() - 0.5) * 55,
-      r = 1 + rand() * 4
+  for (let i = 0; i < 420; i++) {
+    const x = (rand() - 0.5) * 105,
+      z = (rand() - 0.5) * 105,
+      r = 1.4 + rand() * 5.5
     const gradient = ctx.createRadialGradient(x, z, 0.1, x, z, r)
     gradient.addColorStop(0, i % 4 === 0 ? 'rgba(177,116,69,.19)' : 'rgba(248,213,147,.25)')
     gradient.addColorStop(1, 'rgba(236,199,143,0)')
@@ -102,61 +102,54 @@ function sandTexture(rand) {
   }
   track(
     [
-      [-18, -9],
-      [-10, -6],
-      [-4, -3],
-      [0, -3],
-      [5, -1],
-      [7, 4],
-      [12, 8],
-      [18, 10],
+      [-32, -6],
+      [-18, -5],
+      [-6, -3],
+      [8, -2],
+      [20, 4],
+      [34, 14],
     ],
     0.9,
     0.4,
   )
   track(
     [
-      [-12, -11],
-      [-8, -5],
-      [-5, 1],
-      [-5, 6],
-      [-6, 10],
-      [-11, 14],
+      [-24, -8],
+      [-14, 4],
+      [-10, 16],
+      [-14, 28],
+      [-22, 36],
     ],
     0.76,
     0.27,
   )
   track(
     [
-      [3, -17],
-      [3, -12],
-      [4, -8],
-      [4, -3],
-      [4, 2],
-      [4, 7],
-      [6, 11],
+      [4, -12],
+      [6, -2],
+      [8, 12],
+      [12, 24],
+      [20, 34],
     ],
     0.77,
     0.25,
   )
   track(
     [
-      [-13, 3],
-      [-9, 7],
-      [-8, 10],
-      [-3, 13],
-      [5, 13],
-      [10, 14],
-      [16, 18],
+      [-30, 14],
+      [-14, 22],
+      [4, 26],
+      [22, 24],
+      [34, 20],
     ],
     0.96,
     0.31,
   )
 
-  for (let i = 0; i < 30000; i++) {
-    const size = 0.009 + rand() ** 3 * 0.052
+  for (let i = 0; i < 55000; i++) {
+    const size = 0.015 + rand() ** 3 * 0.08
     ctx.fillStyle = i % 3 ? 'rgba(133,95,58,.17)' : 'rgba(255,235,191,.58)'
-    ctx.fillRect((rand() - 0.5) * 61, (rand() - 0.5) * 61, size * 1.5, size)
+    ctx.fillRect((rand() - 0.5) * 114, (rand() - 0.5) * 114, size * 1.5, size)
   }
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
@@ -244,24 +237,24 @@ export function createWorld(scene, sandMap) {
     #include <colorspace_fragment>
     }`,
   })
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(152, 36, 22), skyMat)
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(260, 36, 22), skyMat)
   sky.renderOrder = -10
   scene.add(sky)
-  scene.fog = new THREE.FogExp2('#c0dcec', 0.009)
+  scene.fog = new THREE.FogExp2('#c0dcec', 0.0052)
   scene.background = new THREE.Color('#bfe0df')
 
   // A cutout in the island top provides an actual depression, continuous with the sand.
   const coastline = []
-  const coastCenter = new THREE.Vector2(0, 2)
-  for (let i = 0; i < 80; i++) {
-    const t = (i / 80) * TAU,
-      edge = 1 + 0.035 * Math.sin(5 * t + 0.6) + 0.026 * Math.cos(8 * t)
-    const x = Math.sign(Math.cos(t)) * Math.abs(Math.cos(t)) ** 0.81 * 23 * edge
-    const z = 2 + Math.sign(Math.sin(t)) * Math.abs(Math.sin(t)) ** 0.84 * 21 * edge
+  const coastCenter = new THREE.Vector2(0, 17)
+  for (let i = 0; i < 96; i++) {
+    const t = (i / 96) * TAU,
+      edge = 1 + 0.028 * Math.sin(5 * t + 0.6) + 0.02 * Math.cos(8 * t)
+    const x = Math.sign(Math.cos(t)) * Math.abs(Math.cos(t)) ** 0.66 * 46 * edge
+    const z = coastCenter.y + Math.sign(Math.sin(t)) * Math.abs(Math.sin(t)) ** 0.68 * 32 * edge
     coastline.push(new THREE.Vector2(x, z))
   }
   const island = new THREE.Shape(coastline.map((v) => new THREE.Vector2(v.x, -v.y)))
-  const mainland = new THREE.Shape().moveTo(-130, -130).lineTo(-130, 130).lineTo(130, 130).lineTo(130, -130)
+  const mainland = new THREE.Shape().moveTo(-210, -210).lineTo(-210, 210).lineTo(210, 210).lineTo(210, -210)
   let top = island
   const segments = 48
   function cutRadius(t) {
@@ -534,13 +527,13 @@ export function createWorld(scene, sandMap) {
         '#include <color_fragment>',
         `#include <color_fragment>
       vec2 oceanPoint=seaPosition.xz;
-      float reach=smoothstep(18.,68.,length(oceanPoint));
+      float reach=smoothstep(38.,128.,length(oceanPoint));
       float wash=.24*sin(oceanPoint.x*.14+oceanPoint.y*.21)+.16*cos(oceanPoint.y*.39-oceanPoint.x*.16)+.10*cos(oceanPoint.y*.91+oceanPoint.x*.65);
       vec3 teal=mix(vec3(.091,.51,.51),vec3(.055,.34,.47),clamp(reach+wash*.38,0.,1.));
       diffuseColor.rgb*=teal*(.92+wash*.14);`,
       )
   }
-  const sea = new THREE.PlaneGeometry(280, 280)
+  const sea = new THREE.PlaneGeometry(460, 460)
   sea.rotateX(-Math.PI / 2)
   put(fixed, sea, oceanMat, 0, -2.22, 0, false)
   const shallows = new THREE.MeshBasicMaterial({ color: '#82d4ce' })
@@ -550,18 +543,18 @@ export function createWorld(scene, sandMap) {
       b = coastline[(i + 1) % coastline.length],
       x = (a.x + b.x) * 0.5,
       z = (a.y + b.y) * 0.5
-    const strip = blob(fixed, x * 1.045, -2.2, 2 + (z - 2) * 1.045, 2.12, 0.025, 1.8, shallows)
+    const strip = blob(fixed, x * 1.035, -2.2, coastCenter.y + (z - coastCenter.y) * 1.035, 2.5, 0.025, 2.1, shallows)
     strip.geometry = waterPatch
     strip.castShadow = false
     if (i % 3 !== 0) {
-      const lap = blob(fixed, x * 1.06, -2.151, 2 + (z - 2) * 1.06, between(0.8, 2), 0.014, 0.13, foam)
+      const lap = blob(fixed, x * 1.048, -2.151, coastCenter.y + (z - coastCenter.y) * 1.048, between(0.9, 2.4), 0.014, 0.14, foam)
       lap.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x)
       lap.geometry = waterPatch
       lap.castShadow = false
     }
   }
-  for (let i = 0; i < 155; i++) {
-    const [x, z] = fromView(between(-61, 61), between(20, 88))
+  for (let i = 0; i < 220; i++) {
+    const [x, z] = fromView(between(-105, 105), between(45, 145))
     const wave = blob(
       fixed,
       x,
@@ -608,21 +601,21 @@ export function createWorld(scene, sandMap) {
   const cliffMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })
   // Muted overlapping hills recede behind the bay.
   for (let layer = 0; layer < 2; layer++) {
-    for (let i = 0; i < 8; i++) {
-      const u = -106 + i * 30 + (layer === 0 ? 10 : 0),
-        v = layer === 0 ? 105 : 82
-      const [x, z] = fromView(u, v + between(-6, 6)),
+    for (let i = 0; i < 9; i++) {
+      const u = -156 + i * 38 + (layer === 0 ? 14 : 0),
+        v = layer === 0 ? 162 : 132
+      const [x, z] = fromView(u, v + between(-8, 8)),
         land = group(x, -2.62, z, 0.62)
-      const h = between(2.1, 5.4)
-      blob(land, 0, 0, 0, between(16, 25), h, between(5, 9), layer === 0 ? '#84aab5' : '#84a9a7', softRock)
+      const h = between(3.2, 7.6)
+      blob(land, 0, 0, 0, between(24, 36), h, between(8, 13), layer === 0 ? '#84aab5' : '#84a9a7', softRock)
       blob(
         land,
-        7,
+        10,
         -0.26,
         1,
-        between(7, 14),
+        between(11, 20),
         h * 0.67,
-        between(3, 6),
+        between(5, 9),
         layer === 0 ? '#94b2bb' : '#88aba7',
         softRock,
       )
@@ -757,15 +750,15 @@ export function createWorld(scene, sandMap) {
     }
     return p
   }
-  cliffIsland(-31, 43, 17, 7, 5.3, 25, '#bda08a')
-  cliffIsland(-13, 61, 13, 6, 3.2, 22, '#ae9989')
-  const lighthouseLand = cliffIsland(14, 39, 7.2, 3.6, 2.8, 4, '#c69777')
-  cliffIsland(42, 43, 16, 8, 7.2, 23, '#bc9d80')
-  cliffIsland(35, 68, 16, 6.2, 6.9, 22, '#baa18b')
-  cliffIsland(-45, 20, 10, 5.8, 3.5, 8, '#c4a17d')
+  cliffIsland(-54, 78, 22, 9, 6.8, 25, '#bda08a')
+  cliffIsland(-22, 102, 17, 8, 4.4, 22, '#ae9989')
+  const lighthouseLand = cliffIsland(20, 68, 8.5, 4.2, 3.2, 5, '#c69777')
+  cliffIsland(66, 78, 20, 10, 8.8, 23, '#bc9d80')
+  cliffIsland(54, 114, 20, 8, 8.2, 22, '#baa18b')
+  cliffIsland(-76, 40, 13, 7, 4.5, 8, '#c4a17d')
 
   // A striped lighthouse gives the water a recognizable landmark.
-  const light = group(0, 2.8, 0, 0, lighthouseLand)
+  const light = group(0, 3.2, 0, 0, lighthouseLand)
   cylinder(light, 0, 0.2, 0, 0.89, 1.03, 0.4, '#a09b83', 12)
   cylinder(light, 0, 0.92, 0, 0.65, 0.79, 1.15, '#f9e3be', 14)
   cylinder(light, 0, 1.97, 0, 0.56, 0.67, 0.95, '#cb624c', 14)
@@ -782,10 +775,10 @@ export function createWorld(scene, sandMap) {
   box(light, 0, 0.7, -0.76, 0.36, 0.7, 0.06, '#7c6757')
   // Sweeping lighthouse lantern beam mounted dynamically on coast.
   const lighthouseBeacon = new THREE.Group()
-  const [lhX, lhZ] = fromView(14, 39)
-  lighthouseBeacon.position.set(lhX, -2.22 + 2.8 + 3.83, lhZ)
-  const beamGeo = new THREE.ConeGeometry(1.85, 11.5, 16, 1, true)
-  beamGeo.translate(0, -5.75, 0)
+  const [lhX, lhZ] = fromView(20, 68)
+  lighthouseBeacon.position.set(lhX, -2.22 + 3.2 + 3.83, lhZ)
+  const beamGeo = new THREE.ConeGeometry(2.2, 16, 16, 1, true)
+  beamGeo.translate(0, -8, 0)
   beamGeo.rotateX(Math.PI / 2)
   const beamMat = new THREE.MeshBasicMaterial({
     color: '#fff2b0',
@@ -801,7 +794,7 @@ export function createWorld(scene, sandMap) {
   coast.add(lighthouseBeacon)
 
   // A distant sailboat can be spotted between the islands.
-  const boat = viewGroup(2.4, 36, 0.9, -2.12)
+  const boat = viewGroup(6, 66, 0.9, -2.12)
   blob(boat, 0, 0.15, 0, 0.46, 0.23, 1.24, '#c57852', softRock)
   beam(boat, [0, 0.15, 0], [0, 2.65, 0], 0.045, '#976e4d')
   function sail(positions, color) {
@@ -829,20 +822,20 @@ export function createWorld(scene, sandMap) {
       part.castShadow = false
     }
   }
-  cloud(-31, 56, 10, 1.76)
-  cloud(-6, 61, 11, 1.38)
-  cloud(25, 60, 9.5, 1.58)
-  cloud(46, 45, 19, 1.2)
-  cloud(-48, 42, 16, 1)
-  cloud(6, 76, 8, 0.95)
+  cloud(-52, 92, 13, 2.1)
+  cloud(-10, 98, 14, 1.7)
+  cloud(40, 96, 12, 1.9)
+  cloud(74, 72, 22, 1.5)
+  cloud(-78, 68, 19, 1.3)
+  cloud(10, 122, 11, 1.2)
 
   const yellow = '#ebad3e',
     golden = '#ce8232',
     cream = '#ffefc9',
     steel = '#53656a',
     dark = '#485356'
-  // Trussed tower crane with its hoist, operator cab, concrete ballast and ladders.
-  const crane = viewGroup(-11.0, 12.7, -2.62)
+  // Trussed tower crane standing along the eastern edge of the expanded island.
+  const crane = group(39.5, 0, 22, -2.62)
   cameraObstacles.push({ x: crane.position.x, z: crane.position.z, radius: 0.96, height: 8.6 })
   for (const a of [-1, 1])
     for (const b of [-1, 1]) {
@@ -935,14 +928,14 @@ export function createWorld(scene, sandMap) {
   }
   for (const [x, z, scale] of cones) cone(fixed, x, z, scale)
 
-  // Timber safety fence with short open sections on the horizon.
-  function fence(uStart, uEnd, v) {
-    const length = uEnd - uStart,
-      n = Math.max(2, Math.round(length / 2.95))
+  // Timber safety fence with short open sections along the northern horizon.
+  function fence(xStart, xEnd, zLine) {
+    const length = xEnd - xStart,
+      n = Math.max(2, Math.round(length / 3.2))
     let last
     for (let i = 0; i <= n; i++) {
-      const uv = uStart + (length * i) / n
-      const [x, z] = fromView(uv, v + 0.25 * Math.sin(i * 0.8))
+      const x = xStart + (length * i) / n
+      const z = zLine + 0.25 * Math.sin(i * 0.8)
       box(fixed, x, 0.56, z, 0.155, 1.13, 0.155, '#9b7151')
       box(fixed, x, 1.13, z, 0.176, 0.09, 0.176, '#d7ad79')
       if (last) {
@@ -951,10 +944,10 @@ export function createWorld(scene, sandMap) {
       last = [x, z]
     }
   }
-  fence(-15, -5.7, 15)
-  fence(3.2, 15.2, 16.9)
-  // A sea-green site office, window awning, step and white-framed door.
-  const office = viewGroup(10.3, 15.6, 0.21)
+  fence(-32, -20, 41.5)
+  fence(0, 14, 43.2)
+  // A sea-green site office, window awning, step and white-framed door along the north rim.
+  const office = group(-14, 0, 42.5, 0.15)
   cameraObstacles.push({ x: office.position.x, z: office.position.z, radius: 2.45, height: 2.75 })
   for (const x of [-1.4, 1.4]) box(office, x, 0.19, 0, 0.45, 0.36, 1.7, '#a59a80')
   box(office, 0, 1.35, 0, 4.0, 2.23, 2.1, '#69988d')
@@ -976,7 +969,7 @@ export function createWorld(scene, sandMap) {
   cylinder(office, -1.02, 3.35, 0.45, 0.18, 0.14, 0.12, '#405757', 9)
 
   // Wind sock and supply stacks make the yard look occupied without blocking play.
-  const windsock = viewGroup(6.6, 15.2, 0.24)
+  const windsock = group(-7.5, 0, 43.0, 0.24)
   cylinder(windsock, 0, 1.86, 0, 0.037, 0.063, 3.72, '#8a8477')
   blob(windsock, 0, 3.77, 0, 0.082, 0.08, 0.08, '#f1cb80')
   for (let i = 0; i < 5; i++) {
@@ -995,7 +988,7 @@ export function createWorld(scene, sandMap) {
     )
     tube.rotation.z = -Math.PI * 0.49
   }
-  const supplies = viewGroup(-10.2, 14.0, -0.86)
+  const supplies = group(18, 0, 42.5, -0.35)
   for (const x of [-1.08, 1.08]) box(supplies, x, 0.12, 0, 0.26, 0.23, 2.6, '#856344')
   for (let j = 0; j < 2; j++)
     for (let i = 0; i < 3 - j; i++) {
@@ -1010,7 +1003,7 @@ export function createWorld(scene, sandMap) {
         ring.rotation.y = Math.PI / 2
       }
     }
-  const lumber = viewGroup(13.9, 12.14, -0.94)
+  const lumber = group(27, 0, 40.8, -0.62)
   for (const x of [-0.9, 0.9]) box(lumber, x, 0.11, 0, 0.3, 0.2, 1.83, '#795d45')
   for (let y = 0; y < 4; y++)
     for (let row = 0; row < 5; row++) {
@@ -1028,20 +1021,19 @@ export function createWorld(scene, sandMap) {
   for (const x of [-0.85, 0.85]) box(lumber, x, 0.93, 0, 0.095, 0.03, 1.49, '#6b7770')
 
   const yardTrees = [
-    [-12.5, 16.5, 1.04],
-    [-11.0, 17.5, 0.88],
-    [-17.2, 1.5, 1.15],
-    [-16.0, 0.2, 0.82],
-    [14.2, 16.2, 0.94],
-    [17, 14.4, 1.07],
-    [17.7, 11, 0.9],
-    [19, 4.4, 1.23],
-    [19.9, 2.3, 0.77],
-    [-19.1, 0.2, 0.87],
+    [-40.5, 16, 1.08],
+    [-40.0, 26, 0.96],
+    [-34.0, 41.2, 1.15],
+    [-25.0, 43.2, 0.88],
+    [-3.0, 44.5, 1.02],
+    [22.5, 42.8, 0.95],
+    [32.5, 40.8, 1.12],
+    [40.0, 31.0, 0.92],
+    [41.5, 15.0, 1.2],
+    [-41.5, 11.5, 0.86],
   ]
   for (let i = 0; i < yardTrees.length; i++) {
-    const [u, v, s] = yardTrees[i],
-      [x, z] = fromView(u, v)
+    const [x, z, s] = yardTrees[i]
     blob(fixed, x, 0.035, z, 1.97 * s, 0.19, 1.63 * s, '#95a76b', softRock)
     tree(fixed, x, 0.12, z, s, i % 4)
     cameraObstacles.push({ x, z, radius: 1.4 * s, height: 0.12 + 4.1 * s })
@@ -1058,9 +1050,9 @@ export function createWorld(scene, sandMap) {
         softRock,
       )
   }
-  for (let i = 0; i < 112; i++) {
-    const x = between(-16, 17),
-      z = between(-12, 17)
+  for (let i = 0; i < 190; i++) {
+    const x = between(-35, 35),
+      z = between(-10, 37)
     if (Math.hypot(x - digX, z - digZ) < 2.33 || Math.hypot(x - fillX, z - fillZ) < 2.3) continue
     const s = between(0.031, 0.125) * (i % 10 === 0 ? 1.7 : 1)
     const pebble = blob(
@@ -1137,7 +1129,7 @@ export function createWorld(scene, sandMap) {
   }
 
   // The opposite shore comes into view while reversing or turning around.
-  const harbor = cliffIsland(18, -40, 6.7, 4.1, 2.0, 0, '#bda285')
+  const harbor = cliffIsland(28, -68, 8.2, 4.8, 2.4, 0, '#bda285')
   const hut = group(0.6, 2.06, 0.33, 0.26, harbor)
   box(hut, 0, 0.8, 0, 2.9, 1.6, 1.85, '#e4d7b6')
   for (const sign of [-1, 1]) {
@@ -1161,13 +1153,13 @@ export function createWorld(scene, sandMap) {
     for (const x of [-0.55, 0.55]) cylinder(harbor, x, 0.57, z, 0.085, 0.11, 1.12, '#927755', 8)
   for (let i = 0; i < 11; i++)
     box(harbor, 0, 1.08, 3.55 + i * 0.19, 1.45, 0.12, 0.17, i % 3 ? '#ae8960' : '#c49b6a')
-  cliffIsland(-35, -29, 6.0, 3.3, 1.8, 5, '#c7a582')
-  cliffIsland(44, -20, 7.5, 4.1, 2.4, 8, '#bfa58a')
+  cliffIsland(-64, -52, 8.0, 4.4, 2.4, 6, '#c7a582')
+  cliffIsland(72, -38, 9.5, 5.2, 3.0, 9, '#bfa58a')
   for (const [u, v] of [
-    [4, -33],
-    [-5, -38],
-    [35, -10],
-    [-33, 0],
+    [6, -54],
+    [-10, -62],
+    [66, -18],
+    [-64, 2],
   ]) {
     const buoy = viewGroup(u, v, 0, -2.2)
     cylinder(buoy, 0, 0.24, 0, 0.24, 0.46, 0.54, '#d96f4e', 12)
@@ -1176,17 +1168,17 @@ export function createWorld(scene, sandMap) {
     const ring = put(buoy, new THREE.TorusGeometry(0.098, 0.027, 6, 12), '#67736c', 0, 0.95, 0)
     ring.rotation.y = 0.6
   }
-  for (let i = 0; i < 60; i++) {
-    const [x, z] = fromView(between(-48, 48), between(-57, -23))
+  for (let i = 0; i < 95; i++) {
+    const [x, z] = fromView(between(-90, 90), between(-98, -42))
     const glint = put(fixed, waterPatch, i % 4 ? shallows : foam, x, -2.18, z, false)
     glint.scale.set(between(0.43, 1.9), 1, between(0.055, 0.11))
     glint.rotation.y = 0.68
   }
-  cloud(10, -53, 8.2, 1.35)
-  cloud(-30, -45, 10, 1.18)
-  cloud(36, -44, 7.5, 1.0)
-  cloud(53, 0, 10.6, 1.3)
-  cloud(-50, -6, 9.3, 0.96)
+  cloud(18, -88, 10.5, 1.65)
+  cloud(-52, -76, 13, 1.45)
+  cloud(60, -72, 10, 1.3)
+  cloud(88, 2, 13.5, 1.6)
+  cloud(-86, -10, 12, 1.25)
 
   // Batch static geometry by material and shadow settings for a low draw-call count.
   fixed.updateMatrixWorld(true)

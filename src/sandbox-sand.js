@@ -1,5 +1,5 @@
 // The editable patch meets the island at its outermost row of vertices.
-export const sandPatch = { minX: -16, maxX: 16, minZ: -12, maxZ: 18, spacing: 0.25 }
+export const sandPatch = { minX: -26, maxX: 26, minZ: -10, maxZ: 36, spacing: 0.25 }
 const { minX, maxX, minZ, maxZ, spacing } = sandPatch
 const columns = (maxX - minX) / spacing + 1
 const rows = (maxZ - minZ) / spacing + 1

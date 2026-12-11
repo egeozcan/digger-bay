@@ -39,35 +39,35 @@ export function createInteractiveProps(levelId, interactions) {
   if (levelId === 'free') {
     const deck = '#ad8d68'
     addProp('East Harbor Service Pier', 0, 0, ({ box, tube, flag }) => {
-      // Wide timber pier emerging cleanly from the eastern shoreline (x: 18.8..34.8, z: -10.4..4.6)
-      box(wood, 26.8, -0.23, -2.9, 16.4, 0.32, 15.4)
-      for (let i = 0; i < 33; i++) box(i % 4 ? deck : '#bc9a73', 19.0 + i * 0.485, -0.052, -2.9, 0.46, 0.12, 15.2)
+      // Wide timber pier emerging cleanly from the eastern shoreline (x: 20..54, z: -13..9)
+      box(wood, 37.0, -0.23, -2.0, 34.4, 0.32, 22.4)
+      for (let i = 0; i < 68; i++) box(i % 4 ? deck : '#bc9a73', 20.1 + i * 0.502, -0.052, -2.0, 0.47, 0.12, 22.2)
       // Clean transition curb where the sandy lane meets the pier planks
-      box('#926a48', 18.7, 0.012, -2.9, 0.34, 0.08, 15.3)
+      box('#926a48', 19.9, 0.012, -2.0, 0.34, 0.08, 22.3)
       // Pilings and bollards around the perimeter
-      for (const x of [19.4, 24.4, 29.5, 34.6]) {
-        for (const z of [-10.3, 4.5]) {
+      for (const x of [21.0, 27.6, 34.2, 40.8, 47.4, 53.6]) {
+        for (const z of [-12.9, 8.9]) {
           tube(wood, x, -0.62, z, 0.2, 0.25, 2.9)
           tube(cream, x, 0.85, z, 0.22, 0.22, 0.13)
         }
       }
-      for (const z of [-10.3, -5.2, 0.1, 4.5]) {
-        tube(wood, 34.6, -0.62, z, 0.2, 0.25, 2.9)
-        tube(cream, 34.6, 0.85, z, 0.22, 0.22, 0.13)
+      for (const z of [-12.9, -5.6, 1.7, 8.9]) {
+        tube(wood, 53.6, -0.62, z, 0.2, 0.25, 2.9)
+        tube(cream, 53.6, 0.85, z, 0.22, 0.22, 0.13)
       }
-      // Harbor shack & lobster traps at NE corner (32.4, 2.2)
-      box('#5e8f8a', 32.4, 1.15, 2.2, 2.8, 2.3, 2.4)
-      box(cream, 32.4, 2.38, 2.2, 3.05, 0.18, 2.65)
-      box(coral, 32.4, 2.62, 2.2, 3.2, 0.22, 2.8, 0.08)
-      box('#416972', 30.98, 1.35, 2.2, 0.08, 0.9, 1.05)
-      box(gold, 31.3, 0.32, 0.55, 0.72, 0.55, 0.62)
-      box(coral, 31.9, 0.32, 0.45, 0.58, 0.48, 0.56)
-      tube(wood, 34.2, 1.65, -9.8, 0.06, 0.08, 3.2)
-      flag(34.2, 3.2, -9.8, -1.1, 0.62, teal)
+      // Harbor shack & lobster traps at NE corner (51.2, 5.5)
+      box('#5e8f8a', 51.2, 1.15, 5.5, 2.8, 2.3, 2.4)
+      box(cream, 51.2, 2.38, 5.5, 3.05, 0.18, 2.65)
+      box(coral, 51.2, 2.62, 5.5, 3.2, 0.22, 2.8, 0.08)
+      box('#416972', 49.78, 1.35, 5.5, 0.08, 0.9, 1.05)
+      box(gold, 50.1, 0.32, 3.85, 0.72, 0.55, 0.62)
+      box(coral, 50.7, 0.32, 3.75, 0.58, 0.48, 0.56)
+      tube(wood, 53.2, 1.65, -12.3, 0.06, 0.08, 3.2)
+      flag(53.2, 3.2, -12.3, -1.1, 0.62, teal)
     })
 
     // Bobbing harbor tugboat moored beside the East Pier
-    tugboat = addProp('Harbor tugboat', 37.8, -5.8, ({ box, tube, globe }) => {
+    tugboat = addProp('Harbor tugboat', 57.4, -4.5, ({ box, tube, globe }) => {
       box(coral, 0, 0.35, 0, 2.3, 0.85, 5.2)
       box(cream, 0, 0.82, 0, 2.36, 0.14, 5.26)
       box('#3a6168', 0, 1.48, -0.35, 1.55, 1.25, 2.1)
@@ -79,21 +79,25 @@ export function createInteractiveProps(levelId, interactions) {
     }, 0.18)
     tugboat.position.y = -2.18
 
-    // West Quarry & Fun Pier emerging cleanly from the western shoreline (x: -33.6..-18.4, z: -12.4..4.4)
+    // West Quarry & Fun Pier emerging cleanly from the western shoreline (x: -54..-20, z: -14..9)
     addProp('West Quarry Fun Deck', 0, 0, ({ box, tube, flag }) => {
-      box(wood, -26.0, -0.23, -4.0, 15.6, 0.32, 17.2)
-      for (let i = 0; i < 32; i++) box(i % 4 ? deck : '#bc9a73', -33.5 + i * 0.485, -0.052, -4.0, 0.46, 0.12, 17.0)
-      box('#926a48', -18.3, 0.012, -4.0, 0.34, 0.08, 17.1)
-      for (const x of [-33.4, -28.4, -23.4, -18.8]) {
-        for (const z of [-12.3, 4.3]) {
+      box(wood, -37.0, -0.23, -2.5, 34.4, 0.32, 23.4)
+      for (let i = 0; i < 68; i++) box(i % 4 ? deck : '#bc9a73', -53.9 + i * 0.502, -0.052, -2.5, 0.47, 0.12, 23.2)
+      box('#926a48', -19.9, 0.012, -2.5, 0.34, 0.08, 23.3)
+      for (const x of [-53.6, -47.0, -40.4, -33.8, -27.2, -20.8]) {
+        for (const z of [-13.9, 8.9]) {
           tube(wood, x, -0.62, z, 0.2, 0.25, 2.9)
           tube(cream, x, 0.85, z, 0.22, 0.22, 0.13)
         }
       }
+      for (const z of [-13.9, -6.3, 1.3, 8.9]) {
+        tube(wood, -53.6, -0.62, z, 0.2, 0.25, 2.9)
+        tube(cream, -53.6, 0.85, z, 0.22, 0.22, 0.13)
+      }
       // Painted bowling lane stripes
       for (const z of [-2.4, 1.4]) box(cream, -26.4, 0.02, z, 9.2, 0.015, 0.11)
-      tube(wood, -33.0, 1.65, 3.8, 0.06, 0.08, 3.2)
-      flag(-33.0, 3.2, 3.8, 1.1, 0.62, gold)
+      tube(wood, -53.0, 1.65, 8.2, 0.06, 0.08, 3.2)
+      flag(-53.0, 3.2, 8.2, 1.1, 0.62, gold)
     })
   }
 
@@ -656,7 +660,7 @@ export function createInteractiveProps(levelId, interactions) {
   //    - Skylark Airport circling overhead prop plane
   let snowMesh = null, snowSeeds = null
   if (levelId === 'bridge') {
-    const count = 90
+    const count = 140
     const geo = new THREE.OctahedronGeometry(0.08, 0)
     const mat = new THREE.MeshBasicMaterial({ color: '#ffffff' })
     snowMesh = new THREE.InstancedMesh(geo, mat, count)
@@ -664,8 +668,8 @@ export function createInteractiveProps(levelId, interactions) {
     root.add(snowMesh)
     disposables.push(geo, mat, snowMesh)
     snowSeeds = Array.from({ length: count }, (_, i) => ({
-      x: ((i * 37) % 64) - 32,
-      z: ((i * 53) % 58) - 29,
+      x: ((i * 37) % 104) - 52,
+      z: ((i * 53) % 86) - 48,
       y: ((i * 19) % 14) + 1,
       speed: 0.9 + (i % 5) * 0.24,
       drift: i * 1.7,
@@ -674,13 +678,13 @@ export function createInteractiveProps(levelId, interactions) {
 
   let dragonflies = null
   if (levelId === 'pond') {
-    dragonflies = Array.from({ length: 6 }, (_, i) => {
+    dragonflies = Array.from({ length: 10 }, (_, i) => {
       const df = addProp('Marsh butterfly', 0, 0, ({ box }) => {
         box(i % 2 ? '#ffd25a' : '#7ae2dd', -0.11, 0, 0, 0.18, 0.02, 0.14)
         box(i % 2 ? '#ffd25a' : '#7ae2dd', 0.11, 0, 0, 0.18, 0.02, 0.14)
       })
       df.castShadow = false
-      return { mesh: df, cx: 14 + (i % 3) * 6, cz: -14 + i * 5.2, phase: i * 1.3 }
+      return { mesh: df, cx: -28 + (i % 5) * 18, cz: -36 + Math.floor(i / 5) * 44, phase: i * 1.3 }
     })
   }
 
@@ -876,8 +880,8 @@ export function createInteractiveProps(levelId, interactions) {
 
     // Circling prop plane at Skylark Airport
     if (skyPlane) {
-      const a = time * 0.24
-      skyPlane.position.set(Math.cos(a) * 34, 15.5 + Math.sin(a * 2) * 1.1, Math.sin(a) * 26)
+      const a = time * 0.2
+      skyPlane.position.set(Math.cos(a) * 52, 16.5 + Math.sin(a * 2) * 1.2, Math.sin(a) * 42)
       skyPlane.rotation.set(0, -a, 0.22)
     }
 

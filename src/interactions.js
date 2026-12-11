@@ -44,8 +44,8 @@ export const worldConfigs = {
       { id: 'cable-spool', kind: 'spool', x: -21.8, z: -0.5, radius: 0.68, label: 'Rolling Cable Spool' },
     ],
     landmarks: [
-      { id: 'lighthouse', kind: 'lighthouse', x: 14, z: 39, radius: 7, label: 'Bay Lighthouse' },
-      { id: 'seagulls', kind: 'seagulls', x: 0, z: 12, radius: 18, label: 'Harbor Seagulls' },
+      { id: 'lighthouse', kind: 'lighthouse', x: 23.15, z: 67.0, radius: 12, label: 'Bay Lighthouse' },
+      { id: 'seagulls', kind: 'seagulls', x: 0, z: 22, radius: 24, label: 'Harbor Seagulls' },
     ],
   },
   sandpit: {
@@ -338,7 +338,7 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
     const inRange = landmarks
       .map(l => ({ l, d: dist(activeVehicle.x, activeVehicle.z, l.x, l.z) }))
       .filter(({ l, d }) => {
-        const range = ['lighthouse', 'radar', 'tram', 'seagulls'].includes(l.kind) ? 32 : 16
+        const range = ['lighthouse', 'radar', 'tram', 'seagulls'].includes(l.kind) ? 55 : 18
         return d <= range + l.radius
       })
       .sort((a, b) => a.d - b.d)
