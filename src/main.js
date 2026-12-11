@@ -134,6 +134,17 @@ function start() {
       cargo(items) {
         world.setCargo(items)
       },
+      interactions(instance) {
+        world.setInteractions(instance)
+      },
+      interactionEffect(ev) {
+        if (ev.type === 'sound') sound.effect(ev.sound)
+        else if (ev.type === 'marimba') sound.marimba(ev.note)
+        else if (ev.type === 'echoHorn') sound.echoHorn(ev.vehicleType)
+        else if (ev.type === 'splash') particles.splash(ev.spot, ev.color, ev.count, ev.power)
+        else if (ev.type === 'celebrate') particles.celebrate(ev.spot)
+        else if (ev.type === 'toast') hud?.showDiscovery(ev)
+      },
       contact(action, spot) {
         sound.effect(action)
         if (action === 'bank' || action === 'tip') tracks.clearHole(spot)
@@ -216,8 +227,25 @@ function start() {
     onHorn() {
       sound.wake()
       sound.horn(game.active)
+      game.honk()
     },
     onBeacon: game.toggleBeacon,
+    onVisitAttraction(item) {
+      sound.wake()
+      if (item.remote && item.landmarkId) {
+        sound.horn(game.active)
+        game.interactLandmark(item.landmarkId)
+        return
+      }
+      clearInput()
+      sound.effect('select')
+      // Try exact destination, or fallback to a nearby offset if a fixture/vehicle is on that spot
+      if (!game.goTo(item.x, item.z, item.yaw)) {
+        for (const [dx, dz] of [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5], [3.8, 2], [-3.8, -2]]) {
+          if (game.goTo(item.x + dx, item.z + dz)) break
+        }
+      }
+    },
     onPause: pause,
     onMove(x, y) {
       if (x || y) sound.wake()
@@ -303,6 +331,13 @@ function start() {
       if (e.target.closest?.('.vehicle-signals button:focus-visible, .empty-bucket:focus-visible, .outing-panel button:focus-visible, .outing-launch:focus-visible')) return
       e.preventDefault()
       if (!e.repeat) work()
+    } else if (e.code === 'KeyH' && !e.repeat) {
+      sound.wake()
+      sound.horn(game.active)
+      game.honk()
+    } else if (e.code === 'KeyB' && !e.repeat) {
+      sound.wake()
+      game.toggleBeacon()
     } else if (/^Digit[1-5]$/.test(e.code) && !e.repeat) select(vehicles[Number(e.code[5]) - 1])
   })
   window.addEventListener('keyup', (e) => {
@@ -391,6 +426,10 @@ function start() {
         return
       }
     }
+    const interactive = world.hitInteractive(ray)
+    if (interactive && (!hit || interactive.distance < hit.distance)) {
+      if (game.interactLandmark(interactive.id)) return
+    }
     if (hit) {
       let target = hit.object
       while (target && !vehicles.some((t) => rigs[t].root === target)) target = target.parent
@@ -462,7 +501,9 @@ function start() {
         const rig = rigs[type],
           v = game.fleet[type]
         const ground = vehicleGroundPose(v, world.groundHeight)
-        rig.root.position.set(v.x, ground.height, v.z)
+        const echoLeft = game.interactions?.state.echoFlashes.get(type) ?? 0
+        const echoHop = echoLeft > 0.7 ? Math.sin(((echoLeft - 0.7) / 0.7) * Math.PI) * 0.14 : 0
+        rig.root.position.set(v.x, ground.height + echoHop, v.z)
         rig.root.rotation.set(ground.pitch, v.yaw, ground.roll, 'YXZ')
         tracks.stamp(v, game.onSand)
         const work = type === game.active ? game.work : null
@@ -471,7 +512,7 @@ function start() {
           time,
           motion: v.speed / 5,
           turnRate: dt > 0 ? Math.atan2(Math.sin(yawChange), Math.cos(yawChange)) / dt : 0,
-          beaconOn: v.beaconOn,
+          beaconOn: v.beaconOn || Boolean(game.interactions?.state.echoFlashes.has(type)),
           phase: work?.job.phase || work?.job.action || 'idle',
           progress: work?.progress || 0,
           retreat: !!work?.job.retreat,

@@ -1,0 +1,232 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Scene, Texture } from 'three'
+import { createGame } from '../src/game.js'
+import { createWorld } from '../src/world.js'
+import { inDistrict } from '../src/outings.js'
+import { vehicleWeights, worldConfigs } from '../src/interactions.js'
+
+test('every world expands its drivable map to reach its new interactive areas', () => {
+  const expandedPoints = {
+    free: [[29.5, -2.8], [-27.5, -1.5], [-26, -8.5]],
+    sandpit: [[20.5, 3.5], [20.5, -16.5], [-1, -18.5]],
+    pond: [[21.5, 2.5], [16.5, -2.5], [1, -20.5]],
+    road: [[27.5, 6.5], [27.5, -5.5], [12.5, -25.5]],
+    depot: [[-24.5, 3.0], [-24.5, -8.5], [15.5, -21.5]],
+    bridge: [[26.5, -6.5], [21.0, 2.0], [5.5, -19.5]],
+  }
+  for (const [id, points] of Object.entries(expandedPoints)) {
+    for (const [x, z] of points) {
+      assert.ok(inDistrict(id, x, z), `${id} should allow driving to (${x}, ${z})`)
+    }
+  }
+})
+
+test('weighbridge measures machine weight accurately and adds cargo weight when loaded', () => {
+  const toasts = []
+  const game = createGame({
+    interactionEffect: ev => {
+      if (ev.type === 'toast') toasts.push(ev.text)
+    },
+  }, 'free')
+  const scale = game.interactions.state.scales[0]
+  game.select('forklift')
+  Object.assign(game.fleet.forklift, { x: scale.x, z: scale.z, yaw: scale.yaw })
+  for (let i = 0; i < 40; i++) game.tick(1 / 60)
+  assert.equal(scale.weight, vehicleWeights.forklift)
+  assert.ok(scale.depress > 0.04)
+  assert.ok(toasts.some(t => t.includes(vehicleWeights.forklift.toFixed(1))))
+
+  game.fleet.forklift.loaded = true
+  for (let i = 0; i < 40; i++) game.tick(1 / 60)
+  assert.equal(scale.weight, vehicleWeights.forklift + 2.4)
+  assert.ok(toasts.at(-1).includes('Loaded!'))
+})
+
+test('vehicle wash sprays bubbles and boom gate opens smoothly on approach', () => {
+  const effects = []
+  const game = createGame({
+    interactionEffect: ev => effects.push(ev),
+  }, 'free')
+  const gate = game.interactions.state.gates[0]
+  const wash = game.interactions.state.washes[0]
+  game.select('truck')
+  Object.assign(game.fleet.truck, { x: gate.x - 2, z: gate.z, yaw: Math.PI / 2 })
+  for (let i = 0; i < 60; i++) game.tick(1 / 60)
+  assert.ok(gate.open > 0.85, 'boom gate should raise for approaching vehicle')
+  assert.ok(effects.some(e => e.type === 'sound' && e.sound === 'gate'))
+
+  Object.assign(game.fleet.truck, { x: wash.x, z: wash.z, yaw: Math.PI / 2 })
+  for (let i = 0; i < 30; i++) game.tick(1 / 60)
+  assert.ok(wash.active > 0.5)
+  assert.ok(effects.some(e => e.type === 'sound' && e.sound === 'wash'))
+  assert.ok(effects.some(e => e.type === 'splash'))
+})
+
+test('driving across musical xylophone planks plays sequential marimba notes', () => {
+  const notes = []
+  const game = createGame({
+    interactionEffect: ev => {
+      if (ev.type === 'marimba') notes.push(ev.note)
+    },
+  }, 'sandpit')
+  const xylo = game.interactions.state.xylophones[0]
+  game.select('truck')
+  Object.assign(game.fleet.truck, { x: xylo.x, z: xylo.z - 4.2, yaw: 0 })
+  game.steering(0, 1)
+  for (let i = 0; i < 140; i++) game.tick(1 / 60)
+  assert.ok(notes.length >= 5, `expected at least 5 xylophone notes, got ${notes.length}`)
+  assert.deepEqual([...new Set(notes)], [...new Set(notes)].sort((a, b) => a - b))
+})
+
+test('knocking down all bowling cones triggers a strike and resets them upright', () => {
+  const sounds = []
+  const game = createGame({
+    interactionEffect: ev => {
+      if (ev.type === 'sound') sounds.push(ev.sound)
+    },
+  }, 'free')
+  const cones = game.interactions.state.knockables
+  assert.equal(cones.length, 6)
+  game.select('dozer')
+  for (const c of cones) {
+    Object.assign(game.fleet.dozer, { x: c.x, z: c.z, speed: 4 })
+    game.tick(1 / 60)
+  }
+  assert.ok(cones.every(c => c.knocked))
+  assert.ok(sounds.includes('bonk'))
+  assert.ok(sounds.includes('strike'))
+  // Wait for auto-reset after strike celebration
+  Object.assign(game.fleet.dozer, { x: 0, z: 0, speed: 0 })
+  for (let i = 0; i < 240; i++) game.tick(1 / 60)
+  assert.ok(cones.every(c => !c.knocked))
+})
+
+test('stunt arch ramp elevates ground height, boosts speed, and cowbell arch rings', () => {
+  const sounds = []
+  const game = createGame({
+    interactionEffect: ev => {
+      if (ev.type === 'sound') sounds.push(ev.sound)
+    },
+  }, 'sandpit')
+  const arch = game.interactions.state.arches[0]
+  assert.ok(game.interactions.groundHeight(arch.x, arch.z) > 0.35)
+  assert.equal(game.interactions.groundHeight(0, 0), 0)
+  game.select('truck')
+  Object.assign(game.fleet.truck, { x: arch.x - 1.5, z: arch.z, yaw: Math.PI / 2 })
+  game.steering(0, 1)
+  for (let i = 0; i < 40; i++) game.tick(1 / 60)
+  assert.ok(game.interactions.boostActive)
+  assert.ok(sounds.includes('boost'))
+
+  // Switch to Summit Pass and drive under the alpine cowbell arch
+  sounds.length = 0
+  game.startLevel('bridge')
+  const cowbell = game.interactions.state.arches[0]
+  game.select('truck')
+  Object.assign(game.fleet.truck, { x: cowbell.x - 1.5, z: cowbell.z, yaw: Math.PI / 2 })
+  game.steering(0, 1)
+  for (let i = 0; i < 40; i++) game.tick(1 / 60)
+  assert.ok(Math.abs(cowbell.swing) > 0.05)
+  assert.ok(sounds.includes('cowbell'))
+})
+
+test('horn excites world landmarks and nearby parked vehicles answer with echo-honk', () => {
+  const effects = []
+  const game = createGame({
+    interactionEffect: ev => effects.push(ev),
+  }, 'road')
+  const fountain = game.interactions.state.landmarks.find(l => l.kind === 'fountain')
+  game.select('truck')
+  Object.assign(game.fleet.truck, { x: 0, z: -20 })
+  // Place excavator nearby to trigger neighbor echo-honk
+  Object.assign(game.fleet.excavator, { x: 4, z: -20 })
+  game.honk()
+  assert.ok(fountain.excited > 3, 'fountain should erupt when honked nearby')
+  assert.ok(game.interactions.state.hornWaves.length === 1)
+  assert.ok(game.interactions.state.echoFlashes.has('excavator'))
+  assert.ok(effects.some(e => e.type === 'echoHorn' && e.vehicleType === 'excavator'))
+  assert.ok(game.getState().discoveries.found >= 1)
+})
+
+test('pushable rolling toys roll when pushed and puddle splashes when driven through', () => {
+  const effects = []
+  const game = createGame({
+    interactionEffect: ev => effects.push(ev),
+  }, 'pond')
+  const puddle = game.interactions.state.puddles[0]
+  const hay = game.interactions.state.toys[0]
+  game.select('dozer')
+  Object.assign(game.fleet.dozer, { x: puddle.x, z: puddle.z - 1.2, yaw: 0 })
+  game.steering(0, 1)
+  for (let i = 0; i < 30; i++) game.tick(1 / 60)
+  assert.ok(effects.some(e => e.type === 'splash'))
+  assert.ok(effects.some(e => e.type === 'sound' && e.sound === 'splash'))
+
+  const startZ = hay.z
+  Object.assign(game.fleet.dozer, { x: hay.x, z: hay.z - 3.0, yaw: 0 })
+  game.steering(0, 1)
+  for (let i = 0; i < 60; i++) game.tick(1 / 60)
+  assert.ok(hay.z > startZ + 1.0, 'hay bale should roll forward when pushed')
+})
+
+test('3D interactive props mount, animate, and dispose cleanly across all six worlds', () => {
+  const scene = new Scene()
+  const world = createWorld(scene, new Texture())
+  for (const id of Object.keys(worldConfigs)) {
+    const game = createGame({
+      levelStart: lvl => world.resetWorksite(lvl),
+      interactions: inst => world.setInteractions(inst),
+    }, id)
+    world.update(1 / 60, 1.5, game.ball, game.outingScene)
+    const group = scene.getObjectByName('Interactive props')
+    assert.ok(group && group.children.length > 0, `${id} should mount 3D interactive props`)
+    if (id === 'sandpit') {
+      assert.ok(scene.getObjectByName('Seagull left wing'), 'Sunwheel Pier should render 3D seagulls')
+      const ramp = scene.getObjectByName('Stunt boost ramp and arch')
+      assert.ok(ramp)
+      ramp.geometry.computeBoundingBox()
+      const bb = ramp.geometry.boundingBox
+      // Ramp must run along local Z (length ~6.2) with arch width along local X (<= 6.5), never sideways!
+      assert.ok(bb.max.z - bb.min.z >= 5.5, 'stunt ramp must slope along local Z driving axis')
+      assert.ok(bb.max.x - bb.min.x <= 6.8, 'stunt ramp must not protrude sideways along X')
+    }
+  }
+})
+
+test('driving up to local landmarks triggers proximity reaction and discovering all plays finish fanfare', () => {
+  const effects = []
+  const game = createGame({
+    interactionEffect: ev => effects.push(ev),
+  }, 'sandpit')
+  const carousel = game.interactions.state.landmarks.find(l => l.kind === 'carousel')
+  game.select('truck')
+  Object.assign(game.fleet.truck, { x: carousel.x - 5.4, z: carousel.z, speed: 3 })
+  game.tick(1 / 60)
+  assert.ok(carousel.excited > 3, 'approaching carousel should excite it automatically')
+  assert.ok(game.interactions.state.discoveries.has('carousel'))
+
+  // Trigger remaining attractions to verify all-discovered fanfare
+  const items = game.interactions.getExplorerItems()
+  for (const item of items) {
+    if (item.landmarkId) game.interactLandmark(item.landmarkId)
+  }
+  const xylo = game.interactions.state.xylophones[0]
+  Object.assign(game.fleet.truck, { x: xylo.x, z: xylo.z, speed: 4 })
+  game.tick(1 / 60)
+  const scale = game.interactions.state.scales[0]
+  Object.assign(game.fleet.truck, { x: scale.x, z: scale.z, speed: 0 })
+  game.tick(1 / 60)
+  const arch = game.interactions.state.arches[0]
+  game.interactLandmark(arch.id)
+  const cone = game.interactions.state.knockables[0]
+  Object.assign(game.fleet.truck, { x: cone.x, z: cone.z, speed: 4 })
+  game.tick(1 / 60)
+  const ball = game.interactions.state.toys[0]
+  Object.assign(game.fleet.truck, { x: ball.x + 3.3, z: ball.z, yaw: -Math.PI / 2, speed: 5 })
+  game.steering(0, 1)
+  for (let i = 0; i < 20; i++) game.tick(1 / 60)
+
+  assert.equal(game.getState().discoveries.found, game.getState().discoveries.total)
+  assert.ok(effects.some(e => e.type === 'sound' && e.sound === 'finish'))
+})

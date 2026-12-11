@@ -7,7 +7,7 @@ export function lightScene(scene, shadows = true) {
   if (shadows) {
     sun.castShadow = true
     sun.shadow.mapSize.set(2048, 2048)
-    Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 28, bottom: -28, near: 0.1, far: 85 })
+    Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 0.1, far: 110 })
     sun.shadow.camera.updateProjectionMatrix()
     sun.shadow.radius = 3
     sun.shadow.normalBias = 0.025
@@ -127,6 +127,24 @@ export function createParticles(scene, groundHeight, excavator, truck) {
   mesh.count = 0
   scene.add(mesh)
 
+  function splash(spot, tint = '#8ce3e8', amount = 14, power = 1) {
+    const tints = [tint, '#ffffff', tint]
+    for (let i = 0; i < amount && grains.length < count; i++) {
+      const t = Math.random() * Math.PI * 2,
+        r = Math.random() * 0.85
+      grains.push({
+        x: spot.x + Math.cos(t) * r,
+        z: spot.z + Math.sin(t) * r,
+        y: 0.45 + Math.random() * 0.4,
+        vx: Math.cos(t) * (0.5 + Math.random() * 2.1) * power,
+        vz: Math.sin(t) * (0.5 + Math.random() * 2.1) * power,
+        vy: (2.2 + Math.random() * 2.6) * power,
+        age: 0, spin: i, size: 0.065 + Math.random() * 0.085, thin: 0.88, floor: 0,
+        color: tints[i % tints.length],
+      })
+    }
+  }
+
   function celebrate(spot) {
     const palette = ['#ffd051', '#3eb8ac', '#ff8051', '#fff4bd']
     for (let i = 0; i < 28 && grains.length < count; i++) {
@@ -240,7 +258,7 @@ export function createParticles(scene, groundHeight, excavator, truck) {
     lastWork = null
     lastMass = 0
   }
-  return { celebrate, tick, reset }
+  return { celebrate, splash, tick, reset }
 }
 
 export function createTrackMarks(scene) {

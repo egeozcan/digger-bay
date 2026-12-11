@@ -1,5 +1,6 @@
 import { Euler, Vector3 } from 'three'
 import { advanceOuting, createOuting, inDistrict, kickOff, outings, playOuting } from './outings.js'
+import { createWorldInteractions } from './interactions.js'
 import { destinations } from './destinations.js'
 import { createBeachBall, rollBeachBall } from './beach-ball.js'
 import { bladeSteps, createSandboxSand, insideSand, pitFloor } from './sandbox-sand.js'
@@ -132,7 +133,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   let bucketVolume = 0, truckVolume = 0, soilTime = 0
   let free, sand, ball, parkingSpots, lastFreeAction, lastCanEmpty
   const outingVisits = new Map()
-  let outing, lastOuting, fixtures
+  let outing, lastOuting, fixtures, interactions
   let cargo = []
   let active = 'excavator',
     stage = 0,
@@ -214,6 +215,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
     cycles = stage = 0
     active = id !== 'free' && level.jobs[0].type === 'excavator' ? 'truck' : 'excavator'
     events.levelStart?.(id)
+    interactions = createWorldInteractions(id, (effect) => {
+      events.interactionEffect?.(effect)
+    })
+    events.interactions?.(interactions)
     if (id === 'bridge') {
       const basin = { ...sites.bridge.destination, depth: 2 }
       holes.push(basin)
@@ -457,6 +462,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
       guidance,
       preview: Boolean(guidance && previewTime > 0 && !paused),
       reminder: Boolean(guidance && reminding && !paused),
+      discoveries: interactions?.getSummary() ?? { found: 0, total: 0 },
+      explorerItems: interactions?.getExplorerItems() ?? [],
     }
   }
   function notify() {
@@ -515,6 +522,14 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const vehicle = fleet[active]
     vehicle.beaconOn = !vehicle.beaconOn
     notify()
+  }
+  function honk() {
+    if (paused) return
+    interactions?.triggerHorn(fleet[active], fleet)
+  }
+  function interactLandmark(id) {
+    if (paused) return false
+    return interactions?.triggerLandmark(id) ?? false
   }
 
   function poses(target, offsetX, offsetZ, yaw, type) {
@@ -777,6 +792,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
       Object.assign(fleet[type], findBerth(type), { speed: 0 })
       parked.push(fleet[type])
     }
+    interactions?.resetProps({ keepToys: true })
     resultFocus = null
     if (!free) beginTask()
     notify()
@@ -931,6 +947,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const soilMoved = sand?.tick(dt)
     if (soilMoved) events.sand?.(sand)
     if (free) rollBeachBall(ball, dt, sand, fleet, cargo)
+    interactions?.tick(dt, fleet, active)
     if (outing) {
       if (advanceOuting(outing, dt, v, ball, outingSignal)) {
         if (outing.ready) outing.blocked = false
@@ -1032,7 +1049,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
         }
         const desired = Math.atan2(to.x - moving.x, to.z - moving.z)
         const turn = delta(moving.yaw, desired)
-        const targetSpeed = (outing?.boost > 0 ? 8.4 : 5.2) * Math.max(0.13, Math.cos(turn))
+        const targetSpeed = (outing?.boost > 0 || interactions?.boostActive ? 8.4 : 5.2) * Math.max(0.13, Math.cos(turn))
         moving.speed += (targetSpeed - moving.speed) * (1 - Math.exp(-5.3 * dt))
         moving.yaw += clamp(turn, -3.8 * dt, 3.8 * dt)
         const step = clamp(moving.speed * dt, 0, distance)
@@ -1055,7 +1072,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (steer || throttle) resultFocus = null
     // Camera right is local -X, since the vehicle faces local +Z.
     v.yaw -= steer * 1.62 * dt
-    const forwardSpeed = outing?.boost > 0 ? 9.5 : outing?.id === 'road' ? 6.6 : 5
+    const forwardSpeed = outing?.boost > 0 || interactions?.boostActive ? 9.5 : outing?.id === 'road' ? 6.6 : 5
     const desiredSpeed = throttle * (throttle < 0 ? 2.8 : forwardSpeed)
     v.speed += (desiredSpeed - v.speed) * (1 - Math.exp(-(throttle ? 6.5 : 14) * dt))
     if (Math.abs(v.speed) < 0.015) {
@@ -1101,8 +1118,13 @@ export function createGame(events, initialLevelId = 'sandpit') {
     steering,
     setPaused,
     toggleBeacon,
+    honk,
+    interactLandmark,
     goTo,
     marker,
+    get interactions() {
+      return interactions
+    },
     get direction() {
       if (outing) return !paused && !outing.ready && !outing.done ? (outing.approach?.stop === outing.target ? outing.approach : outing.target) : null
       return guidance === 'drive' && !paused ? direction : null

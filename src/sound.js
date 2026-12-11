@@ -248,6 +248,22 @@ export function createSound() {
     tone(hz * 1.25, hz * 1.23, 0.014, 0.31, 0.12, 'triangle', 0.018, 0.21)
   }
 
+  function echoHorn(type) {
+    if (!audible()) return
+    const hz = (motors[type]?.horn ?? 280) * 1.12
+    tone(hz, hz * 0.99, 0.26, 0.22, 0.09, 'triangle', 0.018, 0.12)
+    tone(hz * 1.25, hz * 1.24, 0.275, 0.2, 0.065, 'sine', 0.015, 0.11)
+  }
+
+  const marimbaNotes = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66]
+  function marimba(index = 0) {
+    if (!audible()) return
+    const hz = marimbaNotes[Math.abs(index) % marimbaNotes.length]
+    tone(hz, hz * 0.998, 0, 0.36, 0.16, 'sine', 0.005)
+    tone(hz * 4, hz * 3.98, 0, 0.09, 0.04, 'triangle', 0.003)
+    wood(hz * 0.5, 0, 0.055)
+  }
+
   function brush(hz, endHz, delay, duration, volume, attack = 0.026) {
     const source = context.createBufferSource()
     const filter = context.createBiquadFilter()
@@ -279,6 +295,53 @@ export function createSound() {
       case 'clang':
         metal(name === 'bell' ? 1260 : 513, 0, 0.135)
         tone(name === 'bell' ? 940 : 323, name === 'bell' ? 939 : 305, 0.035, 0.82, 0.09)
+        break
+      case 'splash':
+        brush(1650, 520, 0, 0.28, 0.18, 0.012)
+        tone(340, 620, 0.02, 0.11, 0.065, 'sine', 0.008)
+        tone(480, 790, 0.07, 0.1, 0.05, 'sine', 0.008)
+        break
+      case 'wash':
+        brush(1900, 920, 0, 0.72, 0.19, 0.08)
+        brush(720, 1340, 0.12, 0.55, 0.12, 0.06)
+        tone(420, 580, 0.06, 0.22, 0.05, 'sine', 0.02)
+        break
+      case 'scale':
+        metal(1046.5, 0, 0.12)
+        tone(1567.98, 1565, 0.04, 0.42, 0.085, 'sine', 0.006)
+        break
+      case 'bonk':
+        tone(220, 108, 0, 0.13, 0.15, 'triangle', 0.005)
+        wood(185, 0.01, 0.11)
+        break
+      case 'strike':
+        for (const [i, hz] of [523.25, 659.25, 783.99, 1046.5].entries()) {
+          tone(hz, hz, i * 0.075, 0.28, 0.11, 'triangle', 0.006)
+        }
+        break
+      case 'gate':
+        metal(784, 0, 0.085)
+        metal(659.25, 0.17, 0.085)
+        break
+      case 'ribbit':
+        tone(240, 420, 0, 0.09, 0.11, 'sawtooth', 0.012)
+        tone(290, 520, 0.13, 0.11, 0.11, 'sawtooth', 0.012)
+        break
+      case 'cowbell':
+        for (const [i, hz] of [587.33, 739.99, 880].entries()) {
+          metal(hz, i * 0.09, 0.115)
+          tone(hz * 0.5, hz * 0.495, i * 0.09, 0.34, 0.065, 'triangle')
+        }
+        break
+      case 'tramBell':
+        metal(1180, 0, 0.12)
+        metal(1180, 0.16, 0.11)
+        break
+      case 'carousel':
+        for (const [i, hz] of [523.25, 659.25, 783.99, 659.25, 1046.5].entries()) {
+          tone(hz, hz, i * 0.1, 0.22, 0.095, 'sine', 0.008)
+          tone(hz * 2, hz * 2, i * 0.1, 0.11, 0.025, 'triangle')
+        }
         break
       case 'quack':
         tone(970, 1550, 0, 0.14, 0.1)
@@ -390,6 +453,8 @@ export function createSound() {
     wake,
     effect,
     horn,
+    echoHorn,
+    marimba,
     drive,
     tool,
     setMuted(value) {

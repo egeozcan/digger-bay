@@ -198,7 +198,7 @@ function sprint(prop, sign, stops) {
       }
     }, p.yaw)
   })
-  sign('TIME TRIAL', 3.9, 2.45, -20.9, 3.4, '#376775')
+  sign('TIME TRIAL', 6.8, 2.45, -20.9, 3.4, '#376775')
   return (run, t) => {
     gates.forEach((lights, i) => {
       lights.visible = run?.done || i < (run?.step ?? 0) || (i === ((run?.step ?? 0) % gates.length) && Math.sin(t * 5) > -0.76)

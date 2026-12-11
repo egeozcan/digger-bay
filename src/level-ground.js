@@ -62,15 +62,22 @@ export function paintLevelGround(id, uvSize) {
       oval('#89d5d0', random() * 91 - 45.5, random() * 91 - 45.5, 0.2 + random() * 1.2, 0.055)
     }
     for (const [radius, color] of [[1.06, '#9edfd1'], [1.035, '#f8ead2'], [1, '#e8c392']]) {
-      oval(color, 1, 1, 26 * radius, 27 * radius, -0.15, radius === 1)
+      oval(color, 3, -3, 31 * radius, 29 * radius, -0.1, radius === 1)
     }
-    boardwalk(-41, -11, 24, 23)
-    boardwalk(-24, 16, 50, 8)
-    boardwalk(16, -14, 14, 30)
+    // Draw beach sand tracks BEFORE the timber boardwalks so planks stay crisp and clean
+    path('#e2b982', 4.6, [[-18, -14], [-11, -19], [0, -19], [14, -18], [22, -13], [24, 2]])
     path('#e2b982', 3.8, [[-19, 3], [-11, 1], [-1, -3], [9, -3], [18, 1]])
+    boardwalk(-41, -11, 24, 23)
+    boardwalk(-24, 16, 56, 8)
+    boardwalk(15, -13, 21, 29)
+    // Seaside promenade apron
+    boardwalk(16, -24, 16, 12)
+    // Carousel circular timber plaza on the east boardwalk
+    oval('#9e6c4b', 28.5, -5.5, 4.4, 4.4)
+    oval('#d9aa76', 28.5, -5.5, 4.0, 4.0)
   } else if (id === 'pond') {
     rect('#95ac73', -48, -48, size, size)
-    for (const [x, z, rx, rz, rot] of [[-28, 1, 10, 23, 0.05], [11, 29, 27, 8, -0.12], [30, -7, 9, 21, 0.35]]) {
+    for (const [x, z, rx, rz, rot] of [[-28, 1, 10, 23, 0.05], [11, 29, 27, 8, -0.12], [38, -5, 9, 21, 0.25], [-26, -29, 13, 7, 0.1]]) {
       for (const [scale, color] of [[1.09, '#b8c781'], [1.04, '#78996b'], [1, '#78b8af'], [0.83, '#67afa9']]) {
         oval(color, x, z, rx * scale, rz * scale, rot)
       }
@@ -78,6 +85,16 @@ export function paintLevelGround(id, uvSize) {
     const trail = [[-18, -12], [-9, -7], [-4, -4], [2, 1], [6, 6], [12, 12], [14, 21]]
     path('#b7b583', 5.7, trail)
     path('#c7b28c', 4.7, trail, true)
+    // Expanded east meadow loop & south marsh causeway
+    const meadow = [[12, 6], [22, 6], [26, -2], [22, -10], [12, -12], [10, -21], [-4, -22], [-12, -16], [-12, -10]]
+    path('#b5b382', 5.4, meadow)
+    path('#cbb78e', 4.2, meadow, true)
+    // Glistening shallow marsh puddles
+    for (const [px, pz, r] of [[21.5, 2.5, 2.5], [23, -7.5, 2.2], [1, -20.5, 2.6]]) {
+      oval('#789b6d', px, pz, r * 1.18, r * 1.05, 0.3)
+      oval('#69b6b0', px, pz, r, r * 0.88, 0.3)
+      oval('#96dbd4', px - 0.35, pz - 0.25, r * 0.42, r * 0.24, -0.4)
+    }
     oval('#c6b28a', sites.pond.x, sites.pond.z, 3.2, 2.85, 0.4, true)
   } else if (id === 'road') {
     rect('#b4b1a3', -48, -48, size, size)
@@ -89,6 +106,17 @@ export function paintLevelGround(id, uvSize) {
       rect('#6b7678', x - 2.8, -48, 5.6, 96)
       for (let z = -46; z < 47; z += 4) rect('#f1d38b', x, z, 0.13, 1.87)
     }
+    // South Town Square cobblestone plaza & East Service Yard concrete apron
+    rect('#cdc4b0', -20, -32.5, 40, 14)
+    rect('#dcd3be', -18.5, -31, 37, 11)
+    for (let x = -17; x <= 17; x += 2.6) rect('#c2b8a3', x, -31, 0.08, 11)
+    for (let z = -30; z <= -21; z += 2.2) rect('#c2b8a3', -18.5, z, 37, 0.08)
+    oval('#b8b09d', 0, -25.5, 5.5, 5.5)
+    oval('#dcd4c1', 0, -25.5, 4.9, 4.9)
+    // East service yard concrete pad with wash & weighbridge bays
+    rect('#969d9b', 22.8, -14, 11.5, 32)
+    for (let z = -12; z <= 16; z += 4) rect('#868d8c', 22.8, z, 11.5, 0.07)
+    path('#edd07d', 0.22, [[22.5, -10], [27.5, -10], [27.5, 13], [22.5, 13]])
     const x = sites.road[0].x
     rect('#baa990', x - 2.4, -14, 4.8, 33)
     const begin = sites.road[0].z - 1.65, end = sites.road.at(-1).z + 1.65
@@ -115,11 +143,14 @@ export function paintLevelGround(id, uvSize) {
     }
   } else if (id === 'depot') {
     rect('#95aa7c', -48, -48, size, size)
-    rect('#a5a7a4', -24, -23, 51, 49.5)
-    for (let i = -24; i < 27; i += 4.8) {
-      rect('#919797', i, -23, 0.042, 49.5)
-      rect('#929898', -24, i, 51, 0.042)
+    rect('#a5a7a4', -33, -30, 60, 56.5)
+    for (let i = -33; i < 27; i += 4.8) {
+      rect('#919797', i, -30, 0.042, 56.5)
+      rect('#929898', -33, i, 60, 0.042)
     }
+    // South service taxiway & West cargo staging apron markings
+    rect('#757f82', -26, -26.5, 49, 7.6)
+    path('#f5c64c', 0.22, [[-24.5, 14], [-24.5, -22.5], [19, -22.5], [19, -12]])
     rect('#525f69', -48, 26, 96, 8)
     for (const z of [26.3, 33.65]) rect('#f4eed7', -48, z, 96, 0.13)
     for (let x = -44; x < 47; x += 6) rect('#f8ebd3', x, 29.87, 2.8, 0.26)
@@ -145,7 +176,13 @@ export function paintLevelGround(id, uvSize) {
       [-5, destination.z], [10, destination.z], [18, 7], [25, 16], [36, 20], [48, 22]]
     path('#a6aa8e', 6.5, haulRoad)
     path('#bbb09b', 4.9, haulRoad, true)
-    for (const [x, z, rx, rz] of [[-22, 18, 9, 3], [19, -11, 6, 2], [8, 22, 8, 2], [-3, -19, 9, 2.5]]) {
+    // Expanded East Alpine Overlook loop & South Snow Clearing trail
+    const passLoop = [[12, 4], [21, 3], [28, 2], [27, -7], [18, -14], [12, -20], [-6, -21], [-16, -18], [-15, -10]]
+    path('#a6aa8e', 5.8, passLoop)
+    path('#c2b7a2', 4.4, passLoop, true)
+    oval('#dde6e2', 2, -20, 15, 6.2, -0.08)
+    oval('#eef2ea', 2, -20, 12.5, 4.9, -0.08)
+    for (const [x, z, rx, rz] of [[-22, 18, 9, 3], [27, 10, 6, 2.5], [8, 22, 8, 2], [-3, -29, 10, 3]]) {
       oval('#d4dfd7', x, z, rx, rz, -0.35)
       oval('#e8ece2', x + 0.2, z - 0.15, rx * 0.88, rz * 0.82, -0.35)
     }

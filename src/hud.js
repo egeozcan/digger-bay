@@ -131,6 +131,12 @@ const icons = {
   replay: icon('<path d="M7 14a9.5 9.5 0 1 1 2 9M6 6v8h8" stroke-width="3.2"/>'),
   arrow: icon('<path d="m8 19 8-8 8 8" stroke-width="4.3"/>'),
   space: icon('<path d="M3 13v5h26v-5"/>'),
+  star: icon('<path fill="#ffca43" stroke="#9e6d21" stroke-width="2" d="m16 3 3.9 8.2 9 1.2-6.6 6.2 1.7 8.9L16 23.2l-8 4.3 1.7-8.9-6.6-6.2 9-1.2Z"/>'),
+  music: icon('<path d="M12 24V9l14-3v15"/><circle fill="currentColor" cx="9" cy="24" r="3"/><circle fill="currentColor" cx="23" cy="21" r="3"/>'),
+  splash: icon('<path fill="#66cad1" stroke="#2d6e78" stroke-width="2" d="M16 4c4.5 6.8 9 11.4 9 16a9 9 0 0 1-18 0c0-4.6 4.5-9.2 9-16Z"/>'),
+  scale: icon('<path d="M5 25h22M16 7v18M8 11h16M7 11l-2 7h6Zm18 0-2 7h6Z"/>'),
+  bell: icon('<path fill="#f3bd56" d="M7 23c4-3 3-7 4-11a6 6 0 0 1 12 0c1 4 0 8 4 11z"/><path d="M14 26q3 4 6 0M16 5V3"/>'),
+  gate: icon('<path d="M6 26V13m0 4 20-9m-15 6 3 2m4-4 3 2"/><rect x="3" y="13" width="6" height="13" rx="1.5" fill="#f3bd56"/>'),
 }
 icons.haul = icons.tip
 
@@ -143,7 +149,7 @@ const portrait = (type) => new URL(`./portraits/${type}.webp`, import.meta.url).
 const stepLabel = (index, total) => `Step ${Math.min(index + 1, total)} of ${total}`
 const titleForSound = (muted) => (muted ? 'Turn sound on' : 'Mute sound')
 
-export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld, onOuting, onEndOuting, onWinch }) {
+export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld, onOuting, onEndOuting, onWinch, onVisitAttraction }) {
   const root = document.createElement('div')
   root.className = 'game-ui'
   root.innerHTML = `
@@ -177,11 +183,20 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
       </section>
     </header>
     <div class="route-arrow" hidden aria-hidden="true">${directionGlyph}</div>
+    <div class="discovery-toast" role="status" aria-live="polite" hidden><span class="discovery-icon" aria-hidden="true"></span><span class="discovery-text"></span></div>
     <div class="game-options">
+      <button class="discovery-counter" type="button" aria-label="Explore world attractions" aria-expanded="false" title="Explore interactive attractions in this world" hidden><span class="discovery-star" aria-hidden="true">${icons.star}</span><span class="discovery-count">0 / 0</span></button>
       <button class="outing-launch" type="button"></button>
       <button class="ui-square sound-toggle" type="button" aria-label="Mute sound" title="Mute sound">${icons.sound}</button>
       <button class="ui-square pause-toggle" type="button" aria-label="Pause game" title="Pause game (Esc)">${icons.pause}</button>
     </div>
+    <section class="explorer-guide" hidden aria-label="World Explorer Guide">
+      <div class="explorer-head">
+        <strong>Explore this world</strong>
+        <button type="button" class="explorer-close" aria-label="Close explorer guide">×</button>
+      </div>
+      <div class="explorer-list"></div>
+    </section>
     <div class="drive-control">
       <div class="control-disc drive-disc" role="group" aria-label="Drive with the joystick or arrow keys">
         <span class="drive-arrow north">${icons.arrow}</span>
@@ -274,6 +289,39 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
   let state = {}
   let pointer = null
   let celebrationTimer
+  let toastTimer
+  const discoveryToast = find('discovery-toast')
+  const discoveryCounter = find('discovery-counter')
+  const discoveryCount = find('discovery-count')
+  const explorerGuide = find('explorer-guide')
+  const explorerList = find('explorer-list')
+  let explorerItems = []
+  function setExplorerOpen(open) {
+    explorerGuide.hidden = !open
+    discoveryCounter.setAttribute('aria-expanded', String(open))
+    if (open) renderExplorer()
+  }
+  function renderExplorer() {
+    explorerList.innerHTML = explorerItems.map((item, i) => {
+      const glyph = icons[item.icon] || (item.icon === 'wash' ? icons.splash : icons.star)
+      const actionLabel = item.remote ? 'Honk' : 'Go'
+      return `<button type="button" class="explorer-item${item.discovered ? ' found' : ''}" data-explore-index="${i}">
+        <span class="explorer-glyph" aria-hidden="true">${glyph}</span>
+        <span class="explorer-label">${item.label}</span>
+        <span class="explorer-badge">${item.discovered ? '✓' : actionLabel}</span>
+      </button>`
+    }).join('')
+  }
+  discoveryCounter.addEventListener('click', () => setExplorerOpen(explorerGuide.hidden))
+  find('explorer-close').addEventListener('click', () => setExplorerOpen(false))
+  explorerList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-explore-index]')
+    if (!btn) return
+    const item = explorerItems[Number(btn.dataset.exploreIndex)]
+    if (!item) return
+    setExplorerOpen(false)
+    onVisitAttraction?.(item)
+  })
 
   function release() {
     if (pointer === null) return
@@ -464,6 +512,17 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
         button.title = titleForSound(muted)
       }
     }
+    if (state.explorerItems) {
+      explorerItems = state.explorerItems
+      if (!explorerGuide.hidden) renderExplorer()
+    }
+    if (state.discoveries) {
+      const { found, total } = state.discoveries
+      discoveryCounter.hidden = !total || Boolean(state.outing)
+      discoveryCount.textContent = `${found} / ${total}`
+      discoveryCounter.classList.toggle('all-found', total > 0 && found >= total)
+      if (state.outing || state.paused) setExplorerOpen(false)
+    }
     sideTrip.setState(state, state.outingBest)
     if (paused !== old.paused) {
       dialog.hidden = !paused
@@ -497,9 +556,40 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
     }, 850)
   }
 
+  function showDiscovery({ key, text, icon: iconName, isNew, found, total }) {
+    if (key) {
+      const entry = explorerItems.find(it => it.key === key)
+      if (entry) entry.discovered = true
+      if (!explorerGuide.hidden) renderExplorer()
+    }
+    if (total) {
+      discoveryCounter.hidden = Boolean(state.outing)
+      discoveryCount.textContent = `${found} / ${total}`
+      discoveryCounter.classList.toggle('all-found', found >= total)
+      if (isNew) {
+        discoveryCounter.classList.remove('pop')
+        void discoveryCounter.offsetWidth
+        discoveryCounter.classList.add('pop')
+      }
+    }
+    const glyph = icons[iconName] || (iconName === 'wash' || iconName === 'snow' ? icons.splash : icons.star)
+    discoveryToast.querySelector('.discovery-icon').innerHTML = glyph
+    discoveryToast.querySelector('.discovery-text').textContent = text
+    discoveryToast.classList.toggle('is-new', Boolean(isNew))
+    discoveryToast.hidden = false
+    discoveryToast.classList.remove('visible')
+    void discoveryToast.offsetWidth
+    discoveryToast.classList.add('visible')
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => {
+      discoveryToast.classList.remove('visible')
+      toastTimer = setTimeout(() => { discoveryToast.hidden = true }, 240)
+    }, 2400)
+  }
+
   function pointArrow(x, y, angle) {
     arrow.hidden = false
     arrow.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${angle}rad)`
   }
-  return { setState, release, celebrate, pointArrow, updateOuting: sideTrip.update }
+  return { setState, release, celebrate, showDiscovery, pointArrow, updateOuting: sideTrip.update }
 }

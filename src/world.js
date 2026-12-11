@@ -4,6 +4,7 @@ import { soilMaterial } from './soil-material.js'
 import { sandPatch } from './sandbox-sand.js'
 import { scoopDepth } from './game.js'
 import { createOutingScenery } from './outing-scenery.js'
+import { createInteractiveProps } from './interactive-props.js'
 import { outings } from './outings.js'
 import { createLevelScenery } from './level-worlds.js'
 import { paintLevelGround } from './level-ground.js'
@@ -415,6 +416,7 @@ export function createWorld(scene, sandMap) {
   }
 
   function groundHeight(x, z) {
+    const rampY = activeInteractions ? activeInteractions.groundHeight(x, z) : 0
     if (sandbox) {
       let height = sandbox.heightAt(x, z)
       for (const mesh of cargoMeshes.values()) {
@@ -423,7 +425,7 @@ export function createWorld(scene, sandMap) {
           height = Math.max(height, mesh.position.y + spanDeckHeight)
         }
       }
-      return height
+      return rampY > 0 ? Math.max(height, rampY) : height
     }
     const projectSurface = projects.groundHeight(x, z)
     if (projectSurface !== undefined) return projectSurface
@@ -437,7 +439,7 @@ export function createWorld(scene, sandMap) {
       const t = (r - digRings[end - 1]) / (digRings[end] - digRings[end - 1])
       return -pit.depth * THREE.MathUtils.lerp(ringDepths[end - 1], ringDepths[end], t)
     }
-    return 0
+    return rampY
   }
   function setDig(amount, cx = digX, cz = digZ) {
     if (sandbox) return
@@ -778,6 +780,25 @@ export function createWorld(scene, sandMap) {
   cylinder(light, 0, 4.56, 0, 0.045, 0.045, 0.25, '#546469', 6)
   box(light, 0, 1.2, -0.69, 0.2, 0.3, 0.05, '#495f63')
   box(light, 0, 0.7, -0.76, 0.36, 0.7, 0.06, '#7c6757')
+  // Sweeping lighthouse lantern beam mounted dynamically on coast.
+  const lighthouseBeacon = new THREE.Group()
+  const [lhX, lhZ] = fromView(14, 39)
+  lighthouseBeacon.position.set(lhX, -2.22 + 2.8 + 3.83, lhZ)
+  const beamGeo = new THREE.ConeGeometry(1.85, 11.5, 16, 1, true)
+  beamGeo.translate(0, -5.75, 0)
+  beamGeo.rotateX(Math.PI / 2)
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: '#fff2b0',
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  })
+  const beamConeA = new THREE.Mesh(beamGeo, beamMat)
+  const beamConeB = new THREE.Mesh(beamGeo, beamMat)
+  beamConeB.rotation.y = Math.PI
+  lighthouseBeacon.add(beamConeA, beamConeB)
+  coast.add(lighthouseBeacon)
 
   // A distant sailboat can be spotted between the islands.
   const boat = viewGroup(2.4, 36, 0.9, -2.12)
@@ -974,7 +995,7 @@ export function createWorld(scene, sandMap) {
     )
     tube.rotation.z = -Math.PI * 0.49
   }
-  const supplies = viewGroup(-13.0, 8.4, -0.86)
+  const supplies = viewGroup(-10.2, 14.0, -0.86)
   for (const x of [-1.08, 1.08]) box(supplies, x, 0.12, 0, 0.26, 0.23, 2.6, '#856344')
   for (let j = 0; j < 2; j++)
     for (let i = 0; i < 3 - j; i++) {
@@ -1007,10 +1028,10 @@ export function createWorld(scene, sandMap) {
   for (const x of [-0.85, 0.85]) box(lumber, x, 0.93, 0, 0.095, 0.03, 1.49, '#6b7770')
 
   const yardTrees = [
-    [-15.1, 13.7, 1.04],
-    [-16.4, 11.4, 0.88],
-    [-19.0, 8.9, 1.27],
-    [-17.9, 5.7, 0.76],
+    [-12.5, 16.5, 1.04],
+    [-11.0, 17.5, 0.88],
+    [-17.2, 1.5, 1.15],
+    [-16.0, 0.2, 0.82],
     [14.2, 16.2, 0.94],
     [17, 14.4, 1.07],
     [17.7, 11, 0.9],
@@ -1214,8 +1235,22 @@ export function createWorld(scene, sandMap) {
     bridge: ['#ece8ee', '#b9c9e2', '#879cca', '#c8cbd7'],
   }
   let levelId = 'free', scenery, localTime = 0, finishedAt = null
+  let activeInteractions = null, interactiveProps = null
   let sideSite = createOutingScenery('free')
   scene.add(sideSite.root)
+  function setInteractions(interactions) {
+    if (interactiveProps) {
+      scene.remove(interactiveProps.root)
+      interactiveProps.dispose()
+      interactiveProps = null
+    }
+    activeInteractions = interactions || null
+    if (activeInteractions) {
+      interactiveProps = createInteractiveProps(activeInteractions.levelId, activeInteractions)
+      scene.add(interactiveProps.root)
+      interactiveProps.update(0, 0)
+    }
+  }
   function enterDestination(id) {
     if (!sideSite || levelId !== id) {
       if (sideSite) {
@@ -1308,6 +1343,7 @@ export function createWorld(scene, sandMap) {
 
   function update(dt, time, ball, outing) {
     sideSite?.update(outing, time, dt)
+    interactiveProps?.update(time, dt)
     if (ball) {
       if (!beachBall) {
         const shell = new THREE.SphereGeometry(ballRadius, 36, 20).toNonIndexed()
@@ -1332,17 +1368,21 @@ export function createWorld(scene, sandMap) {
     projects.update(time)
     if (scenery) {
       localTime += dt
-      scenery.update(localTime, finishedAt)
+      scenery.update(localTime, finishedAt, activeInteractions)
       return
     }
+    const lhExcited = activeInteractions?.state.landmarks.find(l => l.kind === 'lighthouse')?.excited > 0
+    const gullExcited = activeInteractions?.state.landmarks.find(l => l.kind === 'seagulls')?.excited > 0
+    lighthouseBeacon.rotation.y += dt * (lhExcited ? 2.6 : 0.65)
+    beamMat.opacity = lhExcited ? 0.48 : 0.24
     for (const { p, left, rightWing, x, z, h, phase } of birds) {
-      const swing = Math.sin(time * 1.8 + phase) * 0.24
+      const swing = Math.sin(time * (gullExcited ? 7.5 : 1.8) + phase) * (gullExcited ? 0.52 : 0.24)
       left.rotation.z = -swing
       rightWing.rotation.z = swing
       p.position.set(
-        x + Math.sin(time * 0.12 + phase) * 2.1,
-        h + Math.sin(time * 0.52 + phase) * 0.16,
-        z + Math.cos(time * 0.12 + phase) * 0.48,
+        x + Math.sin(time * (gullExcited ? 0.45 : 0.12) + phase) * (gullExcited ? 4.2 : 2.1),
+        h + Math.sin(time * (gullExcited ? 2.0 : 0.52) + phase) * (gullExcited ? 0.55 : 0.16),
+        z + Math.cos(time * (gullExcited ? 0.45 : 0.12) + phase) * (gullExcited ? 1.6 : 0.48),
       )
     }
   }
@@ -1351,12 +1391,21 @@ export function createWorld(scene, sandMap) {
     setDig,
     setSandboxSand,
     setCargo,
+    setInteractions,
     groundHeight,
     resetWorksite,
     setProject,
     cameraObstacles,
     hitOuting(ray) {
       return ray.intersectObjects(sideSite.touchables, false).find(hit => hit.object.visible)
+    },
+    hitInteractive(ray) {
+      if (!interactiveProps) return null
+      const hit = ray.intersectObjects(interactiveProps.clickables, true).find(h => h.object.visible)
+      if (!hit) return null
+      let node = hit.object
+      while (node && !node.userData.interactiveId) node = node.parent
+      return node ? { id: node.userData.interactiveId, distance: hit.distance } : null
     },
   }
 }
