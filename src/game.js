@@ -1,5 +1,7 @@
 import { Euler, Vector3 } from 'three'
-import { advanceOuting, createOuting, inDistrict, kickOff, outings, playOuting } from './outings.js'
+import {
+  advanceFinale, advanceOuting, ballApproach, boost, boostStrips, createOuting, inDistrict, kickOff, outings, playOuting,
+} from './outings.js'
 import { createWorldInteractions } from './interactions.js'
 import { destinations } from './destinations.js'
 import { createBeachBall, rollBeachBall } from './beach-ball.js'
@@ -496,6 +498,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     notify()
   }
   function steering(x, z) {
+    if (!paused && (outing?.done || outing?.hold || outing?.shot)) return
     if (!paused && outing?.id === 'bridge' && outing.ready && !outing.done) {
       if (x && !outing.winchInput) {
         outing.nudge = clamp(x, -1, 1)
@@ -508,6 +511,12 @@ export function createGame(events, initialLevelId = 'sandpit') {
     stick = { x: clamp(x, -1, 1), z: clamp(z, -1, 1) }
     if (!paused && !work && Math.hypot(x, z) > 0.08) {
       resultFocus = null
+      if (outing) {
+        const betweenStops = !trip && outing.guided
+        outing.autoIn = null
+        outing.guided = outing.queuedKick = false
+        if (betweenStops) notify()
+      }
       if (levelId === 'free' || !trip?.job) stopTrip()
     }
   }
@@ -732,8 +741,18 @@ export function createGame(events, initialLevelId = 'sandpit') {
   function action(which) {
     if (paused || work || trip?.job) return
     if (outing) {
-      if (which === 'serve' && free && outing.arrived && !outing.done && !outing.hold) {
-        kickOff(outing, ball)
+      if (outing.hold || outing.shot) return
+      if (outing.done && Number.isInteger(which?.playmate)) {
+        const i = which.playmate
+        if (outing.cheers[i] > 0.22) {
+          outing.cheers[i] = 0
+          outingSignal(levelId === 'pond' ? 'quack' : 'boing')
+        }
+        return
+      }
+      if (free && outing.ready && typeof which?.aim === 'number') outing.aim = clamp(which.aim, -2.55, 2.55)
+      if (which === 'serve' && free && outing.arrived && !outing.done) {
+        kickOff(outing, ball, active)
         advanceOuting(outing, 0, fleet[active], ball, outingSignal)
         driveToOuting()
         notify()
@@ -819,7 +838,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
     return route(v, target)
   }
 
-  function goTo(x, z, yaw) {
+  function goTo(x, z, yaw, guided = false) {
+    if (outing?.done || outing?.shot || outing?.hold) return
     if (paused || work || (levelId !== 'free' && trip?.job)) return
     const v = fleet[active]
     const target = { x, z, yaw }
@@ -827,6 +847,11 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const path = tapRoute(v, target)
     if (path.length) {
       resultFocus = null
+      if (outing) {
+        outing.autoIn = null
+        outing.guided = guided
+        if (!guided) outing.queuedKick = false
+      }
       trip = { type: active, path, pose: target, job: null }
       notify()
       return true
@@ -838,6 +863,19 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (paused || work || trip?.job) return
     trip = null
     stick = { x: 0, z: 0 }
+    // Keep a finished machine where the player left it until another cab
+    // needs the same pitch or lane. Only return an untouched finisher and
+    // only if its own bay is still clear.
+    if (lastOuting?.finisher && ['free', 'road', 'depot'].includes(levelId)) {
+      const finish = lastOuting.finisher
+      const previous = fleet[finish.type]
+      const bay = parkingSpots[finish.type]
+      if (previous !== fleet[active] && dist(finish, previous) < 0.01 &&
+          clearAt(bay.x, bay.z, previous.type) && travelClearance(bay.x, bay.z, previous.type) >= 0) {
+        Object.assign(previous, bay, { speed: 0 })
+      }
+    }
+    lastOuting = null
     const visit = outingVisits.get(levelId) ?? 0
     outing = createOuting(levelId, visit)
     outingVisits.set(levelId, visit + 1)
@@ -847,16 +885,47 @@ export function createGame(events, initialLevelId = 'sandpit') {
     notify()
   }
   function driveToOuting() {
+    outing.autoIn = null
+    stick = { x: 0, z: 0 }
     const target = outing.target
-    if (goTo(target.x, target.z, target.yaw)) return
+    const queued = outing.queuedKick
+    if (goTo(target.x, target.z, target.yaw, true)) {
+      outing.approach = null
+      const strip = levelId === 'road' && boostStrips[outing.step - 1]
+      const v = fleet[active]
+      if (strip && !outing.strips.has(strip) && dist(v, strip) < dist(v, target) &&
+          clearLine(v, strip, active) && clearLine(strip, target, active)) {
+        trip.path = [{ x: strip.x, z: strip.z }, target]
+      }
+      return
+    }
+    // If the previous player parked on the tee, try the other side of the
+    // pitch. Keep the same round and find a clear path for the full run-up.
+    if (free && outing.arrived) {
+      kickOff(outing, ball, active)
+      const side = Math.sign(ball.x) || 1
+      for (const z of [ball.z, -24.5, -19.8]) {
+        for (const x of [ball.x, -side * 3, 0, side * 2.4, -side * 1.6]) {
+          const tee = ballApproach({ x, z }, active, outing.aim)
+          if (!clearAt(x, z, active) || !goTo(tee.x, tee.z, tee.yaw, true)) continue
+          Object.assign(ball, { x, z })
+          outing.ballZ = z
+          outing.target = tee
+          outing.queuedKick = queued
+          return
+        }
+      }
+      outing.blocked = true
+      return
+    }
     // A parked cab or moved pallet can occupy the exact ring. Try its approach apron.
     const v = fleet[active]
     const bearing = Math.atan2(v.z - target.z, v.x - target.x)
-    for (const gap of [2.2, 4.8, 5.7]) {
+    for (const gap of [2.2, 4.8, 5.7, 7.5, 9.5]) {
       for (let i = 0; i < 12; i++) {
         const a = bearing + i * Math.PI / 6
         const x = target.x + gap * Math.cos(a), z = target.z + gap * Math.sin(a)
-        if (goTo(x, z, target.yaw)) {
+        if (goTo(x, z, target.yaw, true)) {
           outing.approach = { x, z, stop: target }
           return
         }
@@ -874,15 +943,31 @@ export function createGame(events, initialLevelId = 'sandpit') {
     notify()
   }
   function outingAction() {
-    if (!outing || paused || outing.hold) return
     if (outing.done) return startOuting()
-    if (!outing.ready) {
+    if (levelId === 'road' && outing.arrived) {
+      boost(outing, outingSignal)
+      if (!outing.guided && !stick.x && !stick.z) driveToOuting()
+    } else if (!outing.ready) {
+      if (outing.guided && (trip || outing.autoIn != null) && !(free && outing.arrived) && !outing.blocked) {
+        if (outing.toot <= 0) {
+          outing.toot = 0.67
+          outingSignal('toot')
+        }
+        return
+      }
+      if (free && outing.arrived) outing.queuedKick = true
       outing.blocked = false
       driveToOuting()
-    } else playOuting(outing, fleet[active], ball, outingSignal)
+    } else {
+      stick = { x: 0, z: 0 }
+      trip = null
+      fleet[active].speed = 0
+      playOuting(outing, fleet[active], ball, outingSignal)
+    }
     notify()
   }
   function outingSignal(name) {
+    if (name === 'finish') outing.finisher = { ...fleet[active] }
     events.outingEffect?.(name, outing)
   }
 
@@ -947,12 +1032,25 @@ export function createGame(events, initialLevelId = 'sandpit') {
     advance(dt)
     const soilMoved = sand?.tick(dt)
     if (soilMoved) events.sand?.(sand)
-    if (free) rollBeachBall(ball, dt, sand, fleet, cargo)
+    if (free) rollBeachBall(ball, dt, sand, fleet, cargo, outing)
     interactions?.tick(dt, fleet, active)
+    if (!outing && lastOuting) advanceFinale(lastOuting, dt)
     if (outing) {
       if (advanceOuting(outing, dt, v, ball, outingSignal)) {
         if (outing.ready) outing.blocked = false
+        if (outing.shot || outing.done) {
+          trip = null
+          stick = { x: 0, z: 0 }
+          v.speed = 0
+        }
         notify()
+      }
+      if (outing.autoIn != null) {
+        outing.autoIn -= dt
+        if (outing.autoIn <= 0) {
+          outing.autoIn = null
+          if (levelId !== 'road' || outing.guided) driveToOuting()
+        }
       }
       return
     }
@@ -966,6 +1064,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function advance(dt) {
     const v = fleet[active]
+    if (outing?.done || outing?.shot || outing?.hold) return
     if (work) {
       work.age += dt
       work.progress = Math.min(1, work.age / work.job.duration)
@@ -1050,7 +1149,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
         }
         const desired = Math.atan2(to.x - moving.x, to.z - moving.z)
         const turn = delta(moving.yaw, desired)
-        const targetSpeed = (outing?.boost > 0 || interactions?.boostActive ? 8.4 : 5.2) * Math.max(0.13, Math.cos(turn))
+        const speed = outing?.boost > 0 ? 9.8 : interactions?.boostActive ? 8.4 : outing?.id === 'road' ? 6.8 : 5.2
+        const targetSpeed = speed * Math.max(0.13, Math.cos(turn))
         moving.speed += (targetSpeed - moving.speed) * (1 - Math.exp(-5.3 * dt))
         moving.yaw += clamp(turn, -3.8 * dt, 3.8 * dt)
         const step = clamp(moving.speed * dt, 0, distance)
@@ -1088,9 +1188,9 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function marker() {
     if (outing) {
-      if (outing.done || outing.ready) return null
+      if (outing.done || outing.ready || outing.hold || outing.shot) return null
       const target = outing.approach?.stop === outing.target ? outing.approach : outing.target
-      return { x: target.x, z: target.z, y: 0.075, ground: true, outing: true }
+      return { x: target.x, z: target.z, y: 0.075, ground: true, outing: true, racing: levelId === 'road' }
     }
     if (!station || free || work || trip?.job || stage === level.jobs.length) return null
     return { x: station.parking.x, z: station.parking.z, y: 0.07, ground: true, parking: true }
@@ -1127,7 +1227,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
       return interactions
     },
     get direction() {
-      if (outing) return !paused && !outing.ready && !outing.done ? (outing.approach?.stop === outing.target ? outing.approach : outing.target) : null
+      if (outing) return !paused && !outing.ready && !outing.done && !outing.shot && !outing.hold ? (outing.approach?.stop === outing.target ? outing.approach : outing.target) : null
       return guidance === 'drive' && !paused ? direction : null
     },
     onSand,

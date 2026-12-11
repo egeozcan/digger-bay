@@ -100,7 +100,7 @@ export function createMarker(scene) {
     root.visible = Boolean(data)
     if (!data) return
     root.position.set(data.x, data.y, data.z)
-    flag.visible = Boolean(data.outing)
+    flag.visible = Boolean(data.outing && !data.racing)
     flag.position.y = 3.05 + Math.sin(time * 2.8) * 0.24
     flag.rotation.y = time * 1.55
     spark.visible = !data.outing
@@ -154,15 +154,15 @@ export function createParticles(scene, groundHeight, excavator, truck) {
     }
   }
 
-  function celebrate(spot) {
+  function celebrate(spot, amount = 28) {
     const palette = ['#ffd051', '#3eb8ac', '#ff8051', '#fff4bd']
-    for (let i = 0; i < 28 && grains.length < count; i++) {
+    for (let i = 0; i < amount && grains.length < count; i++) {
       const t = Math.random() * Math.PI * 2,
         r = Math.random() * 0.6
       grains.push({
         x: spot.x + Math.cos(t) * r,
         z: spot.z + Math.sin(t) * r,
-        y: 0.27,
+        y: spot.y ?? 0.27,
         vx: Math.cos(t) * (0.25 + Math.random()) * 3,
         vz: Math.sin(t) * (0.25 + Math.random()) * 3,
         vy: (2.1 + Math.random() * 2.5) * 1.35,
@@ -384,4 +384,68 @@ export function createTrackMarks(scene) {
     for (const type of Object.keys(last)) delete last[type]
   }
   return { stamp: stampTracks, clearHole, reset }
+}
+
+// A ribbon records the real path of the ball or the two sides of the
+// chassis. Keeping the last half-second of centres makes it bend on turns.
+export function createPlayTrail(scene) {
+  const capacity = 64
+  const mesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.84, depthWrite: false }),
+    capacity * 6,
+  )
+  const colors = ['#fa564b', '#ffbe28', '#53ebe0'].map(hex => new THREE.Color(hex))
+  const piece = new THREE.Object3D()
+  const axis = new THREE.Vector3(0, 0, 1)
+  const direction = new THREE.Vector3()
+  const path = []
+  mesh.frustumCulled = false
+  mesh.count = 0
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  scene.add(mesh)
+  let current
+  return (run, v, ball, dt) => {
+    if (run !== current) path.length = 0
+    current = run
+    const racing = run?.id === 'road'
+    const showing = racing ? run.boost > 0 && !run.done : run?.shot?.hit
+    for (const sample of path) sample.age += dt
+    while (path.length && (path[0].age > 0.57 || path.length >= capacity)) path.shift()
+    if (showing) {
+      const row = { age: 0, lanes: [] }
+      if (racing) {
+        const c = Math.cos(v.yaw), s = Math.sin(v.yaw)
+        for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+          const across = side * (0.79 + i * 0.22)
+          row.lanes.push(new THREE.Vector3(v.x + c * across - s * 1.5, 0.18, v.z - s * across - c * 1.5))
+        }
+      } else {
+        for (let i = 0; i < 3; i++) row.lanes.push(new THREE.Vector3(ball.x, ball.height + 0.85 - i * 0.19, ball.z))
+      }
+      path.push(row)
+    }
+    let count = 0
+    for (let j = 1; j < path.length; j++) {
+      const a = path[j - 1], b = path[j]
+      if (a.age - b.age > 0.12) continue
+      const thickness = (1 - b.age / 0.57) * 0.24
+      for (let i = 0; i < b.lanes.length; i++) {
+        direction.subVectors(b.lanes[i], a.lanes[i])
+        const length = direction.length()
+        if (length < 0.001) continue
+        piece.position.lerpVectors(b.lanes[i], a.lanes[i], 0.5)
+        piece.quaternion.setFromUnitVectors(axis, direction.normalize())
+        piece.scale.set(thickness, racing ? 0.04 : thickness, length + 0.055)
+        piece.updateMatrix()
+        mesh.setMatrixAt(count, piece.matrix)
+        mesh.setColorAt(count++, colors[i % 3])
+      }
+    }
+    mesh.count = count
+    if (count) {
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.instanceColor.needsUpdate = true
+    }
+  }
 }

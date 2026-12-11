@@ -30,7 +30,7 @@ export function createChaseCamera(camera, scenery = []) {
   let previousRing
   let previousVehicle, previousYaw
   let lift = 0
-  let resultView = 0
+  let resultView = 0, attractionView = 0, attractionRadiusOverride = 0
   let craneView
   let orbitYaw = 0
   let pitch = chasePitch
@@ -68,7 +68,8 @@ export function createChaseCamera(camera, scenery = []) {
     previousVehicle = vehicle
     previousYaw = vehicle.yaw
     const driving = Math.max(MathUtils.smoothstep(speed, 0.3, 3.2), MathUtils.smoothstep(turning, 0.18, 1.5))
-    if (!orbiting && (driving > 0 || newRing)) recenter()
+    if (!orbiting && (driving > 0 || newRing || result?.attraction && attractionView < 0.01)) recenter()
+    attractionView = MathUtils.damp(attractionView, result?.attraction ? 1 : 0, 5, dt)
     // The excavator's long tool sits beyond the cab, so look over its shoulder.
     let desiredShoulder = 0.19
     if (vehicle.type === 'excavator') desiredShoulder = MathUtils.lerp(0.65, 0.23, driving)
@@ -77,11 +78,12 @@ export function createChaseCamera(camera, scenery = []) {
     if (vehicle.type === 'crane') desiredShoulder = 0.07
     // The bridge seat is on the crane's right, beyond its cab and boom.
     if (result) desiredShoulder = vehicle.type === 'crane' ? -0.72 : 0.72
+    if (result?.attraction) desiredShoulder = 0
     if (automatic && !orbiting) {
       const desiredYaw = ring ? parkingYaw(vehicle, desiredShoulder, driving, dx, dz) : 0
       const gap = Math.atan2(Math.sin(desiredYaw - orbitYaw), Math.cos(desiredYaw - orbitYaw))
       orbitYaw += MathUtils.clamp(gap * (1 - Math.exp(-3.2 * dt)), -2.2 * dt, 2.2 * dt)
-      pitch = MathUtils.damp(pitch, ring ? parkingPitch : chasePitch, 3.2, dt)
+      pitch = MathUtils.damp(pitch, result?.pitch ?? (ring ? parkingPitch : chasePitch), 3.2, dt)
     }
 
     // Raising the camera shares the frame between the cab and the ground ring.
@@ -133,10 +135,11 @@ export function createChaseCamera(camera, scenery = []) {
     const attractionRadius = (result?.width ?? 0) / (2 * tanHalfFov * camera.aspect * 0.87)
     const framing = Math.max(0, (frameRadius - followRadius) * overview, attractionRadius - followRadius)
     extraRadius = MathUtils.damp(extraRadius, framing, 4, dt)
-    const radius = followRadius + extraRadius
+    if (result?.attraction) attractionRadiusOverride = Math.max(attractionRadius, result.radius)
+    const radius = MathUtils.lerp(followRadius + extraRadius, attractionRadiusOverride, attractionView)
     const distance = radius * Math.cos(pitch)
     resultView = MathUtils.damp(resultView, result ? 1 : 0, 3.6, dt)
-    const eyeHeight = radius * Math.sin(pitch) + 0.48 + 2.7 * resultView + 0.68 * craneView
+    const eyeHeight = radius * Math.sin(pitch) + 0.48 + 2.7 * (resultView - attractionView) + 0.68 * craneView
     // See over a parked machine when turning beside it or switching to its neighbor.
     let clearance = 0
     for (const other of Object.values(fleet)) {

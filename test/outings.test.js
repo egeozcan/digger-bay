@@ -1,7 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createGame } from '../src/game.js'
-import { outings } from '../src/outings.js'
+import { Vector3 } from 'three'
+import { createVehicle } from '../src/vehicles.js'
+import { ballRadius } from '../src/beach-ball.js'
+import { outingPose } from '../src/outing-motion.js'
+import { createGame, vehicles } from '../src/game.js'
+import { bellPad, kickContact, outings, strikeContact } from '../src/outings.js'
 
 function driveTo(game, check, seconds = 28) {
   for (let frame = 0; frame < seconds * 60; frame++) {
@@ -120,4 +124,107 @@ test('ducklings can join out of order and hide elsewhere on the next visit', () 
   game.endOuting()
   game.startOuting()
   assert.notDeepEqual(game.getState().outing.site.stops, run.site.stops)
+})
+
+function bucketPoint(rig, game, progress, point) {
+  const v = game.fleet.excavator
+  rig.root.position.set(v.x, 0, v.z)
+  rig.root.rotation.y = v.yaw
+  rig.update({ ...outingPose(game.outing, v), progress })
+  return rig.root.getObjectByName('digging bucket').localToWorld(point)
+}
+
+test('the shovel winds up, touches all three balls with its back and launches only on contact', () => {
+  const events = []
+  const game = createGame({ outingEffect: name => events.push(name) }, 'free')
+  const rig = createVehicle('excavator')
+  game.startOuting()
+  const run = game.outing
+  for (let i = 0; i < 3; i++) {
+    driveTo(game, () => run.ready)
+    const { x, z } = game.ball
+    const centre = new Vector3(x, ballRadius, z)
+    const gap = progress => bucketPoint(rig, game, progress, new Vector3(0, -0.42, -0.53)).distanceTo(centre)
+    game.action()
+    game.tick(kickContact - 0.05)
+    assert.ok(gap(0.25) > gap(0) + 0.7)
+    assert.ok(Math.abs(gap(0.5) - ballRadius) < 0.01)
+    game.setPaused(true)
+    const age = run.shot.age
+    game.tick(1)
+    assert.equal(run.shot.age, age)
+    game.setPaused(false)
+    game.action('serve')
+    game.action()
+    assert.equal(game.ball.z, z)
+    assert.equal(game.ball.vz, 0)
+    driveTo(game, () => game.ball.height > 0.9)
+    assert.equal(events.filter(name => name === 'kick').length, i + 1)
+    driveTo(game, () => run.round > i)
+    assert.ok(Math.abs(game.ball.x - run.aim) < 0.2)
+  }
+  assert.ok(run.done)
+})
+
+test('the bell strike hits the spring button before the puck reaches the bell', () => {
+  const effects = []
+  const game = createGame({ outingEffect: name => effects.push(name) }, 'sandpit')
+  game.select('excavator')
+  game.startOuting()
+  driveTo(game, () => game.outing.ready && game.outing.swing > 0.75)
+  game.action()
+  const contact = bucketPoint(createVehicle('excavator'), game, 0.5, new Vector3(0, -0.88, 0.29))
+  assert.ok(contact.distanceTo(new Vector3(bellPad.x, 1.12, bellPad.z)) < 0.01)
+  game.tick(strikeContact - 0.05)
+  assert.deepEqual(effects, ['start'])
+  driveTo(game, () => effects.includes('bell'))
+  assert.deepEqual(effects, ['start', 'bonk', 'bell'])
+})
+
+for (const id of Object.keys(outings)) test(id + ' stays playable across all five cab changes', () => {
+  const effects = []
+  const game = createGame({ outingEffect: name => effects.push(name) }, id)
+  for (const type of vehicles) {
+    game.select(type)
+    game.startOuting()
+    const run = game.outing
+    game.action()
+    assert.equal(effects.at(-1), 'toot')
+    for (let frame = 0; frame < 60 * 45 && !run.done; frame++) {
+      game.tick(1 / 60)
+      if (frame % 20 === 0 && run.ready && !run.hold && !run.done) game.action()
+    }
+    assert.ok(run.done, id + ' with ' + type)
+    if (id === 'bridge') assert.deepEqual(run.deliveries, run.landingMarks)
+    if (id === 'road') assert.ok(run.strips.size >= 3)
+    if (id === 'depot') {
+      driveTo(game, () => run.unloaded === 6)
+      assert.equal(run.followers.length, 2)
+    }
+    if (id === 'pond' || id === 'bridge') {
+      const score = run.score
+      driveTo(game, () => run.finale > 1)
+      game.action({ playmate: 2 })
+      assert.equal(effects.at(-1), id === 'pond' ? 'quack' : 'boing')
+      assert.equal(run.cheers[2], 0)
+      assert.equal(run.score, score)
+    }
+    game.endOuting()
+  }
+})
+
+test('turbo keeps the route, manual steering takes over and the action button can resume it', () => {
+  const game = createGame({}, 'road')
+  game.startOuting()
+  const run = game.outing
+  driveTo(game, () => run.arrived)
+  game.action()
+  assert.ok(run.boost > 0 && run.guided)
+  game.steering(-1, 0)
+  game.tick(1 / 60)
+  assert.equal(run.guided, false)
+  game.steering(0, 0)
+  game.action()
+  assert.equal(run.guided, true)
+  driveTo(game, () => run.done)
 })

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { fabric, metal, timber } from './prop-material.js'
 import { createPaintedProp } from './cargo.js'
-import { boostStrips, goalLine, marshHides, outings } from './outings.js'
+import { bagInterval, bellPad, dropContact, followerStart, strikeContact, boostStrips, goalLine, marshHides, outings } from './outings.js'
 
 const ivory = '#fff0cc', ink = '#304f56', brass = '#e9b34f', mint = '#559e90', red = '#ce604d'
 const wood = timber('#a67954'), plank = timber('#c79768'), steel = metal('#748789')
@@ -63,10 +63,32 @@ export function createOutingScenery(id) {
   }
 }
 
+// A bevelled enamel star, repeated on the race route, the net and the winch pad.
+function prize(prop, x, z, size) {
+  const shape = new THREE.Shape()
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5
+    const r = i % 2 ? 0.5 : 0.94
+    shape[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r)
+  }
+  shape.closePath()
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.14, bevelSize: 0.09, bevelThickness: 0.07, bevelSegments: 3 })
+  const star = prop('Golden star', x, z, ({ shape, globe }) => {
+    shape(geo, '#e58a15', 0, 0, -0.16, 1, 1, 1.9)
+    for (const side of [-1, 1]) {
+      shape(geo, '#ffdc39', 0, 0, side > 0 ? 0.05 : -0.21, 0.88, 0.88, 1)
+      globe(ivory, -0.16, 0.27, side * 0.276, 0.115, 0.058, 0.038, 0, 0, 0.52)
+    }
+  })
+  geo.dispose()
+  star.scale.setScalar(size)
+  return star
+}
+
 function pierBell(prop, sign) {
   const x = -26.2, z = 3.5, yaw = Math.PI / 2
   prop('Midway high striker', x, z, ({ box, tube, hoop, globe, beam, flag }) => {
-    box(wood, 0, 0.16, 0, 3.15, 0.32, 2.5)
+    box(wood, 0, 0.16, 0.47, 3.15, 0.32, 3.45)
     box(red, 0, 0.58, 0, 1.94, 0.67, 1.38)
     for (const side of [-1, 1]) {
       beam(wood, [side * 1.3, 0.27, -0.83], [side * 0.49, 3.6, 0], 0.12)
@@ -78,8 +100,6 @@ function pierBell(prop, sign) {
     box(ink, 0, 3.31, 0.2, 0.18, 4.65, 0.11)
     for (let k = 0; k < 8; k++) box(ivory, -0.31, 1.34 + k * 0.52, 0.18, k % 2 ? 0.2 : 0.38, 0.07, 0.031)
     beam(ink, [-0.59, 6.36, 0.14], [0.59, 6.36, 0.14], 0.065)
-    tube(ink, 0, 0.75, 0.84, 0.49, 0.56, 0.4)
-    tube(red, 0, 1.03, 0.84, 0.47, 0.5, 0.18)
   }, yaw)
   sign('HIGH STRIKER', x - 0.2, 2.7, z + 2.95, 3.15, '#356a65', yaw)
   const bell = prop('Swinging brass bell', x + 0.14, z, ({ tube, hoop, globe }) => {
@@ -92,25 +112,52 @@ function pierBell(prop, sign) {
     tube(metal(brass), 0, 0, 0, 0.37, 0.37, 0.27)
     tube(red, 0, 0.16, 0, 0.31, 0.31, 0.07)
   })
-  const mallet = prop('Pivoting striped mallet', x + 1.25, z + 0.9, ({ box, tube }) => {
-    tube(wood, 0, 0.44, 0, 0.09, 0.1, 1.1)
-    box(red, 0, 1.08, 0, 0.57, 0.44, 0.46)
-    for (const side of [-1, 1]) box(ivory, side * 0.29, 1.08, 0, 0.083, 0.45, 0.47)
+  // Pair the target on the cabinet with a row of chasing carnival lights.
+  const pad = prop('Spring-loaded button', bellPad.x, z, ({ tube, hoop }) => {
+    tube(ink, 0, 0.6, 0, 0.51, 0.67, 0.75)
+    tube(brass, 0, 0.91, 0, 0.63, 0.63, 0.14)
+    tube('#fc4c35', 0, 1.02, 0, 0.54, 0.57, 0.2)
+    hoop(ivory, 0, 1.12, 0, 0.33, 0.038, Math.PI / 2)
   })
-  mallet.position.y = 0.5
-  return run => {
-    const hit = run?.hold ? Math.max(0, Math.sin(Math.PI * (1 - run.hold / 1.3))) : 0
+  const lights = Array.from({ length: 10 }, (_, k) => prop('Marquee lights', x + 0.25, z, ({ globe }) => {
+    for (const side of [-1, 1]) globe(k < 5 ? '#6dffb5' : '#ffeb56', 0, 1 + k * 0.49, side * 0.62, 0.145, 0.145, 0.145)
+  }))
+  const mallet = prop('Pivoting striped mallet', bellPad.x, z + 1.45, ({ box, tube, globe }) => {
+    globe(ink, 0, 0, 0, 0.21, 0.21, 0.21)
+    tube(wood, 0, 0.69, 0, 0.105, 0.12, 1.47)
+    box(red, 0, 1.45, 0, 0.73, 0.59, 0.86)
+    for (const side of [-1, 1]) box(ivory, 0, 1.45, side * 0.39, 0.74, 0.61, 0.11)
+    box(brass, 0, 1.45, 0, 0.75, 0.61, 0.115)
+  })
+  mallet.position.y = 1.56
+  prop('Mallet fulcrum', bellPad.x, z + 1.45, ({ tube }) => {
+    tube(steel, 0, 0.78, 0, 0.11, 0.18, 1.56)
+  })
+  return (run, time) => {
+    const age = run?.hold ? run.actionTime - strikeContact : -1
+    const lift = THREE.MathUtils.clamp(age / 0.49, 0, 2)
     const power = run?.lastSwing ?? 0
-    puck.position.y = 1.13 + hit * Math.min(4.27, 0.52 + 4.48 * power)
-    const ringTime = run?.hold && power >= 0.85 ? Math.max(0, 0.78 - run.hold) : 0
-    bell.rotation.x = 0.32 * Math.exp(-3.1 * ringTime) * Math.sin(23 * ringTime)
-    mallet.rotation.x = -0.64 - hit * 1.2
+    const rise = power * lift * (2 - lift)
+    puck.position.y = 1.13 + 4.27 * rise
+    const ringTime = Math.max(0, age - 0.49)
+    bell.rotation.x = power >= 0.85 ? 0.59 * Math.exp(-3.1 * ringTime) * Math.sin(23 * ringTime) : 0
+    pad.scale.y = 1 - 0.12 * Math.max(0, 1 - Math.abs(age) * 9)
+    const sweep = THREE.MathUtils.smoothstep(age, -0.32, 0) - THREE.MathUtils.smoothstep(age, 0, 0.52)
+    mallet.rotation.x = 0.18 - sweep * 1.75
+    mallet.visible = !run?.useBucket
+    const level = run?.hold ? rise : run?.ready ? run.swing : 0.5 + 0.5 * Math.sin(time * 2.8)
+    lights.forEach((lamp, i) => { lamp.visible = i < level * 10 || run?.done })
   }
+}
+
+function cheerHop(run, i) {
+  const age = run.cheers[i]
+  return Math.sin(Math.PI * THREE.MathUtils.clamp(age / 0.59, 0, 1))
 }
 
 function nestingGround(prop, sign, stops) {
   marshHides.forEach(stop => {
-    const x = stop.x - 1.7, z = stop.z - 1.7
+    const { x, z } = followerStart('pond', stop)
     prop('Reed shelter', x - 1.15, z, ({ beam, globe, stone }) => {
       stone('#8caa68', 0, 0.075, 0, 1.13, 0.16, 0.83)
       for (let n = 0; n < 7; n++) {
@@ -122,44 +169,95 @@ function nestingGround(prop, sign, stops) {
     })
   })
   const ducks = stops.slice(0, 3).map((stop, i) => {
-    return prop('Lost duckling', stop.x - 1.7, stop.z - 1.7, ({ globe }) => {
-      const down = ['#e9b749', '#eaba69', '#e7ac4e'][i]
-      globe(down, 0, 0.38, 0, 0.4, 0.35, 0.55)
-      globe('#fff1b1', 0, 0.72, 0.32, 0.325, 0.34, 0.32)
-      globe('#d67e3e', 0, 0.65, 0.62, 0.18, 0.075, 0.18)
+    const down = ['#ffc324', '#ffad31', '#ffe158'][i]
+    const trim = ['#f75b47', '#328ec6', '#5faa70'][i]
+    const duck = prop('Lost duckling', 0, 0, ({ globe, tube, hoop }) => {
+      globe(down, 0, 0.51, 0, 0.48, 0.44, 0.61)
+      globe(down, 0, 0.6, -0.5, 0.24, 0.18, 0.32, 0.55)
+      globe('#fff5b6', 0, 0.48, 0.27, 0.39, 0.365, 0.39)
+      globe(down, 0, 1.06, 0.29, 0.477, 0.47, 0.49)
+      globe('#ff9128', 0, 0.96, 0.77, 0.239, 0.098, 0.215)
+      globe('#e86224', 0, 0.903, 0.78, 0.19, 0.071, 0.185)
       for (const side of [-1, 1]) {
-        globe(ink, side * 0.238, 0.79, 0.505, 0.052, 0.062, 0.05)
-        globe('#f7d27b', side * 0.33, 0.43, -0.035, 0.12, 0.17, 0.32)
-        globe('#cd894c', side * 0.18, 0.065, 0.06, 0.15, 0.067, 0.21)
+        globe('#30283a', side * 0.266, 1.14, 0.69, 0.078, 0.103, 0.077)
+        globe(ivory, side * 0.267 + 0.016, 1.177, 0.75, 0.031, 0.032, 0.03)
+        globe('#ff9667', side * 0.37, 1, 0.59, 0.087, 0.044, 0.057, 0, side * 0.68)
       }
+      if (i === 0) {
+        for (const s of [-1, 1]) globe(trim, s * 0.139, 1.52, 0.37, 0.147, 0.12, 0.074, 0, 0, s * 0.55)
+        globe('#ffeb84', 0, 1.52, 0.41, 0.078, 0.078, 0.078)
+      } else if (i === 1) {
+        tube(trim, 0, 1.493, 0.27, 0.29, 0.24, 0.12)
+        tube(ivory, 0, 1.577, 0.27, 0.35, 0.28, 0.1)
+        globe(trim, 0, 1.657, 0.27, 0.085, 0.067, 0.085)
+      } else {
+        for (const side of [-1, 1]) globe(trim, side * 0.12, 1.596, 0.29, 0.082, 0.21, 0.05, 0, 0, -side * 0.9)
+      }
+      hoop(trim, 0, 0.762, 0.215, 0.36, 0.058, Math.PI / 2)
     })
+    duck.userData.playmate = i
+    const limbs = [-1, 1].map(s => {
+      const wing = prop('Fluffy wing', 0, 0, ({ globe }) => {
+        globe('#fff09b', s * 0.09, -0.086, -0.11, 0.16, 0.2, 0.36, -0.19)
+      })
+      const foot = prop('Webbed foot', 0, 0, ({ globe }) => globe('#ff922f', 0, 0, 0.04, 0.186, 0.075, 0.26))
+      duck.add(wing, foot)
+      wing.position.set(s * 0.396, 0.667, 0)
+      return { s, wing, foot }
+    })
+    const heart = prop('Happy heart', 0, 0, ({ globe }) => {
+      for (const s of [-1, 1]) globe('#ff5267', s * 0.107, 0, 0, 0.155, 0.256, 0.15, 0, 0, -s * 0.66)
+    })
+    return { duck, limbs, heart }
   })
-  const home = stops.at(-1)
+  const home = { x: 5, z: 18.7 }
   prop('Floating nest island', home.x, home.z + 3.4, ({ stone, hoop, globe, beam }) => {
     stone('#83ae78', 0, 0.12, 0, 2.3, 0.31, 1.63)
     for (let n = 0; n < 10; n++) {
       const a = n * tau / 10
       hoop(n % 2 ? plank : wood, 0.07 * Math.cos(a), 0.41 + 0.024 * n, 0.08 * Math.sin(a), 0.68 + 0.022 * n, 0.046, Math.PI / 2 + 0.13 * Math.sin(a))
     }
-    globe('#b39269', 0, 0.89, 0, 0.49, 0.39, 0.67)
-    globe('#4c826a', 0, 1.31, -0.42, 0.34, 0.34, 0.32)
-    globe(brass, 0, 1.27, -0.72, 0.22, 0.08, 0.19)
+    globe('#ae7549', 0, 0.94, 0, 0.78, 0.56, 0.88)
+    globe(ivory, 0, 1.35, -0.51, 0.51, 0.16, 0.47)
+    globe('#4c826a', 0, 1.79, -0.53, 0.55, 0.54, 0.55)
+    globe(brass, 0, 1.73, -1.08, 0.32, 0.105, 0.26)
+    for (const s of [-1, 1]) {
+      globe('#30283a', s * 0.32, 1.89, -0.961, 0.093, 0.108, 0.073)
+      globe(ivory, s * 0.32, 1.93, -1.015, 0.042, 0.042, 0.032)
+      globe('#d3965b', s * 0.66, 1.05, 0.06, 0.23, 0.32, 0.65)
+    }
     for (const n of [-1, 1]) beam(wood, [n * 1.65, 0.18, -0.52], [n * 1.47, 1, -0.54], 0.075)
   })
   sign('NESTING DOCK', home.x + 3.2, 2.2, home.z + 3.1, 3.3, '#517b5c', Math.PI)
-  return (run, time, dt) => ducks.forEach((duck, i) => {
-    let pose = run?.followers.find(f => f.home === i)
-    if (run?.done) {
-      const a = time * 0.55 + i * tau / 3
-      pose = { x: home.x + 1.9 * Math.sin(a), z: home.z + 3.4 + 1.14 * Math.cos(a), yaw: a + Math.PI / 2 }
-    }
+  return (run, time, dt) => ducks.forEach(({ duck, limbs, heart }, i) => {
+    const tail = run?.followers.find(f => f.home === i)
     const hide = run?.site.stops[i] ?? stops[i]
-    const x = pose?.x ?? hide.x - 1.7, z = pose?.z ?? hide.z - 1.7
-    const moving = Math.hypot(x - duck.position.x, z - duck.position.z) > dt * 0.24
-    duck.position.x = run?.done ? THREE.MathUtils.damp(duck.position.x, x, 2, dt) : x
-    duck.position.z = run?.done ? THREE.MathUtils.damp(duck.position.z, z, 2, dt) : z
-    duck.position.y = Math.abs(Math.sin(time * (moving ? 9 : 2.1) + i)) * (moving ? 0.12 : 0.025)
-    duck.rotation.set(0, pose?.yaw ?? 0.8 + 0.3 * Math.sin(time + i), Math.sin(time * 8 + i) * (moving ? 0.14 : 0.035))
+    const waiting = !tail && run?.target === hide
+    const pose = tail || followerStart('pond', hide)
+    let { x, z, yaw } = pose
+    if (run?.done) {
+      const a = i * 0.98 - 0.98
+      x = home.x + 2.08 * Math.sin(a)
+      z = home.z + 3.4 - 1.55 * Math.cos(a)
+      yaw = Math.PI + a * 0.42
+    }
+    const moving = Math.hypot(x - duck.position.x, z - duck.position.z) > Math.max(0.03, dt * 0.24)
+    const answer = run?.toot && (tail || waiting) ? Math.sin(Math.PI * run.toot / 0.67) * 0.56 : 0
+    const hop = run?.done ? cheerHop(run, i) : Math.max(answer, tail ? Math.sin(Math.PI * Math.min(1, tail.age / 0.65)) : 0)
+    const beat = time * (moving ? 11 : 4.6) + i * 3
+    const flap = waiting || hop > 0 || run?.done
+    duck.position.x = run?.done ? THREE.MathUtils.damp(duck.position.x, x, 2.8, dt) : x
+    duck.position.z = run?.done ? THREE.MathUtils.damp(duck.position.z, z, 2.8, dt) : z
+    duck.position.y = hop * 0.79 + Math.abs(Math.sin(beat)) * (moving ? 0.115 : flap ? 0.08 : 0.021)
+    duck.rotation.set(0, yaw + (moving ? 0 : 0.26 * Math.sin(time * 2 + i)), Math.sin(beat) * (moving ? 0.145 : 0.064))
+    for (const { s, wing, foot } of limbs) {
+      wing.rotation.z = s * (flap ? 0.92 + 0.84 * Math.sin(time * 16) : 0.23)
+      foot.position.set(s * 0.2, 0.082, 0.13 + (moving ? s * Math.sin(beat) * 0.205 : 0))
+    }
+    heart.visible = Boolean(tail && (tail.age < 1.25 || run.done))
+    const lift = run?.done && i === 1 ? 1.25 : 0
+    heart.position.set(duck.position.x, 2.18 + lift + 0.23 * Math.sin(beat) + hop * 0.5, duck.position.z)
+    heart.rotation.y = Math.sin(time * 3) * 0.4
   })
 }
 
@@ -199,8 +297,13 @@ function sprint(prop, sign, stops) {
       }
     }, p.yaw)
   })
+  const star = prize(prop, 0, 0, 1.09)
   sign('TIME TRIAL', 6.8, 2.45, -20.9, 3.4, '#376775')
   return (run, t) => {
+    const gate = run?.target ?? stops[0]
+    star.visible = !!run && !run.done
+    star.position.set(gate.x, 2.6 + Math.sin(t * 3.8) * 0.22, gate.z)
+    star.rotation.y = [Math.PI / 2, 0, 0, -Math.PI / 2, Math.PI, Math.PI / 2][run?.step ?? 0] + Math.sin(t * 3) * 0.55
     gates.forEach((lights, i) => {
       lights.visible = run?.done || i < (run?.step ?? 0) || (i === ((run?.step ?? 0) % gates.length) && Math.sin(t * 5) > -0.76)
     })
@@ -210,7 +313,7 @@ function sprint(prop, sign, stops) {
 
 function apron(prop, sign, stops) {
   const carts = stops.slice(0, 2).map((p, i) => {
-    const tint = i ? red : '#488798'
+    const tint = i ? '#ef5740' : '#328ddc'
     const cart = prop('Towable luggage trailer', p.x - 1.7, p.z - 1.7, ({ box, tube, beam }) => {
       box(ink, 0, 0.48, 0, 1.72, 0.22, 2.19)
       box(brass, 0, 0.65, 0, 1.86, 0.16, 2.28)
@@ -221,10 +324,12 @@ function apron(prop, sign, stops) {
       for (const z of [-1.04, 1.04]) {
         for (const x of [-0.79, 0.79]) box(steel, x, 0.99, z, 0.08, 0.67, 0.08)
         box(tint, 0, 1.29, z, 1.67, 0.09, 0.08)
+        box(tint, 0, 0.92, z, 1.68, 0.38, 0.075)
+        for (const s of [-1, 1]) box(ivory, s * 0.49, 0.95, z, 0.18, 0.31, 0.09, 0, 0, 0.45)
       }
       beam(steel, [0, 0.51, 1.07], [0, 0.42, 1.78], 0.084)
     })
-    const bags = [[-0.4, -0.27, tint], [0.4, -0.27, '#ce984a'], [0, 0.53, '#73977f']].map(([x, z, color], n) => {
+    const bags = [[-0.4, -0.27, tint], [0.4, -0.27, '#ffb427'], [0, 0.53, '#44b88f']].map(([x, z, color], n) => {
       const bag = prop('Tagged suitcase', 0, 0, ({ box, hoop }) => {
         const height = 0.55 + n * 0.07
         box(fabric(color), 0, height / 2, 0, 0.69, height, 0.64)
@@ -233,9 +338,17 @@ function apron(prop, sign, stops) {
       })
       return { bag, x, z }
     })
-    return { cart, bags }
+    const wheels = prop('Trailer wheel hubs', 0, 0, ({ box }) => {
+      for (const side of [-1, 1]) for (const a of [0, Math.PI / 2])
+        box(ivory, side * 0.972, 0, 0, 0.028, 0.315, 0.048, a)
+    })
+    const rear = wheels.clone()
+    cart.add(wheels, rear)
+    wheels.position.set(0, 0.29, 0.76)
+    rear.position.set(0, 0.29, -0.76)
+    return { cart, bags, wheels, rear }
   })
-  const p = stops.at(-1), x = p.x + 5.6, z = p.z
+  const p = stops.at(-1), x = p.x + 5.6, z = p.z - 3.4
   prop('Baggage conveyor and sorting shed', x, z, ({ box, tube, beam }) => {
     box('#587d83', 1.39, 1.31, 0, 2.36, 2.62, 3.45)
     box(ink, 0.18, 1.45, 0, 0.09, 1.39, 2.04)
@@ -245,31 +358,70 @@ function apron(prop, sign, stops) {
       beam(brass, [-3.6, 0.53, side * 0.68], [0.1, 1.52, side * 0.68], 0.093)
       tube(steel, -1, 0.58, side * 0.52, 0.08, 0.11, 1.14)
     }
-    for (let i = 0; i < 13; i++) box(steel, -3.49 + 0.28 * i, 0.59 + i * 0.075, 0, 0.055, 0.045, 1.17)
   })
   sign('BAG DROP', x + 1.36, 3.36, z - 1.8, 2.75, '#3f7380', Math.PI)
-  let unloadedAt
-  return (run, t) => {
-    if (!run?.done) unloadedAt = undefined
-    else unloadedAt ??= t
-    carts.forEach(({ cart, bags }, i) => {
-      const tail = run?.followers[i]
-      cart.position.set(tail?.x ?? stops[i].x - 1.7, 0, tail?.z ?? stops[i].z - 1.7)
-      cart.rotation.y = tail?.yaw ?? 0
-      const c = Math.cos(cart.rotation.y), s = Math.sin(cart.rotation.y)
+  // The travelling hoist lifts each case by its handle, slides over to
+  // the belt beside the train and releases it onto the moving slats.
+  prop('Baggage transfer gantry', 0, z, ({ box, beam }) => {
+    for (const x of [-0.5, 12.35]) {
+      box(steel, x, 2.48, -0.85, 0.21, 4.96, 0.22)
+      box(brass, x, 0.5, -0.85, 0.44, 1, 0.46)
+      beam(steel, [x, 3.4, -0.85], [x, 4.88, 3.7], 0.085)
+      box(steel, x, 4.92, 1.53, 0.16, 0.23, 5.2)
+    }
+    for (const side of [-0.56, 3.95]) box(brass, 5.91, 4.94, side, 13.2, 0.18, 0.18)
+  })
+  const cross = prop('Baggage cross slide', 0, z, ({ box }) => {
+    box(ink, 0, 4.79, 1.65, 0.32, 0.22, 4.95)
+    for (const dz of [-0.55, 3.95]) box('#e75039', 0, 4.96, dz, 0.56, 0.38, 0.35)
+  })
+  const liftHead = prop('Baggage gripper', 0, z, ({ box, hoop }) => {
+    box(brass, 0, 0.16, 0, 0.51, 0.23, 0.43)
+    hoop(steel, 0, 0.017, 0, 0.091, 0.035, 0, Math.PI / 2)
+  })
+  const line = prop('Gripper cable', 0, z, ({ tube }) => tube(ink, 0, 0.5, 0, 0.032, 0.032, 1))
+  const belt = prop('Conveyor paddles', x, z, ({ box }) => {
+    for (let i = 0; i < 13; i++) box(steel, -3.49 + 0.28 * i, 0.59 + i * 0.075, 0, 0.055, 0.045, 1.17)
+  })
+  return run => {
+    const elapsed = run?.unloadTime ?? 0
+    const advance = (elapsed * 2.6) % 0.28
+    belt.position.set(x + advance, advance * 0.268, z)
+    let cx = x - 3.5, cz = z, cy = 3.8
+    const index = Math.floor(elapsed / bagInterval)
+    carts.forEach(({ cart, bags, wheels, rear }, i) => {
+      const tail = run?.followers[i] ?? followerStart('depot', stops[i])
+      const c = Math.cos(tail.yaw), s = Math.sin(tail.yaw)
+      wheels.rotation.x += (s * (tail.x - cart.position.x) + c * (tail.z - cart.position.z)) / 0.29
+      rear.rotation.x = wheels.rotation.x
+      cart.position.set(tail.x, 0, tail.z)
+      cart.rotation.y = tail.yaw
       bags.forEach(({ bag, x: sx, z: sz }, n) => {
-        const age = unloadedAt === undefined ? 0 : Math.max(0, t - unloadedAt - 0.55 * (3 * i + n))
-        const lift = Math.min(1, age / 0.8), belt = Math.min(1, Math.max(0, (age - 0.8) / 1.45))
-        const fromX = cart.position.x + c * sx + s * sz, fromZ = cart.position.z - s * sx + c * sz
+        const age = Math.max(0, elapsed / bagInterval - (3 * i + n))
+        const lift = THREE.MathUtils.smoothstep(age, 0.24, 0.4) - THREE.MathUtils.smoothstep(age, 0.71, 0.89)
+        const slide = THREE.MathUtils.smoothstep(age, 0.4, 0.71)
+        const travel = Math.min(1, Math.max(0, (age - 0.89) * bagInterval / 1.43))
+        const startX = tail.x + c * sx + s * sz, startZ = tail.z - s * sx + c * sz
         bag.position.set(
-          THREE.MathUtils.lerp(fromX, x - 3.5, lift) + 3.72 * belt,
-          0.73 + 1.43 * Math.sin(Math.PI * lift) - 0.13 * lift + 0.98 * belt,
-          THREE.MathUtils.lerp(fromZ, z, lift),
+          THREE.MathUtils.lerp(startX, x - 3.5, slide) + 3.72 * travel,
+          0.73 + 1.86 * lift - 0.13 * slide + 0.98 * travel,
+          THREE.MathUtils.lerp(startZ, z, slide),
         )
-        bag.rotation.y = cart.rotation.y * (1 - lift)
-        bag.visible = belt < 1
+        bag.rotation.y = tail.yaw * (1 - slide)
+        bag.visible = travel < 1
+        if (run?.done && index === 3 * i + n) {
+          const seek = THREE.MathUtils.smoothstep(age, 0, 0.15)
+          const grip = THREE.MathUtils.smoothstep(age, 0.1, 0.24) - THREE.MathUtils.smoothstep(age, 0.89, 1)
+          cx = THREE.MathUtils.lerp(x - 3.5, bag.position.x - 3.72 * travel, seek)
+          cz = THREE.MathUtils.lerp(z, bag.position.z, seek)
+          cy = THREE.MathUtils.lerp(3.8, bag.position.y + 0.66 + n * 0.07, grip)
+        }
       })
     })
+    cross.position.x = cx
+    liftHead.position.set(cx, cy, cz)
+    line.position.set(cx, cy + 0.2, cz)
+    line.scale.y = 4.58 - cy
   }
 }
 
@@ -296,48 +448,101 @@ function skyhook(prop, sign) {
     for (const x of [-0.42, 0.42]) tube(ink, x, 5.67, 0, 0.24, 0.24, 0.18, Math.PI / 2)
     box(brass, 0, 5.35, 0, 1.44, 0.43, 0.59)
   })
-  const cable = prop('Swinging freight hook', 0, z, ({ beam, hoop }) => {
+  const hook = prop('Freight hook', 0, z, ({ hoop }) => {
+    hoop(steel, 0, 0, 0, 0.17, 0.055)
+  })
+  const cable = prop('Swinging freight cable', 0, z, ({ beam }) => {
     beam(ink, [0, 0, 0], [0, -1.78, 0], 0.048)
-    hoop(steel, 0, -1.93, 0, 0.17, 0.055)
   })
   cable.position.y = 5.16
-  function parcel(name, tint) {
-    return prop(name, 0, z, ({ box, beam }) => {
-      box(tint, 0, 0.54, 0, 1.35, 1.08, 1.19)
-      for (const x of [-0.44, 0.44]) box(ivory, x, 0.54, 0, 0.12, 1.1, 1.22)
-      for (const x of [-0.59, 0.59]) beam(ink, [x, 1.09, 0], [0, 1.77, 0], 0.038)
+  const colors = ['#ea5143', '#3bb59d', '#4b98e2']
+  function parcel(tint, i) {
+    const base = prop('Ribboned cargo', 0, z, ({ box }) => {
+      box(tint, 0, 0.49, 0, 1.35, 0.98, 1.19)
+      box(ivory, 0, 0.49, 0, 0.21, 0.98, 1.22)
+      box(ivory, 0, 0.49, 0, 1.37, 0.98, 0.19)
     })
+    const lid = prop('Hinged gift lid', 0, 0, ({ box, hoop, globe }) => {
+      box(tint, 0, 0, -0.62, 1.44, 0.16, 1.26)
+      for (const side of [-1, 1]) hoop(brass, side * 0.135, 0.18, -0.62, 0.144, 0.045)
+      globe(brass, 0, 0.11, -0.62, 0.113, 0.099, 0.1)
+    })
+    lid.position.set(0, 1.01, 0.62)
+    const toy = prop(['Bunny', 'Bear cub', 'Kitten'][i], 0, 0, ({ globe, tube, beam }) => {
+      const fur = ['#fff8eb', '#bb763a', '#ffb144'][i]
+      globe(fur, 0, -0.37, 0, 0.41, 0.49, 0.36)
+      globe(fur, 0, 0.12, 0, 0.55, 0.51, 0.48)
+      globe('#fff1cd', 0, 0, -0.39, 0.234, 0.17, 0.135)
+      globe('#483044', 0, 0.061, -0.526, 0.077, 0.064, 0.053)
+      for (const s of [-1, 1]) {
+        globe('#342636', s * 0.236, 0.2, -0.42, 0.075, 0.10, 0.053)
+        globe(ivory, s * 0.23 + 0.019, 0.234, -0.465, 0.028, 0.03, 0.023)
+        globe('#ff9380', s * 0.338, 0.076, -0.366, 0.083, 0.048, 0.035, 0, -s * 0.6)
+        globe(fur, s * 0.395, -0.363, -0.33, 0.163, 0.157, 0.188)
+        if (i === 0) {
+          globe(fur, s * 0.224, 0.735, 0, 0.154, 0.429, 0.14, 0, 0, -s * 0.21)
+          globe('#ffc3bd', s * 0.24, 0.765, -0.084, 0.09, 0.303, 0.081, 0, 0, -s * 0.21)
+        } else if (i === 1) {
+          globe(fur, s * 0.39, 0.538, 0, 0.216, 0.216, 0.15)
+          globe('#ffc182', s * 0.39, 0.538, -0.088, 0.138, 0.138, 0.095)
+        } else {
+          tube(fur, s * 0.382, 0.55, 0, 0.04, 0.254, 0.5, 0, 0, -s * 0.38, 6)
+          for (const y of [-0.08, 0.042]) beam(ink, [s * 0.21, y, -0.448], [s * 0.54, y * 1.7, -0.414], 0.014)
+        }
+      }
+    })
+    base.add(lid, toy)
+    base.userData.playmate = i
+    return { base, lid, toy }
   }
-  const crate = parcel('Freight in sling', timber('#bb875e'))
-  const landed = Array.from({ length: 3 }, (_, i) => parcel('Delivered freight', [red, mint, brass][i]))
+  const sling = prop('Lifting straps', 0, z, ({ beam, hoop }) => {
+    for (const x of [-0.59, 0.59]) beam(ink, [x, 1.09, 0], [0, 1.77, 0], 0.038)
+    hoop(brass, 0, 1.8, 0, 0.114, 0.043, 0, Math.PI / 2)
+  })
+  const boxes = colors.map(parcel)
   const pad = prop('Striped landing pad', 0, z, ({ box }) => {
     box(brass, 0, 0.28, 0, 2.86, 0.08, 3.06)
     for (const yaw of [-0.78, 0.78]) box(ivory, 0, 0.335, 0, 1.57, 0.016, 0.18, 0, yaw)
     for (const x of [-1.25, 1.25]) for (const dz of [-1, 0, 1]) box(ivory, x, 0.336, dz, 0.25, 0.015, 0.56)
   })
-  let lastRun
-  return run => {
-    if (lastRun !== run) {
-      landed.forEach(p => { p.visible = false })
-      lastRun = run
-    }
-    trolley.position.x = (0.5 - (run?.trolley ?? 0.5)) * 13.5
-    const drop = run?.hold ? Math.min(1, (1.3 - run.hold) / 0.54) : 0
-    let position = run?.swing ?? 0.5
-    if (run?.hold || run?.done) position = THREE.MathUtils.lerp(run.dropFrom, run.lastSwing, run.done ? 1 : drop)
-    const cargoX = (0.5 - position) * 13.5
+  const star = prize(prop, 0, z - 1.38, 0.72)
+  const positionX = value => (0.5 - value) * 13.5
+  return (run, t) => {
+    const age = run?.hold ? run.actionTime : 0
+    const round = (run?.round ?? 0) - Number(!!run?.hold)
+    const released = age >= dropContact || run?.done
+    trolley.position.x = positionX(run?.trolley ?? 0.5)
+    const cargoX = positionX(run?.swing ?? 0.5)
+    const descent = THREE.MathUtils.smoothstep(age, 0.9, dropContact)
+    const retract = THREE.MathUtils.smoothstep(age, dropContact, 2.05)
+    const dx = cargoX - trolley.position.x
+    const length = 1.52 + 1.54 * (descent - retract)
+    const dy = Math.sqrt(Math.max(0, length ** 2 - dx ** 2))
     cable.position.x = trolley.position.x
-    cable.rotation.z = Math.atan2(-13.5 * (run?.sway ?? 0), 1.93)
-    const arcLift = 1.93 * (1 - Math.cos(cable.rotation.z))
-    crate.position.set(cargoX, 1.45 + arcLift * (1-drop) - 1.13 * drop * drop, z)
-    crate.visible = !run?.done && drop < 1
-    if (run?.round && (drop === 1 || run.done)) {
-      const delivered = landed[run.round - 1]
-      delivered.visible = true
-      delivered.position.set(cargoX, 0.31, z + 0.72 * (run.round - 2))
-    }
-    const round = Math.max(0, Math.min(2, (run?.round ?? 0) - Number(Boolean(run?.hold || run?.done))))
-    pad.position.x = (0.5 - (run?.landingMarks[round] ?? 0.72)) * 13.5
+    cable.rotation.z = Math.atan2(dx, dy)
+    cable.scale.y = (length - 0.15) / 1.78
+    hook.position.set(cargoX, cable.position.y - dy, z)
+    const cargoY = cable.position.y - dy - 1.78
+    sling.position.set(cargoX, cargoY, z)
+    sling.visible = !released
+    boxes.forEach(({ base: box, lid, toy }, i) => {
+      const open = run?.done ? THREE.MathUtils.smoothstep(run.finale - 0.19 * i, 0, 0.34) : 0
+      lid.rotation.x = open * 2.7
+      toy.visible = open > 0.2
+      toy.scale.setScalar(open)
+      toy.position.y = open * 1.53 + (run?.done ? 0.54 * cheerHop(run, i) : 0)
+      toy.rotation.z = Math.sin(t * 3.5 + i) * 0.14
+      const delivered = run?.deliveries[i]
+      box.visible = delivered !== undefined || i === round
+      if (delivered !== undefined) box.position.set(positionX(delivered), 0.32, z)
+      else box.position.set(cargoX, cargoY, z)
+    })
+    pad.visible = star.visible = !run?.done
+    pad.position.x = positionX(run?.landingMarks[round] ?? 0.74)
+    star.position.x = pad.position.x
+    star.position.y = 1.04 + Math.sin(t * 3.84) * 0.12
+    star.rotation.y = Math.PI + Math.sin(t * 2.4) * 0.45
+    star.visible = star.visible && !run?.hold
   }
 }
 
@@ -346,7 +551,11 @@ function pitch(prop, sign) {
   prop('Timber jetty and waterfront five-a-side pitch', 0, 0, ({ box, tube, beam, hoop, flag }) => {
     box(wood, 0, -0.23, -22.4, 19.4, 0.32, 22.8)
     for (let n = 0; n < 49; n++) box(n % 4 ? deck : timber('#bc9a73'), 0, -0.052, -11.2 - n * 0.465, 19.4, 0.12, 0.452)
+    for (let i = 0; i < 10; i++) {
+      box(i % 2 ? '#339888' : '#46aa94', 0, 0.012, -17.8 - 1.59 * i, 16.9, 0.008, 1.59)
+    }
     for (const side of [-1, 1]) {
+      for (const x of [3.5, 5.5]) box(ivory, side * x, 0.024, -28.35, 0.11, 0.012, 3)
       for (let n = 0; n < 7; n++) {
         const z = -12.2 - n * 3.35
         tube(wood, side * 9.55, -0.58, z, 0.18, 0.24, 2.8)
@@ -364,12 +573,45 @@ function pitch(prop, sign) {
       for (let n = 0; n < 3; n++) tube(ivory, side * 3.5, 0.5 + n, goalLine, 0.137, 0.137, 0.36)
       beam(steel, [side * 3.5, 3.04, goalLine], [side * 3.5, 0.06, goalLine - 1.55], 0.072)
     }
+    box(ivory, 0, 0.024, -26.85, 11.1, 0.012, 0.12)
+    box(ivory, 0, 0.024, goalLine, 7, 0.012, 0.12)
     beam(mint, [-3.5, 3.04, goalLine], [3.5, 3.04, goalLine], 0.14)
-    for (let i = -7; i <= 7; i++) beam(ivory, [i / 2, 2.98, goalLine], [i / 2, 0.05, goalLine - 1.55], 0.021)
-    for (let i = 0; i < 7; i++) beam(ivory, [-3.5, i * 0.48 + 0.05, goalLine - 1.55 + i * 0.25], [3.5, i * 0.48 + 0.05, goalLine - 1.55 + i * 0.25], 0.023)
   })
+  const net = prop('Stretch net', 0, goalLine, ({ beam }) => {
+    const node = (i, j) => [i / 2, 0.05 + j * 0.49, -1.55 + j * 0.25]
+    for (let i = -7; i <= 7; i++) for (let j = 0; j <= 6; j++) {
+      if (j < 6) beam(ivory, node(i, j), node(i, j + 1), 0.023)
+      if (i < 7) beam(ivory, node(i, j), node(i + 1, j), 0.023)
+    }
+  })
+  const vertices = net.geometry.attributes.position
+  const rest = vertices.array.slice()
   sign('DOCKSIDE FC', -6.5, 2.55, -32.3, 3.6, '#37786f')
-  const lamps = [-1, 0, 1].map((x, i) => prop('Goal lamp', x * 0.62, goalLine, ({ globe }) =>
-    globe([mint, brass, red][i], 0, 3.34, 0, 0.23, 0.23, 0.23)))
-  return run => lamps.forEach((lamp, i) => { lamp.visible = i < (run?.round ?? 0) })
+  const lamps = [-1, 0, 1].map((x, i) => prop('Goal lamp', x * 0.76, goalLine, ({ globe }) =>
+    globe(['#49efb4', '#ffcf44', '#fc6045'][i], 0, 3.43, 0, 0.31, 0.31, 0.31)))
+  const star = prize(prop, 0, goalLine + 0.27, 0.78)
+  let impact = 0, lastScore = 0, hitX = 0
+  return (run, time, dt, ball) => {
+    const score = run?.round ?? 0
+    if (score > lastScore) {
+      impact = 1
+      hitX = ball?.x ?? 0
+    }
+    lastScore = score
+    if (impact > 0) {
+      impact = Math.max(0, impact - dt * 1.15)
+      const flex = impact ** 2 * Math.sin(18 * (1 - impact))
+      for (let i = 0; i < rest.length; i += 3) {
+        const x = rest[i], y = rest[i + 1]
+        const stretch = Math.exp(-0.49 * (x - hitX) ** 2) * Math.sin(Math.PI * y / 3)
+        vertices.array[i + 2] = rest[i + 2] - 1.05 * stretch * flex
+      }
+      vertices.needsUpdate = true
+    }
+    lamps.forEach((lamp, i) => { lamp.visible = i < score })
+    star.visible = run?.arrived && !run.done && !run.hold
+    star.position.x = run?.aim ?? 0
+    star.position.y = 1.35 + Math.sin(time * 3.3) * 0.14
+    star.rotation.y = 0.53 + Math.sin(time * 2.5) * 0.33
+  }
 }

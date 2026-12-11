@@ -8,9 +8,10 @@ import { createWorld } from './world.js'
 import { createHUD } from './hud.js'
 import { createYardRenderer } from './render.js'
 import { createSound } from './sound.js'
-import { timedOuting } from './outings.js'
+import { outingPose, outingView } from './outing-motion.js'
+import { bagInterval, dropDuration, goalLine, kickContact, strikeContact, timedOuting } from './outings.js'
 import { createGame, sites, vehicles } from './game.js'
-import { contactShadow, createMarker, createParticles, createTrackMarks, lightScene } from './presentation.js'
+import { contactShadow, createMarker, createParticles, createPlayTrail, createTrackMarks, lightScene } from './presentation.js'
 
 const canvas = document.querySelector('#world')
 let renderer
@@ -67,6 +68,7 @@ function start() {
   }
   sound.setMuted(muted)
   const particles = createParticles(scene, world.groundHeight, rigs.excavator.parts, rigs.truck.parts)
+  const trail = createPlayTrail(scene)
   const mark = createMarker(scene)
   const tracks = createTrackMarks(scene)
   const keys = new Set()
@@ -116,7 +118,32 @@ function start() {
             try { localStorage.setItem('digger-bay-best-' + run.id, String(run.score)) } catch { /* Optional storage. */ }
           }
         }
-        if (['bell', 'goal', 'checkpoint', 'finish'].includes(name)) particles.celebrate(run.id === 'free' ? game.ball : run.target)
+        const cab = game.fleet[game.active]
+        if (name === 'toot') {
+          sound.horn(cab.type)
+          if (run.id === 'pond') sound.effect('quack')
+        }
+        if (name === 'bag') {
+          sound.marimba(run.unloaded - 1)
+          particles.celebrate({ x: 10.9, y: 1.15, z: 17.3 }, 9)
+        }
+        if (name === 'boost') particles.splash(cab, '#ffcb38', 19, 1.18)
+        if (name === 'kick') particles.splash(game.ball, '#ffe965', 12, 0.84)
+        if (name === 'hitch') particles.splash(run.followers.at(-1), '#ffdf46')
+        if (name === 'place') particles.celebrate({ x: (0.5 - run.lastSwing) * 13.5, z: 20.7, y: 1.2 })
+        if (name === 'bell') particles.celebrate({ x: -26, y: 5.2, z: 3.5 }, 52)
+        if (name === 'checkpoint') particles.celebrate({ ...cab, y: 2.8 }, 42)
+        if (name === 'goal' || name === 'finish') {
+          const focus = {
+            pond: { x: 5, z: 21.7, y: 1.35 },
+            bridge: { x: 0, z: 20.7, y: 2 },
+            sandpit: { x: -26, z: 3.5, y: 3.8 },
+            depot: { x: 11, z: 17.3, y: 1.3 },
+            road: { x: 0, z: -17, y: 2.55 },
+            free: { x: 0, z: goalLine, y: 1.75 },
+          }[run.id]
+          for (const sign of [-1, 1]) particles.celebrate({ ...focus, x: focus.x + sign * 2.2 }, 55)
+        }
       },
       select() {
         chase.recenter()
@@ -201,9 +228,14 @@ function start() {
   hud = createHUD({
     onAction: work,
     onWinch: x => game.steering(x, 0),
-    onOuting() {
+    onOuting(id) {
       sound.wake()
       clearInput()
+      if (id) {
+        const state = game.getState()
+        if (state.levelId !== id) game.startLevel(id)
+        else game.setPaused(false)
+      }
       game.startOuting()
       sound.effect('select')
     },
@@ -277,21 +309,11 @@ function start() {
   }
   resize()
   window.addEventListener('resize', resize)
-  // Frame the attraction when parked at its controls. Driving away restores the cab view.
-  const viewpoints = {
-    sandpit: { x: -24.4, y: 1.25, z: 3.5, width: 7 }, bridge: { x: 0, y: 1.55, z: 20.7, width: 19, heading: 0.21 },
-    pond: { x: 5, y: 0.34, z: 21.3 }, depot: { x: 10.1, y: 0.52, z: 20.7 },
-    free: { x: 0, y: 0.4, z: -28.2 },
-  }
   function moveCamera(dt, marker) {
-    const run = game.outing
     const v = game.fleet[game.active]
-    const show = run && (run.done || run.ready && (run.id === 'sandpit' || run.id === 'bridge')) &&
-      Math.hypot(run.target.x - v.x, run.target.z - v.z) < 6
-    chase.update(
-      game.fleet[game.active], dt, rigs[game.active].root.position.y,
-      game.fleet, (show && viewpoints[run.id]) || game.resultFocus, pointer?.dragging, marker,
-    )
+    const view = outingView(game.outing, v, camera.aspect)
+    chase.update(v, dt, rigs[game.active].root.position.y, game.fleet,
+      view || game.resultFocus, pointer?.dragging, marker)
   }
   moveCamera(0, game.marker())
 
@@ -363,6 +385,7 @@ function start() {
   const ray = new THREE.Raycaster()
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   const groundHit = new THREE.Vector3()
+  const goal = new THREE.Plane(new THREE.Vector3(0, 0, 1), -goalLine)
   function releasePointer() {
     if (!pointer) return
     const { id } = pointer
@@ -417,7 +440,33 @@ function start() {
       for (let node = object; node; node = node.parent) if (!node.visible) return false
       return true
     })
-    if (!game.getState().outing && !game.getState().busy) {
+    const outing = game.outing
+    if (outing?.done) {
+      let toy = world.hitOuting(ray)?.object
+      while (toy && toy.userData.playmate === undefined) toy = toy.parent
+      if (toy) work({ playmate: toy.userData.playmate })
+      return
+    }
+    if (outing) {
+      // The object itself is an action button too. A wide tap area around
+      // the illustrated finger covers small or partly obscured toys.
+      if (outing.shot || outing.hold) return
+      if (outing.id === 'free' && outing.ready && ray.ray.intersectPlane(goal, groundHit) &&
+          Math.abs(groundHit.x) <= 3.8 && groundHit.y >= -0.5 && groundHit.y < 3.6) {
+        work({ aim: groundHit.x })
+        return
+      }
+      const object = world.hitOuting(ray)
+      if (outing.ready && (object || hit || outing.id === 'bridge' || outing.id === 'sandpit')) {
+        work()
+        return
+      }
+      if ((outing.guided && hit) || (outing.id === 'road' && outing.arrived && object)) {
+        work()
+        return
+      }
+    }
+    if (!outing && !game.getState().busy) {
       const landmark = world.hitOuting(ray)
       if (landmark && (!hit || landmark.distance < hit.distance)) {
         clearInput()
@@ -426,7 +475,7 @@ function start() {
         return
       }
     }
-    const interactive = world.hitInteractive(ray)
+    const interactive = !outing && world.hitInteractive(ray)
     if (interactive && (!hit || interactive.distance < hit.distance)) {
       if (game.interactLandmark(interactive.id)) return
     }
@@ -504,15 +553,20 @@ function start() {
         const echoLeft = game.interactions?.state.echoFlashes.get(type) ?? 0
         const echoHop = echoLeft > 0.7 ? Math.sin(((echoLeft - 0.7) / 0.7) * Math.PI) * 0.14 : 0
         rig.root.position.set(v.x, ground.height + echoHop, v.z)
+        const playPose = type === game.active ? outingPose(game.outing, v) : null
+        const oldForward = rig.root.userData.forward ?? 0
+        const forward = rig.root.userData.forward = playPose?.forward ?? 0
+        rig.root.position.x += forward * Math.sin(v.yaw)
+        rig.root.position.z += forward * Math.cos(v.yaw)
         rig.root.rotation.set(ground.pitch, v.yaw, ground.roll, 'YXZ')
         tracks.stamp(v, game.onSand)
         const work = type === game.active ? game.work : null
         const yawChange = v.yaw - previousYaw[type]
         rig.update({
           time,
-          motion: v.speed / 5,
+          motion: (v.speed + (dt && playPose ? (forward - oldForward) / dt : 0)) / 5,
           turnRate: dt > 0 ? Math.atan2(Math.sin(yawChange), Math.cos(yawChange)) / dt : 0,
-          beaconOn: v.beaconOn || Boolean(game.interactions?.state.echoFlashes.has(type)),
+          beaconOn: v.beaconOn || (type === game.active && game.outing?.toot > 0) || Boolean(game.interactions?.state.echoFlashes.has(type)),
           phase: work?.job.phase || work?.job.action || 'idle',
           progress: work?.progress || 0,
           retreat: !!work?.job.retreat,
@@ -521,12 +575,12 @@ function start() {
           toolYaw: work?.toolYaw,
           toolReach: work?.toolReach,
           digDepth: work?.digDepth || 0,
+          ...playPose,
           yaw: v.yaw,
           baseY: (work?.target.y ?? 0) - (levelId === 'free' ? rig.root.position.y : 0),
         })
       }
       world.update(dt, time, game.ball, game.outingScene)
-      hud.updateOuting(game.fleet[game.active])
       if (reflectedLevel !== levelId) {
         const eye = rigs[game.active].root.position.clone()
         eye.y += 2.1
@@ -538,14 +592,25 @@ function start() {
       const marker = game.marker()
       if (marker?.parking) marker.y += world.groundHeight(marker.x, marker.z)
       mark(marker, time)
+      trail(game.outing, game.fleet[game.active], game.ball, dt)
       particles.tick(dt, game.work, game.grains)
       sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
-      const run = game.outingScene
-      if (run?.id === 'bridge' && !run.done && !run.hold && Math.abs(run.velocity) > 0.035) {
+      const run = game.outing
+      if (run?.id === 'depot' && run.done && run.unloadTime < 6 * bagInterval) {
+        sound.tool('pickup', (run.unloadTime / bagInterval) % 1)
+      } else if (run?.id === 'bridge' && run.hold) {
+        sound.tool('hoist', run.actionTime / dropDuration)
+      } else if (run?.id === 'bridge' && !run.done && Math.abs(run.velocity) > 0.035) {
         sound.tool('hoist', Math.min(0.75, Math.abs(run.velocity) + 0.1))
+      } else if (run?.shot && run.shot.age < 2 * kickContact && game.active === 'excavator') {
+        sound.tool('dig', run.shot.age / (2 * kickContact))
+      } else if (run?.hold && run.useBucket && run.actionTime < 2 * strikeContact) {
+        sound.tool('dig', run.actionTime / (2 * strikeContact))
       } else sound.tool(game.work?.job.action, game.work?.progress || 0)
       moveCamera(dt, marker)
       lights.update(game.fleet[game.active].x, game.fleet[game.active].z)
+      camera.updateMatrixWorld()
+      hud.updateOuting(game.fleet[game.active], camera, game.ball)
       updateArrow()
     }
     yardRenderer.render()

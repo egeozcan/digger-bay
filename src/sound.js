@@ -310,6 +310,10 @@ export function createSound() {
         metal(1046.5, 0, 0.12)
         tone(1567.98, 1565, 0.04, 0.42, 0.085, 'sine', 0.006)
         break
+      case 'boing':
+        tone(264, 920, 0, 0.18, 0.12, 'triangle', 0.008)
+        tone(920, 530, 0.15, 0.21, 0.08, 'sine')
+        break
       case 'bonk':
         tone(220, 108, 0, 0.13, 0.15, 'triangle', 0.005)
         wood(185, 0.01, 0.11)

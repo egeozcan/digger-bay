@@ -1,20 +1,37 @@
 import { cargoFootprints, halfFootprint } from './worksite-geometry.js'
-import { inDistrict } from './outings.js'
+import { goalLine, inDistrict } from './outings.js'
 
 export const ballRadius = 0.67
 
 export function createBeachBall() {
-  return { x: -1.8, z: 5.8, vx: 0, vz: 0, rollX: 0, rollZ: 0 }
+  return { x: -1.8, z: 5.8, vx: 0, vz: 0, height: 0, vy: 0, rollX: 0, rollZ: 0 }
 }
 
-export function rollBeachBall(ball, dt, sand, fleet, cargo) {
+export function rollBeachBall(ball, dt, sand, fleet, cargo, run) {
   const { x, z } = ball
   // Gravity draws a loose ball down a spoil heap or into a freshly dug bowl.
-  const drag = Math.exp(-1.3 * dt)
+  const airborne = ball.height > 0 || ball.vy > 0
+  if (airborne) {
+    ball.height += dt * (ball.vy - 4.9 * dt)
+    ball.vy -= 9.8 * dt
+    if (ball.height <= 0) {
+      ball.height = 0
+      ball.vy = ball.vy < -1 ? -0.41 * ball.vy : 0
+    }
+  }
+  const drag = airborne ? 1 : Math.exp(-1.3 * dt)
   ball.vx = (ball.vx - 17 * dt * (sand.heightAt(x + 0.2, z) - sand.heightAt(x - 0.2, z))) * drag
   ball.vz = (ball.vz - 17 * dt * (sand.heightAt(x, z + 0.2) - sand.heightAt(x, z - 0.2))) * drag
   ball.x += ball.vx * dt
   ball.z += ball.vz * dt
+
+  // The sloped mesh catches a shot, then lets it settle just inside the line.
+  if (run && (run.hold || run.done) && ball.z < goalLine - 0.42) {
+    ball.z = goalLine - 0.42
+    ball.vz = Math.abs(ball.vz) * 0.04
+    ball.vx *= 0.09
+    ball.vy = Math.min(0, ball.vy)
+  }
 
   function bounce(body, width, back, front, speed) {
     const dx = ball.x - body.x, dz = ball.z - body.z

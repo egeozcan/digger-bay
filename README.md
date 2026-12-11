@@ -33,16 +33,18 @@ Open the local address printed by Vite. A phone or tablet on the same Wi-Fi can 
 
 ## Site outings
 
-Choose the outing beside the sound button, or tap its sign in the world. You can steer yourself, tap a ground ring, or use **Drive there**. Tap the little route map to enlarge it. Leave with **×** to pick up your construction project at the same step. Each outing remembers your personal best on this browser.
+Tap the outing beside the sound button or its sign in the world. **Pause** also has a row of pictures for all six mini-games. Choosing a different site starts that project from the beginning. On the current site, **×** returns you to the same construction step with your cargo intact.
+
+Pick any machine before you start. It drives to the action for you. Tap where the little hand points, press the big yellow button, or use Space. You can **Beep** along the way, take over with the joystick or keys, and tap **Drive** to get back on route. Collect stars and tap **Again** for another round. Each outing remembers your personal best on this browser.
 
 | Destination | Outing |
 | --- | --- |
-| Sunwheel Pier | Take the boardwalk to **Midway bell**. Time three mallet strikes to send the brass puck up to the bell. |
-| Willow Marsh | In **Duckling roundup**, whistle to three lost ducklings in any order and lead them to their nest. They use different hiding places on return visits. |
-| Tramway City | Race the **Signal sprint** street circuit. Cut across the gold arrows for a speed boost and beat your lap time. |
-| Skylark Airport | Hitch two luggage carts in **Baggage express**, tow them to the sorting shed, and unload their suitcases onto the conveyor. |
-| Summit Pass | Operate the **Skyhook drop** freight winch with the arrow keys, joystick, or hook buttons. Brake to steady the suspended crate, then drop it onto the landing pad. |
-| Free Play | Drive out onto the jetty for **Dockside football**. Push or kick the striped ball into the net from three starting positions. **Re-serve ball** sets up the current shot again. |
+| Sunwheel Pier | In **Midway bell**, hit the spring pad with the excavator bucket or the mallet. Strike when the button glows for more points. The third hit always rings the bell. |
+| Willow Marsh | In **Duckling roundup**, whistle for three ducklings and lead them to the nest. Tap them there for a happy hop. They hide in new places on return visits. |
+| Tramway City | Race through the stars in **Signal sprint**. Tap **Turbo** or drive over gold arrows to leave a rainbow trail. |
+| Skylark Airport | Hitch two carts in **Baggage express** and tow them to the sorting shed. Listen for a note as each of the six suitcases lands on the belt. |
+| Summit Pass | In **Skyhook drop**, tap the star to deliver a present. Use the arrows or joystick to line up the hook for extra points. Tap the animals when all three boxes pop open. |
+| Free Play | In **Dockside football**, tap the ball for an assisted kick or tap the net to aim. The excavator swings its bucket and the other machines roll into the ball. Score three goals to finish. **Re-serve ball** resets the shot. |
 
 ## Verify and build
 

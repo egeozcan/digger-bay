@@ -1441,3 +1441,163 @@ body {
     padding: 5px 11px 5px 7px;
   }
 }
+
+/* Outings replace the parked fleet with picture progress and a single toy to tap. */
+.playing-outing .machine-dock,
+.playing-outing .game-brand,
+.playing-outing .vehicle-signals,
+.hook-ready .drive-control,
+.outing-finished .drive-control { display: none; }
+.playing-outing .drive-control, .playing-outing .work-control {
+  bottom: max(var(--edge-bottom), env(safe-area-inset-bottom));
+}
+.playing-outing .work-icon { width: 52%; height: 52%; }
+.playing-outing .work-button.power-hit .work-face {
+  background: linear-gradient(145deg,#fffbbc,#ffdc3f);
+  box-shadow: 0 0 18px 6px #fff9a4;
+}
+.playing-outing .work-button.power-hit { transform: scale(1.09); }
+.playing-outing .outing-panel { width: 268px; border-radius: 22px; }
+.playing-outing .outing-heading { padding: 6px 7px; }
+.playing-outing .outing-art { width: 41px; height: 41px; }
+.playing-outing .outing-title { font-size: 16px; }
+.playing-outing .outing-exit { width: 42px; height: 42px; }
+.playing-outing .outing-body { padding: 9px 13px; }
+.playing-outing .outing-text { font-size: 15px; font-weight: 900; }
+.playing-outing .outing-record, .playing-outing .outing-stats { font-size: 13px; }
+.playing-outing .outing-stats:empty { display: none; }
+.playing-outing .outing-meter { height: 20px; margin: 0 16px 14px; }
+.playing-outing .outing-needle { width: 10px; border-radius: 9px; }
+.playing-outing .outing-serve { padding: 6px 10px; border-radius: 12px; font-size: 12px; }
+.outing-stars {
+  position: absolute;
+  top: max(var(--edge-top), env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  padding: 5px 14px 8px;
+  transform: translateX(-50%);
+  gap: 7px;
+  border-radius: 48px;
+  background: #fffbedf7;
+  border: 3px solid #fffdf6;
+  box-shadow: inset 0 -3px #ded7c3, 0 4px #48594a55, 0 6px 12px #334c4826;
+}
+.outing-stars i { width: clamp(32px, 4vw, 51px); aspect-ratio: 1; color: #d3cbbb; }
+.outing-stars i svg { filter: drop-shadow(0 2px #b5ad9c); }
+.outing-stars .earned { color: #ffcb32; animation: star-win 0.62s cubic-bezier(.15,.83,.3,1.3); }
+.outing-stars .earned svg { filter: drop-shadow(0 3px #d78220); }
+.outing-stars .earned path:first-child { stroke: #f09d20; }
+@keyframes star-win {
+  0% { transform: translateY(36px) scale(.2) rotate(-65deg); }
+  55% { transform: translateY(-4px) scale(1.5) rotate(13deg); }
+  100% { transform: none; }
+}
+.outing-finished .outing-stars { background: #fff2aa; }
+.game-ui .outing-touch {
+  position: absolute;
+  top: -45px;
+  left: -45px;
+  width: 90px;
+  height: 90px;
+  padding: 0;
+  pointer-events: auto;
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  z-index: -1;
+}
+/* A tap on the moving glove counts even at the far end of its bounce. */
+.game-ui .outing-touch::after {
+  content: "";
+  position: absolute;
+  inset: 36px -34px -34px 36px;
+}
+.game-ui .outing-touch svg {
+  position: absolute;
+  pointer-events: none;
+  left: 49px;
+  top: 43px;
+  width: clamp(36px, 6vh, 58px);
+  height: auto;
+  transform-origin: 40% 25%;
+  filter: drop-shadow(0 3px 1px #30484160);
+  animation: tap-to-play 1.65s ease-in-out infinite;
+}
+@keyframes tap-to-play {
+  0%, 78%, 100% { transform: translate(10px, 12px) rotate(-24deg); }
+  26%, 52% { transform: translate(-8px,-6px) scale(.86) rotate(-31deg); }
+  38% { transform: translate(0, 0) rotate(-22deg); }
+}
+.playing-outing .winch-control {
+  position: absolute;
+  bottom: max(var(--edge-bottom), env(safe-area-inset-bottom));
+  left: max(var(--edge-x), env(safe-area-inset-left));
+  gap: 12px;
+  padding: 0;
+}
+.playing-outing .winch-control button {
+  width: clamp(62px,10vw,90px);
+  height: clamp(62px,10vw,90px);
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  background: #fff9ea;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: inset 0 -4px #dfd6bf, 0 4px #4c434855;
+}
+.winch-control button svg { width: 57%; height: 57%; transform: rotate(-90deg); }
+.winch-control button:last-child svg { transform: rotate(90deg); }
+.winch-control button:disabled { opacity: .6; }
+.outing-picker {
+  display: grid;
+  grid-template-columns: repeat(6,minmax(0,1fr));
+  justify-items: center;
+  width: 100%;
+  gap: 4px;
+}
+.outing-picker strong { grid-column: 1/-1; margin-bottom: 4px; font-weight: 900; }
+.outing-picker button {
+  background: color-mix(in srgb, var(--tint) 13%, #fffbf0);
+  border: 2px solid color-mix(in srgb, var(--tint) 38%, white);
+  width: 100%;
+  max-width: 62px;
+  aspect-ratio: 1;
+  border-radius: 30%;
+  box-shadow: 0 3px color-mix(in srgb, var(--tint) 52%, white);
+}
+.outing-picker button svg { width: 73%; height: 73%; margin: auto; }
+.outing-picker button:active { transform: translateY(3px); }
+@media (max-width: 800px), (max-height: 500px) {
+  .playing-outing .outing-panel { width: 218px; border-radius: 17px; }
+  .playing-outing .outing-art { width: 31px; height: 31px; }
+  .playing-outing .outing-title { font-size: 14px; }
+  .playing-outing .outing-district { display: none; }
+  .playing-outing .outing-heading { padding: 3px; gap: 4px; }
+  .playing-outing .outing-text { font-size: 13px; }
+  .playing-outing .outing-body { padding: 6px 9px; }
+  .playing-outing .outing-exit { width: 40px; height: 40px; }
+  .outing-stars { padding: 3px 9px 6px; gap: 4px; }
+  .outing-stars i { width: 29px; }
+}
+@media (max-width: 650px) {
+  .outing-stars { left: auto; right: var(--edge-x); top: calc(max(var(--edge-top),env(safe-area-inset-top)) + 54px); transform: none; }
+  .outing-stars i { width: clamp(20px,5.7vw,29px); }
+  .outing-stars { padding-inline: 5px; gap: 1px; }
+  .playing-outing .outing-panel { width: min(52vw,205px); }
+  .playing-outing .outing-panel.large-map { width: min(62vw,250px); }
+  .playing-outing .outing-panel:not(.large-map) .outing-map { width: 58px; height: 52px; }
+  .playing-outing .outing-title { font-size: clamp(12px,3.55vw,14px); }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .outing-picker { gap: 6px; grid-template-columns: 1.5fr repeat(6,1fr); align-items: center; }
+  .outing-picker strong { grid-column: auto; font-size: 14px; }
+  .outing-picker button { max-width: 44px; }
+  .pause-card { gap: 10px; padding-block: 12px; }
+  .playing-outing .outing-panel:not(.large-map) .outing-map { width: 46px; height: 42px; }
+}
+@media (max-width: 415px) {
+  .game-brand h1 { font-size: clamp(20px, 6.7vw, 27px); }
+  .game-brand { gap: 5px; }
+  .discovery-counter { gap: 2px; padding-inline: 5px; }
+}

@@ -1327,7 +1327,7 @@ export function createWorld(scene, sandMap) {
   }
 
   function update(dt, time, ball, outing) {
-    sideSite?.update(outing, time, dt)
+    sideSite?.update(outing, time, dt, ball)
     interactiveProps?.update(time, dt)
     if (ball) {
       if (!beachBall) {
@@ -1335,7 +1335,7 @@ export function createWorld(scene, sandMap) {
         scene.add(beachBall)
       }
       beachBall.visible = true
-      beachBall.position.set(ball.x, groundHeight(ball.x, ball.z) + ballRadius, ball.z)
+      beachBall.position.set(ball.x, groundHeight(ball.x, ball.z) + ballRadius + ball.height, ball.z)
       beachBall.rotation.set(ball.rollX, 0, ball.rollZ)
     }
     projects.update(time)
@@ -1370,7 +1370,10 @@ export function createWorld(scene, sandMap) {
     setProject,
     cameraObstacles,
     hitOuting(ray) {
-      return ray.intersectObjects(sideSite.touchables, false).find(hit => hit.object.visible)
+      return ray.intersectObjects(sideSite.touchables, true).find(({ object }) => {
+        for (let node = object; node; node = node.parent) if (!node.visible) return false
+        return true
+      })
     },
     hitInteractive(ray) {
       if (!interactiveProps) return null

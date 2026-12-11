@@ -1004,7 +1004,30 @@ function excavator(root, parts) {
     let reach = loaded ? full[1] : empty[1]
     let height = loaded ? full[2] : empty[2]
     let pitch = loaded ? full[3] : empty[3]
-    if (phase === 'dig' || phase === 'load') {
+    const playing = phase === 'kick' || phase === 'strike'
+    if (playing) {
+      // Back of the curled bucket for football, underside of the bowl for
+      // the bell. Key the teeth relative to these two shell contact points.
+      if (phase === 'strike') {
+        reach = 2.72
+        height = 1.55
+        pitch = 0.26
+      }
+      const rest = [0, reach, height, pitch]
+      const path = phase === 'kick' ? [
+        rest, [0.26, 2.42, 0.53, -0.18],
+        [0.50, toolReach - 2.19, 0.21, -0.07],
+        [0.68, 4.52, 1.19, 0.22], [1, reach, height, pitch],
+      ] : [
+        rest, [0.28, 3.04, 2.63, 0.36],
+        [0.50, toolReach - 0.73, 1.23, 0],
+        [0.71, 3.31, 1.97, 0.32], [1, reach, height, pitch],
+      ]
+      const i = path.findIndex((key, index) => index > 0 && t <= key[0])
+      reach = stroke(path, i, 1, t)
+      height = stroke(path, i, 2, t)
+      pitch = stroke(path, i, 3, t)
+    } else if (phase === 'dig' || phase === 'load') {
       const poses = phase === 'dig' ? scoop : unload
       const end = poses.findIndex((pose, i) => i > 0 && t <= pose[0])
       const i = end < 0 ? poses.length - 1 : end
@@ -1029,6 +1052,8 @@ function excavator(root, parts) {
     const boomAngle = -Math.atan2(pinY, pinZ) - elbow
     const stickAngle = Math.atan2(-pinY - boomLen * Math.sin(boomAngle), pinZ - boomLen * Math.cos(boomAngle))
     upper.rotation.y = phase === 'load' ? (toolYaw ?? 1.14) * pulse(t, 0.17, 0.49, 0.78, 0.99)
+      : phase === 'park' ? toolYaw
+      : playing ? toolYaw * pulse(t, 0, 0.38, 0.62, 1)
       : phase === 'dig' ? (toolYaw ?? 0) * pulse(t, 0, 0.25, 0.73, 1) : 0
     upper.rotation.z = Math.sin(time * 8) * Math.min(1, Math.abs(motion)) * 0.009
     boom.rotation.x = boomAngle
@@ -1511,6 +1536,10 @@ function dozer(root, parts) {
     const backOut = grading && retreat ? pulse(t, 0.43, 0.58, 0.85, 1) : 0
     lift.rotation.x = -0.082 + 0.153 * bite - 0.056 * backOut
     blade.rotation.x = 0.045 - 0.15 * bite + 0.11 * unload
+    if (phase === 'kick') {
+      lift.rotation.x += 0.1 * pulse(t, 0, 0.24, 0.4, 0.51) - 0.18 * pulse(t, 0.44, 0.63, 0.7, 1)
+      blade.rotation.x -= 0.21 * pulse(t, 0.4, 0.65, 0.69, 1)
+    }
     const stow = grading ? pulse(t, 0, 0.18, 0.84, 1) : 0
     ripper.rotation.x = 0.07 + 0.28 * stow
     upperLinks.rotation.x = ripper.rotation.x
@@ -1813,6 +1842,7 @@ function forklift(root, parts) {
       carriage.position.y =
         mix(travelHeight, baseY, smooth(0.06, 0.68, progress)) * (1 - smooth(0.7, 1, progress))
     else carriage.position.y = loaded ? travelHeight : 0
+    if (phase === 'kick') carriage.position.y += 0.85 * pulse(progress, 0.31, 0.68, 0.73, 1)
     const carry = phase === 'pickup' ? smooth(0.63, 0.97, progress)
       : phase === 'place' ? 1 - smooth(0.02, 0.3, progress) : Number(!!loaded)
     mastPivot.rotation.x = -0.086 * carry

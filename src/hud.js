@@ -1,5 +1,5 @@
 import './style.css'
-import { createOutingHUD } from './outing-hud.js'
+import { createOutingHUD, outingPicker } from './outing-hud.js'
 import { destinations } from './destinations.js'
 
 const machines = [
@@ -179,9 +179,18 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
         <div class="outing-body"><button class="map-toggle" type="button" aria-label="Resize route map" aria-expanded="false" title="Resize route map"><svg class="outing-map" aria-hidden="true"></svg><span aria-hidden="true">⤢</span></button>
           <div class="outing-details"><span class="outing-text" role="status"></span><strong class="outing-stats"></strong><small class="outing-record" hidden></small><button class="outing-serve" type="button" hidden>Re-serve ball</button></div></div>
         <div class="outing-meter" aria-hidden="true" hidden><span class="outing-band"></span><i class="outing-needle"></i></div>
-        <div class="winch-control" hidden><button type="button" data-winch="-1" aria-label="Move hook left">←</button><span>Move hook</span><button type="button" data-winch="1" aria-label="Move hook right">→</button></div>
+
       </section>
     </header>
+    <div class="outing-stars" hidden role="img"></div>
+    <div class="winch-control" hidden><button type="button" data-winch="-1" aria-label="Move hook left">${icons.arrow}</button><button type="button" data-winch="1" aria-label="Move hook right">${icons.arrow}</button></div>
+    <button class="outing-touch" hidden type="button" tabindex="-1" aria-hidden="true">
+      <svg viewBox="0 0 52 56" fill="none" stroke="#294248" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 17H2m10-9L9 4m15 4 3-5m5 13 6-1" stroke="#fff4b1" stroke-width="4"/>
+        <path fill="#fffdf3" d="M21 48 9 35q-4-7 3-8l6 4V16c0-6 8-6 8 0v9q2-6 7-2 4-2 7 2 6-1 6 6l-3 17Z"/>
+        <rect x="20" y="45" width="24" height="8" rx="4" fill="#ffc638"/>
+      </svg>
+    </button>
     <div class="route-arrow" hidden aria-hidden="true">${directionGlyph}</div>
     <div class="discovery-toast" role="status" aria-live="polite" hidden><span class="discovery-icon" aria-hidden="true"></span><span class="discovery-text"></span></div>
     <div class="game-options">
@@ -250,6 +259,7 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
             )
             .join('')}
         </div>
+        <div class="outing-picker" role="group" aria-label="Mini-games"><strong>Mini-games</strong>${outingPicker()}</div>
         <div class="pause-actions">
           <button type="button" class="ui-square dialog-sound" aria-label="Mute sound">${icons.sound}</button>
           <button type="button" class="dialog-reset" title="Restart the current world">${icons.replay}<span>Reset world</span></button>
@@ -285,7 +295,10 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
     }
   }
   find('outing-serve').onclick = () => onAction('serve')
-  const sideTrip = createOutingHUD(root, onOuting, onEndOuting)
+  const sideTrip = createOutingHUD(root, onOuting, onEndOuting, onAction, icons.horn)
+  for (const button of root.querySelectorAll('[data-play]')) {
+    button.onclick = () => onOuting(button.dataset.play)
+  }
   let state = {}
   let pointer = null
   let celebrationTimer
@@ -523,7 +536,11 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
       discoveryCounter.classList.toggle('all-found', total > 0 && found >= total)
       if (state.outing || state.paused) setExplorerOpen(false)
     }
+    for (const button of root.querySelectorAll('[data-play]')) {
+      button.disabled = state.busy && state.levelId === button.dataset.play
+    }
     sideTrip.setState(state, state.outingBest)
+    if (state.outing) discoveryToast.hidden = true
     if (paused !== old.paused) {
       dialog.hidden = !paused
       root.classList.toggle('is-paused', !!paused)
@@ -572,6 +589,7 @@ export function createHUD({ onAction, onSelect, onSound, onHorn, onBeacon, onPau
         discoveryCounter.classList.add('pop')
       }
     }
+    if (state.outing) return
     const glyph = icons[iconName] || (iconName === 'wash' || iconName === 'snow' ? icons.splash : icons.star)
     discoveryToast.querySelector('.discovery-icon').innerHTML = glyph
     discoveryToast.querySelector('.discovery-text').textContent = text
