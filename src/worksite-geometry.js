@@ -2,14 +2,43 @@
 export const halfFootprint = {
   excavator: [1.43, 1.87],
   truck: [1.25, 2.45],
-  dozer: [1.31, 1.55],
+  dozer: [1.31, 1.93],
   forklift: [1.03, 1.65],
   crane: [1.37, 2.09],
 }
-export const turningRadius = Object.fromEntries(
-  Object.entries(halfFootprint).map(([type, size]) => [type, Math.hypot(...size)]),
-)
+export const roadWidth = 3.28, sectionLength = 3.298, pavementHeight = 0.154
+
+export function onRoadSection(x, z, center) {
+  return Math.abs(x - center.x) <= roadWidth / 2 && Math.abs(z - center.z) <= sectionLength / 2
+}
+
+export function depotShelter([a, b]) {
+  return { x: (a.x + b.x) * 0.5, z: (a.z + b.z) * 0.5 + 4.4 }
+}
+
 export const spanHalfLength = 2.325
+export const spanDeckHeight = 0.24
+export const rampRun = 1.4
+export const bearingHeight = 0.46
+export const deckGrade = bearingHeight + spanDeckHeight
+export const deckHalfWidth = 1.65
+
+export function crossingHeight(x, z, center, installed) {
+  const dx = Math.abs(x - center.x), dz = Math.abs(z - center.z)
+  if (dz > deckHalfWidth || dx > spanHalfLength + rampRun) return undefined
+  if (dx >= spanHalfLength) return deckGrade * (1 - (dx - spanHalfLength) / rampRun)
+  if (installed) return deckGrade
+  if (dx >= 2.01) return bearingHeight
+}
+
+export function sandboxHeight(x, z, sand, ramp, span) {
+  let height = sand.heightAt(x, z)
+  // Allow a palm-width of support beyond a loose span for steering corrections.
+  if (span && !span.carried && Math.abs(x - span.x) <= spanHalfLength && Math.abs(z - span.z) <= 1.22)
+    height = Math.max(height, span.y + spanDeckHeight)
+  return ramp > 0 ? Math.max(ramp, height) : height
+}
+
 export const cargoFootprints = {
   pallet: [0.8, 0.7],
   pipes: [0.8, 0.76],
@@ -40,16 +69,6 @@ export const rockGardens = [
   [-17.5, -13.2],
 ]
 
-export function distanceToFootprint(x, z, body, halfWidth, halfLength) {
-  const dx = x - body.x,
-    dz = z - body.z
-  const c = Math.cos(body.yaw),
-    s = Math.sin(body.yaw)
-  const across = Math.abs(dx * c - dz * s) - halfWidth
-  const along = Math.abs(dx * s + dz * c) - halfLength
-  return Math.hypot(Math.max(0, across), Math.max(0, along)) + Math.min(0, Math.max(across, along))
-}
-
 // Four contact patches determine the chassis height and tilt on worked ground.
 export function vehicleGroundPose(vehicle, heightAt) {
   const c = Math.cos(vehicle.yaw), s = Math.sin(vehicle.yaw)
@@ -64,16 +83,25 @@ export function vehicleGroundPose(vehicle, heightAt) {
   }
 }
 
-// Test the two axes of each rotated rectangle for a separating gap.
-export function footprintsOverlap(a, sizeA, b, sizeB) {
-  const turn = b.yaw - a.yaw
-  const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn))
-  function overlapsAxes(body, own, other) {
-    const dx = a.x - b.x, dz = a.z - b.z
-    const across = Math.abs(dx * Math.cos(body.yaw) - dz * Math.sin(body.yaw))
-    const along = Math.abs(dx * Math.sin(body.yaw) + dz * Math.cos(body.yaw))
-    return across < own[0] + c * other[0] + s * other[1] &&
-      along < own[1] + s * other[0] + c * other[1]
+// On a tap, find the first piece of drivable surface under the pointer.
+// A flat plane would aim behind a raised deck and in front of a trench.
+// Only sample on taps, out to the farthest corner of the largest yard.
+export function hitGround(ray, heightAt, point) {
+  if (ray.direction.y >= 0) return false
+  let near = 0
+  for (let far = 0.2; far <= 160; far += 0.2) {
+    ray.at(far, point)
+    if (point.y <= heightAt(point.x, point.z)) {
+      for (let i = 0; i < 8; i++) {
+        const mid = (near + far) / 2
+        ray.at(mid, point)
+        if (point.y > heightAt(point.x, point.z)) near = mid
+        else far = mid
+      }
+      ray.at(far, point)
+      return true
+    }
+    near = far
   }
-  return overlapsAxes(a, sizeA, sizeB) && overlapsAxes(b, sizeB, sizeA)
+  return false
 }

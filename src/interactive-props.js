@@ -838,7 +838,7 @@ export function createInteractiveProps(levelId, interactions) {
 
     // Pushable rolling toys
     for (const { data, mesh } of toyRigs) {
-      mesh.position.set(data.x, data.radius, data.z)
+      mesh.position.set(data.x, data.radius + (data.ground ?? 0), data.z)
       mesh.rotation.set(data.rollX, 0, data.rollZ)
     }
 

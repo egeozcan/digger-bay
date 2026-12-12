@@ -999,10 +999,10 @@ function excavator(root, parts) {
     const slope = (1 - u) * tangent(poses, i - 1, channel) - u * tangent(poses, i, channel)
     return mix(a[channel], b[channel], u * u * (3 - 2 * u)) + duration * u * (1 - u) * slope
   }
-  return ({ time, motion, turnRate, phase, progress: t, loaded, digDepth = 0, toolReach, toolYaw, baseY = 0 }) => {
+  return ({ time, motion, turnRate, phase, progress: t, loaded, bucketLift = 0, digDepth = 0, toolReach, toolYaw, baseY = 0 }) => {
     moveTracks(time, motion, turnRate)
     let reach = loaded ? full[1] : empty[1]
-    let height = loaded ? full[2] : empty[2]
+    let height = (loaded ? full[2] : empty[2]) + bucketLift
     let pitch = loaded ? full[3] : empty[3]
     const playing = phase === 'kick' || phase === 'strike'
     if (playing) {
@@ -1032,7 +1032,7 @@ function excavator(root, parts) {
       const end = poses.findIndex((pose, i) => i > 0 && t <= pose[0])
       const i = end < 0 ? poses.length - 1 : end
       reach = stroke(poses, i, 1, t)
-      height = stroke(poses, i, 2, t)
+      height = stroke(poses, i, 2, t) + bucketLift * (1 - pulse(t, 0, 0.24, 0.8, 1))
       pitch = stroke(poses, i, 3, t)
       if (phase === 'load' && toolReach !== undefined) {
         const aim = pulse(t, 0.17, 0.49, 0.78, 0.99)
@@ -2101,7 +2101,7 @@ function crane(root, parts) {
     }
   const left = -Math.PI / 4,
     right = Math.PI / 4,
-    carried = 1.64,
+    carried = 3.55,
     empty = 1.86
   return ({ time, motion, turnRate = 0, phase, progress: t, loaded, yaw = 0, baseY = 0, toolReach, toolYaw }) => {
     roll(time, motion, turnRate)
@@ -2188,6 +2188,7 @@ export function createVehicle(type) {
       parts.cargo.userData.kind = pose.cargoKind
       parts.cargoMount.add(parts.cargo)
     }
+    if (type === 'crane') parts.cargoMount.scale.z = pose.spanHalfWidth ?? 1
     animate(pose)
     if (head) {
       const { phase, progress, motion, turnRate } = pose

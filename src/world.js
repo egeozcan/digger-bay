@@ -10,8 +10,8 @@ import { createLevelScenery } from './level-worlds.js'
 import { paintLevelGround } from './level-ground.js'
 import { createProjects } from './projects.js'
 import { finishPart, glass, metal, mineral, propMaterial, timber } from './prop-material.js'
-import { createCargo, drainpipe, spanDeckHeight, spanHalfLength, stripedBall, trafficCone } from './cargo.js'
-import { barriers, cones, rockGardens } from './worksite-geometry.js'
+import { createCargo, drainpipe, stripedBall, trafficCone } from './cargo.js'
+import { barriers, cones, rockGardens, sandboxHeight } from './worksite-geometry.js'
 import { mergeParts, roundedRock as softRock } from './batch-geometry.js'
 
 const TAU = Math.PI * 2
@@ -411,16 +411,7 @@ export function createWorld(scene, sandMap) {
 
   function groundHeight(x, z) {
     const rampY = activeInteractions ? activeInteractions.groundHeight(x, z) : 0
-    if (sandbox) {
-      let height = sandbox.heightAt(x, z)
-      for (const mesh of cargoMeshes.values()) {
-        if (mesh.visible && mesh.userData.kind === 'span' &&
-          Math.abs(x - mesh.position.x) <= spanHalfLength && Math.abs(z - mesh.position.z) <= 1) {
-          height = Math.max(height, mesh.position.y + spanDeckHeight)
-        }
-      }
-      return rampY > 0 ? Math.max(height, rampY) : height
-    }
+    if (sandbox) return sandboxHeight(x, z, sandbox, rampY, looseSpan)
     const projectSurface = projects.groundHeight(x, z)
     if (projectSurface !== undefined) return projectSurface
     for (const pit of pits) {
@@ -1281,7 +1272,9 @@ export function createWorld(scene, sandMap) {
     else if (finishedAt === null) finishedAt = localTime
   }
   const cargoMeshes = new Map()
+  let looseSpan
   function setCargo(items) {
+    looseSpan = items.find(item => item.kind === 'span')
     const present = new Set()
     for (const item of items) {
       present.add(item.id)
@@ -1298,6 +1291,7 @@ export function createWorld(scene, sandMap) {
         scene.add(mesh)
       }
       mesh.visible = !item.carried
+      if (item.kind === 'span') mesh.scale.z = item.halfWidth ?? 1
       mesh.position.set(item.x, item.y ?? 0, item.z)
       mesh.rotation.y = item.yaw ?? 0
     }

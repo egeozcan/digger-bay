@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { mergeParts, roundedRock } from './batch-geometry.js'
 import { fabric, finishPart, metal, mineral, propMaterial, timber } from './prop-material.js'
-import { spanHalfLength } from './worksite-geometry.js'
+import { spanHalfLength, spanDeckHeight } from './worksite-geometry.js'
 
-export { spanHalfLength }
+export { spanHalfLength, spanDeckHeight }
 
 const TAU = Math.PI * 2
 
@@ -159,8 +159,6 @@ export function createPaintedProp(name, draw) {
   mesh.receiveShadow = true
   return mesh
 }
-
-export const spanDeckHeight = 0.24
 
 function palletBase(box) {
   // Forks pass between the three runners under the slatted top.

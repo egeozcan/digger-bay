@@ -1,6 +1,10 @@
 import * as THREE from 'three'
 import { metal, mineral, timber } from './prop-material.js'
-import { createPaintedProp as model, spanHalfLength, spanDeckHeight } from './cargo.js'
+import { createPaintedProp as model } from './cargo.js'
+import {
+  crossingHeight, deckGrade, deckHalfWidth, depotShelter, onRoadSection,
+  pavementHeight, rampRun, roadWidth, sectionLength, spanHalfLength,
+} from './worksite-geometry.js'
 
 const TAU = Math.PI * 2
 
@@ -184,7 +188,6 @@ export function createProjects(scene) {
       stone(gravel[i % 4], x, y, z, size * 1.47, size * 0.74, size, angle)
     }
   })
-  const roadWidth = 3.28, sectionLength = 3.298, pavementHeight = 0.154
   const pavement = model('Freshly paved road with lane markings', ({ box }) => {
     box(mineral('#746f62'), 0, 0.054, 0, 3.55, 0.105, sectionLength)
     box(mineral('#4f6269'), 0, pavementHeight - 0.037, 0, roadWidth, 0.074, sectionLength)
@@ -267,9 +270,6 @@ export function createProjects(scene) {
   depot.add(shed)
 
   const bridge = project('Bridge crossing')
-  const rampRun = 1.4,
-    bearingHeight = 0.46,
-    deckGrade = bearingHeight + spanDeckHeight
   const crossing = model('Water and bridge abutments', ({ box, stone, tube, hoop, ramp }) => {
     tube('#56b8be', 0, -0.327, 0, 2.31, 2.31, 0.062, 0, 0, 0, 48)
     for (const [x, z, r, a] of [
@@ -281,13 +281,13 @@ export function createProjects(scene) {
     }
     for (const sign of [-1, 1]) {
       const px = sign * 2.235
-      box(mineral('#a2947e'), px, 0.115, 0, 0.62, 0.49, 2.16)
-      box(mineral('#bcb59c'), px, 0.345, 0, 0.71, 0.12, 2.25)
+      box(mineral('#a2947e'), px, 0.115, 0, 0.62, 0.49, deckHalfWidth * 2)
+      box(mineral('#bcb59c'), px, 0.345, 0, 0.71, 0.12, deckHalfWidth * 2)
       for (const z of [-0.79, 0.79]) box(metal('#566667'), px, 0.4325, z, 0.44, 0.055, 0.35)
       // Tapered wing walls and a timber approach meet the deck at exactly
       // the same height as the shared prefab's road surface.
       const x = sign * (spanHalfLength + rampRun * 0.5)
-      ramp(timber('#c59c6d'), x, 0, rampRun, deckGrade, 1.96, sign)
+      ramp(timber('#c59c6d'), x, 0, rampRun, deckGrade, deckHalfWidth * 2, sign)
       const angle = Math.atan2(deckGrade, rampRun),
         topLength = Math.hypot(deckGrade, rampRun)
       for (let i = 0; i < 5; i++) {
@@ -299,13 +299,13 @@ export function createProjects(scene) {
           0,
           topLength / 5 - 0.013,
           0.012,
-          1.96,
+          deckHalfWidth * 2,
           0,
           0,
           -sign * angle,
         )
       }
-      for (const z of [-1.02, 1.02]) {
+      for (const z of [-deckHalfWidth, deckHalfWidth]) {
         ramp(mineral('#ab9c82'), x, z, rampRun, deckGrade * 0.79, 0.105, sign)
       }
     }
@@ -325,8 +325,8 @@ export function createProjects(scene) {
   bridge.add(crossing)
   const sleepers = model('Bridge staging sleepers', ({ box }) => {
     for (const x of [-1.52, 1.52]) {
-      box(timber('#a57d54'), x, 0.09, 0, 0.27, 0.18, 2.08)
-      for (const z of [-0.77, 0.77]) box(metal('#7e7360'), x, 0.137, z, 0.276, 0.083, 0.067)
+      box(timber('#a57d54'), x, 0.09, 0, 0.27, 0.18, deckHalfWidth * 2 + 0.08)
+      for (const z of [-0.77 * deckHalfWidth, 0.77 * deckHalfWidth]) box(metal('#7e7360'), x, 0.137, z, 0.276, 0.083, 0.067)
     }
   })
   bridge.add(sleepers)
@@ -334,20 +334,11 @@ export function createProjects(scene) {
   function groundHeight(x, z) {
     if (road.visible) {
       for (const { asphalt, segment } of sections) {
-        if (asphalt.visible && Math.abs(x - segment.position.x) <= roadWidth / 2 &&
-            Math.abs(z - segment.position.z) <= sectionLength / 2) return pavementHeight
+        if (asphalt.visible && onRoadSection(x, z, segment.position)) return pavementHeight
       }
     }
     if (!bridge.visible) return undefined
-    const dx = Math.abs(x - crossing.position.x),
-      dz = Math.abs(z - crossing.position.z)
-    // The extra palm-width on each shoulder keeps a centered truck's wheel
-    // samples supported when a young driver makes a small steering correction.
-    if (dz > 1.22 || dx > spanHalfLength + rampRun) return undefined
-    if (dx >= spanHalfLength) return deckGrade * (1 - (dx - spanHalfLength) / rampRun)
-    if (spanInstalled) return deckGrade
-    if (dx >= 2.01) return bearingHeight
-    return undefined
+    return crossingHeight(x, z, crossing.position, spanInstalled)
   }
 
   function setProject(levelId, stage = 0, complete = false, sites) {
@@ -378,8 +369,8 @@ export function createProjects(scene) {
         const site = sites.depot[bay.sitesKey][bay.index]
         bay.mesh.position.set(site.x, 0, site.z)
       }
-      const [a, b] = sites.depot.destinations
-      shed.position.set((a.x + b.x) * 0.5, 0, (a.z + b.z) * 0.5 + 4.4)
+      const shelter = depotShelter(sites.depot.destinations)
+      shed.position.set(shelter.x, 0, shelter.z)
     } else if (bridge.visible) {
       const { source, destination } = sites.bridge
       sleepers.position.set(source.x, 0, source.z)

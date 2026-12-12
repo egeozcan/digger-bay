@@ -372,7 +372,7 @@ function city(root, place, edges) {
       box(dark, x, 0.68, -0.3, 0.11, 0.69, 0.09)
     }
   })
-  place(bench, [[-24, -37, 0], [24, -37, 0], [-35, -26, Math.PI / 2], [35, -26, -Math.PI / 2]])
+  place(bench, destinations.road.benches)
   for (let i = 0; i < 3; i++) {
     const tower = model('Downtown skyline', ({ box, tube }) => {
       const h = 11 + i * 3.5, w = 5.7 + i
@@ -657,7 +657,7 @@ function mountains(root, place, edges) {
     box(timber('#695947'), 0, 1.06, 1.92, 1.02, 2.12, 0.12)
     tube('#9a8979', -1.7, 4.39, 0.7, 0.23, 0.27, 1.69, 0, 0, 0, 6)
   })
-  place(chalet, [[-38, 29, 2.6], [38, 29, -2.7], [-46, -24, 1.2]], 3.4, 5)
+  place(chalet, destinations.bridge.chalets, 3.4, 5)
   // Scenic alpine overlook deck with brass telescope at the eastern edge
   const overlook = model('Summit overlook deck', ({ box, tube, globe }) => {
     box(timber('#a8805a'), 0, 0.14, 0, 3.2, 0.28, 6.2)

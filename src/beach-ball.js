@@ -1,4 +1,4 @@
-import { cargoFootprints, halfFootprint } from './worksite-geometry.js'
+import { circleContact, pushToy, sphereContact } from './collisions.js'
 import { goalLine, inDistrict } from './outings.js'
 
 export const ballRadius = 0.67
@@ -7,23 +7,21 @@ export function createBeachBall() {
   return { x: -1.8, z: 5.8, vx: 0, vz: 0, height: 0, vy: 0, rollX: 0, rollZ: 0 }
 }
 
-export function rollBeachBall(ball, dt, sand, fleet, cargo, run) {
+export function rollBeachBall(ball, dt, heightAt, solids, run) {
   const { x, z } = ball
-  // Gravity draws a loose ball down a spoil heap or into a freshly dug bowl.
-  const airborne = ball.height > 0 || ball.vy > 0
-  if (airborne) {
-    ball.height += dt * (ball.vy - 4.9 * dt)
-    ball.vy -= 9.8 * dt
-    if (ball.height <= 0) {
-      ball.height = 0
-      ball.vy = ball.vy < -1 ? -0.41 * ball.vy : 0
-    }
+  // Integrate flight in world space. Only a rolling ball feels the slope.
+  // Keep the public height relative to the surface for rendering and goals.
+  const start = (ball.height > 0 ? ball.lastGround ?? heightAt(x, z) : heightAt(x, z)) + ball.height
+  const flying = ball.height > 0 || ball.vy > 0
+  if (!flying) {
+    const drag = Math.exp(-1.3 * dt)
+    ball.vx = (ball.vx - 17 * dt * (heightAt(x + 0.2, z) - heightAt(x - 0.2, z))) * drag
+    ball.vz = (ball.vz - 17 * dt * (heightAt(x, z + 0.2) - heightAt(x, z - 0.2))) * drag
   }
-  const drag = airborne ? 1 : Math.exp(-1.3 * dt)
-  ball.vx = (ball.vx - 17 * dt * (sand.heightAt(x + 0.2, z) - sand.heightAt(x - 0.2, z))) * drag
-  ball.vz = (ball.vz - 17 * dt * (sand.heightAt(x, z + 0.2) - sand.heightAt(x, z - 0.2))) * drag
   ball.x += ball.vx * dt
   ball.z += ball.vz * dt
+  let bottom = flying ? start + dt * (ball.vy - 4.9 * dt) : heightAt(ball.x, ball.z)
+  if (flying) ball.vy -= 9.8 * dt
 
   // The sloped mesh catches a shot, then lets it settle just inside the line.
   if (run && (run.hold || run.done) && ball.z < goalLine - 0.42) {
@@ -33,44 +31,20 @@ export function rollBeachBall(ball, dt, sand, fleet, cargo, run) {
     ball.vy = Math.min(0, ball.vy)
   }
 
-  function bounce(body, width, back, front, speed) {
-    const dx = ball.x - body.x, dz = ball.z - body.z
-    if (Math.hypot(dx, dz) > Math.hypot(width, Math.max(back, front)) + ballRadius) return
-    const c = Math.cos(body.yaw), s = Math.sin(body.yaw)
-    const across = dx * c - dz * s, along = dx * s + dz * c
-    let nx = across - Math.max(-width, Math.min(width, across))
-    let nz = along - Math.max(-back, Math.min(front, along))
-    const gap = Math.hypot(nx, nz)
-    if (gap >= ballRadius) return
-    let push = ballRadius - gap
-    if (gap > 0) {
-      nx /= gap
-      nz /= gap
-    } else {
-      // A load can be set down around a resting ball. Roll out the nearest side.
-      const edge = Math.min(width - Math.abs(across), front - along, back + along)
-      push += edge
-      if (edge === width - Math.abs(across)) nx = Math.sign(across) || 1
-      else nz = edge === front - along ? 1 : -1
+  for (const body of solids) {
+    // Landing on top should never eject the ball sideways. A rising shot
+    // and a descending one can both clear the same low stack of timber.
+    if (bottom <= body.top && start >= body.top - 1e-7 && ball.vy <= 0 &&
+        circleContact(ball.x, ball.z, 0.0001, body)) {
+      bottom = body.top
+      ball.vy = ball.vy < -1 ? -0.41 * ball.vy : 0
+      continue
     }
-    const normalX = c * nx + s * nz, normalZ = -s * nx + c * nz
-    ball.x += normalX * push
-    ball.z += normalZ * push
-    const approach = speed * nz - ball.vx * normalX - ball.vz * normalZ
-    if (approach > 0) {
-      ball.vx += 1.45 * approach * normalX
-      ball.vz += 1.45 * approach * normalZ
-    }
-  }
-
-  for (const v of Object.values(fleet)) {
-    const [width, length] = halfFootprint[v.type]
-    bounce(v, width, length, v.type === 'dozer' ? 2.6 : length, v.speed)
-  }
-  for (const item of cargo) {
-    if (item.carried || item.kind === 'span') continue
-    const [width, length] = cargoFootprints[item.kind]
-    bounce(item, width, length, length, 0)
+    const hit = sphereContact(ball.x, bottom + ballRadius, ball.z, ballRadius, body)
+    if (!hit) continue
+    ball.x += hit.x * hit.depth
+    ball.z += hit.z * hit.depth
+    pushToy(ball, hit, body)
   }
   // Keep the toy within reach of the fleet across the island, piers, and jetty.
   if (!inDistrict('free', ball.x, ball.z)) {
@@ -89,6 +63,9 @@ export function rollBeachBall(ball, dt, sand, fleet, cargo, run) {
       ball.vz = -ball.vz * 0.5
     }
   }
+  ball.lastGround = heightAt(ball.x, ball.z)
+  ball.height = flying ? Math.max(0, bottom - ball.lastGround) : 0
+  if (!ball.height && ball.vy < 0) ball.vy = ball.vy < -1 ? -0.41 * ball.vy : 0
   ball.rollX += (ball.z - z) / ballRadius
   ball.rollZ -= (ball.x - x) / ballRadius
 }

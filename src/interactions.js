@@ -1,5 +1,5 @@
 import { inDistrict } from './outings.js'
-import { halfFootprint } from './worksite-geometry.js'
+import { circleContact, pushToy, sphereContact } from './collisions.js'
 
 export const vehicleWeights = {
   forklift: 3.4,
@@ -402,7 +402,7 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
     return 0
   }
 
-  function tick(dt, fleet, activeType) {
+  function tick(dt, fleet, activeType, machines, heightAt) {
     const v = fleet[activeType]
     if (!v) return
 
@@ -574,15 +574,14 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
           k.tilt = 0
         }
       }
-      // Check collision against all vehicles
-      for (const machine of Object.values(fleet)) {
-        const [hw, hl] = halfFootprint[machine.type]
-        const hitRadius = Math.max(hw, hl) * 0.85 + 0.36
-        const dx = k.x - machine.x, dz = k.z - machine.z
-        const d = Math.hypot(dx, dz)
-        if (d < hitRadius && (Math.abs(machine.speed) > 0.15 || !k.knocked)) {
-          const nx = d > 0.001 ? dx / d : Math.sin(machine.yaw)
-          const nz = d > 0.001 ? dz / d : Math.cos(machine.yaw)
+      const ground = heightAt(k.x, k.z)
+      const cone = k.kind === 'cone'
+      for (const body of machines) {
+        const machine = body.owner
+        if (body.bottom > ground + (cone ? 0.8 : 1) || body.top <= ground) continue
+        const hit = circleContact(k.x, k.z, cone ? 0.28 : 0.36, body)
+        if (hit && (Math.abs(machine.speed) > 0.15 || !k.knocked)) {
+          const { x: nx, z: nz } = hit
           const push = Math.max(3.6, Math.abs(machine.speed) * 1.45)
           k.vx = nx * push
           k.vz = nz * push
@@ -647,44 +646,24 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
           t.vz = -t.vz * 0.55
         }
       }
-      for (const machine of Object.values(fleet)) {
-        const [width, length] = halfFootprint[machine.type]
-        const front = machine.type === 'dozer' ? 2.5 : length
-        const dx = t.x - machine.x, dz = t.z - machine.z
-        if (Math.hypot(dx, dz) > Math.hypot(width, front) + t.radius) continue
-        const c = Math.cos(machine.yaw), s = Math.sin(machine.yaw)
-        const across = dx * c - dz * s, along = dx * s + dz * c
-        let nx = across - Math.max(-width, Math.min(width, across))
-        let nz = along - Math.max(-length, Math.min(front, along))
-        const gap = Math.hypot(nx, nz)
-        if (gap >= t.radius) continue
-        let push = t.radius - gap
-        if (gap > 0) {
-          nx /= gap
-          nz /= gap
-        } else {
-          nx = Math.sign(across) || 1
-          nz = 0
-        }
-        const normalX = c * nx + s * nz, normalZ = -s * nx + c * nz
-        const pushedX = t.x + normalX * push, pushedZ = t.z + normalZ * push
+      t.ground = heightAt(t.x, t.z)
+      for (const body of machines) {
+        const hit = sphereContact(t.x, t.ground + t.radius, t.z, t.radius, body)
+        if (!hit) continue
+        const pushedX = t.x + hit.x * hit.depth, pushedZ = t.z + hit.z * hit.depth
         if (inDistrict(levelId, pushedX, pushedZ)) {
           t.x = pushedX
           t.z = pushedZ
         }
-        const approach = machine.speed * nz - t.vx * normalX - t.vz * normalZ
-        if (approach > 0) {
-          t.vx += 1.48 * approach * normalX
-          t.vz += 1.48 * approach * normalZ
-          if (approach > 1.0 && t.bumpCooldown <= 0) {
-            t.bumpCooldown = 0.45
-            onEffect({ type: 'sound', sound: t.kind === 'ball' ? 'kick' : 'bonk' })
-            if (t.kind === 'snowball') {
-              onEffect({ type: 'splash', spot: { x: t.x, z: t.z }, color: '#ffffff', count: 10, power: 0.9 })
-            }
-            if (!discoveries.has(t.id)) {
-              discover(t.id, `${t.label}!`, 'sparkle', { x: t.x, z: t.z })
-            }
+        const approach = pushToy(t, hit, body)
+        if (approach > 1.0 && t.bumpCooldown <= 0) {
+          t.bumpCooldown = 0.45
+          onEffect({ type: 'sound', sound: t.kind === 'ball' ? 'kick' : 'bonk' })
+          if (t.kind === 'snowball') {
+            onEffect({ type: 'splash', spot: { x: t.x, z: t.z }, color: '#ffffff', count: 10, power: 0.9 })
+          }
+          if (!discoveries.has(t.id)) {
+            discover(t.id, `${t.label}!`, 'sparkle', { x: t.x, z: t.z })
           }
         }
       }

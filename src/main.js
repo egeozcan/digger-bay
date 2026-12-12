@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createVehicle } from './vehicles.js'
 import { captureCabReflection, loadVehicleTextures } from './vehicle-materials.js'
 import { createChaseCamera } from './chase-camera.js'
-import { vehicleGroundPose } from './worksite-geometry.js'
+import { hitGround, vehicleGroundPose } from './worksite-geometry.js'
 import { createWorld } from './world.js'
 import { createHUD } from './hud.js'
 import { createYardRenderer } from './render.js'
@@ -383,7 +383,6 @@ function start() {
   })
 
   const ray = new THREE.Raycaster()
-  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   const groundHit = new THREE.Vector3()
   const goal = new THREE.Plane(new THREE.Vector3(0, 0, 1), -goalLine)
   function releasePointer() {
@@ -489,7 +488,7 @@ function start() {
       }
     }
     if (
-      ray.ray.intersectPlane(ground, groundHit) &&
+      hitGround(ray.ray, world.groundHeight, groundHit) &&
       game.canDriveTo(groundHit.x, groundHit.z)
     ) {
       const marker = game.marker()
@@ -572,6 +571,8 @@ function start() {
           retreat: !!work?.job.retreat,
           loaded: v.loaded,
           cargoKind: v.cargoKind,
+          spanHalfWidth: game.spanHalfWidth,
+          bucketLift: playPose ? 0 : v.bucketLift,
           toolYaw: work?.toolYaw,
           toolReach: work?.toolReach,
           digDepth: work?.digDepth || 0,
