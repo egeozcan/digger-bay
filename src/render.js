@@ -2,11 +2,48 @@ import * as THREE from 'three'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
+// Size the 3D buffer independently of the full-resolution DOM controls.
+// Drop a step promptly under sustained load, but require several good
+// windows before allocating a larger buffer again.
+export function createRenderQuality(touch) {
+  const budget = touch ? 1600000 : 3200000
+  const minimum = touch ? 0.6 : 0.72
+  let scale = touch ? 0.9 : 1
+  let seconds = 0, frames = 0, fastWindows = 0
+  function reset() {
+    seconds = frames = fastWindows = 0
+  }
+  return {
+    get scale() { return scale },
+    pixelRatio(width, height, dpr) {
+      return Math.min(dpr, 1.65, Math.sqrt(budget / (width * height))) * scale
+    },
+    reset,
+    sample(elapsed) {
+      if (elapsed <= 0 || elapsed >= 1) return false
+      seconds += elapsed
+      frames++
+      if (seconds < 1.5) return false
+      const fps = frames / seconds
+      seconds = frames = 0
+      fastWindows = fps > 56 ? fastWindows + 1 : 0
+      const previous = scale
+      if (fps < (touch ? 45 : 33)) scale = Math.max(minimum, scale - 0.12)
+      else if (fastWindows >= 3) scale = Math.min(1, scale + 0.06)
+      if (scale === previous) return false
+      reset()
+      return true
+    },
+  }
+}
+
 // Reuse the visible scene's depth to shade creases, the underside of the
 // chassis and the soil around the treads. The world is drawn only once.
-export function createYardRenderer(renderer, scene, camera) {
+export function createYardRenderer(renderer, scene, camera, touch) {
   const direct = () => renderer.render(scene, camera)
-  if (!renderer.extensions.has('EXT_color_buffer_float')) return { render: direct, resize() {} }
+  // Avoid multisampled half-float, depth resolve and fullscreen AO passes
+  // on touch devices. The canvas still provides hardware antialiasing.
+  if (touch || !renderer.extensions.has('EXT_color_buffer_float')) return { render: direct, resize() {} }
   const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType)
   const target = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,

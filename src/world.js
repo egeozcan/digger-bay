@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { ballRadius } from './beach-ball.js'
 import { soilMaterial } from './soil-material.js'
 import { sandPatch } from './sandbox-sand.js'
+import { createSandTiles } from './sand-tiles.js'
 import { scoopDepth } from './game.js'
 import { createOutingScenery } from './outing-scenery.js'
 import { createInteractiveProps } from './interactive-props.js'
@@ -15,6 +16,7 @@ import { barriers, cones, rockGardens, sandboxHeight } from './worksite-geometry
 import { mergeParts, roundedRock as softRock } from './batch-geometry.js'
 
 const TAU = Math.PI * 2
+const faceted = new THREE.IcosahedronGeometry(1, 0)
 const forward = new THREE.Vector2(0.58, 0.815).normalize()
 const right = new THREE.Vector2(-forward.y, forward.x)
 const surfaceSize = 120
@@ -158,15 +160,13 @@ function sandTexture(rand) {
   return texture
 }
 
-export function createWorld(scene, sandMap) {
+function createCoast(sandMap) {
   const rng = randomSequence(7205)
   const between = (a, b) => a + (b - a) * rng()
   const cameraObstacles = []
   const coast = new THREE.Group()
   coast.name = 'Digger Bay coast'
-  scene.add(coast)
   const fixed = new THREE.Group()
-  scene.add(fixed)
   const palette = new Map()
   function material(color) {
     if (typeof color !== 'string') return color
@@ -191,7 +191,6 @@ export function createWorld(scene, sandMap) {
   const sphere = new THREE.SphereGeometry(1, 14, 10)
   const waterPatch = new THREE.CircleGeometry(1, 12)
   waterPatch.rotateX(-Math.PI / 2)
-  const faceted = new THREE.IcosahedronGeometry(1, 0)
   function blob(p, x, y, z, w, h, d, color, geo = sphere) {
     const mesh = put(p, geo, color, x, y, z)
     mesh.scale.set(w, h, d)
@@ -222,28 +221,6 @@ export function createWorld(scene, sandMap) {
     return group(x, y, z, rotation)
   }
 
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: {
-      low: { value: new THREE.Color('#d0e7f2') },
-      mid: { value: new THREE.Color('#91caf0') },
-      high: { value: new THREE.Color('#4a95dc') },
-    },
-    vertexShader:
-      'varying vec3 v; void main(){v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 v;uniform vec3 low;uniform vec3 mid;uniform vec3 high;
-    void main(){float h=normalize(v).y;vec3 c=mix(low,mid,smoothstep(-.16,.11,h)); c=mix(c,high,smoothstep(-.02,.37,h));gl_FragColor=vec4(c,1.);
-    #include <colorspace_fragment>
-    }`,
-  })
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(260, 36, 22), skyMat)
-  sky.renderOrder = -10
-  scene.add(sky)
-  scene.fog = new THREE.FogExp2('#c0dcec', 0.0052)
-  scene.background = new THREE.Color('#bfe0df')
-
   // A cutout in the island top provides an actual depression, continuous with the sand.
   const coastline = []
   const coastCenter = new THREE.Vector2(0, 17)
@@ -255,38 +232,7 @@ export function createWorld(scene, sandMap) {
     coastline.push(new THREE.Vector2(x, z))
   }
   const island = new THREE.Shape(coastline.map((v) => new THREE.Vector2(v.x, -v.y)))
-  const mainland = new THREE.Shape().moveTo(-210, -210).lineTo(-210, 210).lineTo(210, 210).lineTo(210, -210)
-  let top = island
-  const segments = 48
-  function cutRadius(t) {
-    return digRadius * (1 + 0.045 * Math.cos(3 * t) + 0.03 * Math.sin(5 * t + 0.3))
-  }
-  const sand = soilMaterial({ map: sandMap ?? sandTexture(rng) })
-  sand.userData.windRipples.value = 1
-  const groundSurface = put(scene, new THREE.BufferGeometry(), sand, 0, 0, 0, false)
-  function refreshGround() {
-    const ground = new THREE.ShapeGeometry(top)
-    ground.rotateX(-Math.PI / 2)
-    groundMap(ground)
-    groundSurface.geometry.dispose()
-    groundSurface.geometry = ground
-  }
-  refreshGround()
-  function openPit(cx, cz) {
-    const hole = new THREE.Path()
-    for (let i = 0; i < segments; i++) {
-      const t = (i / segments) * TAU,
-        r = cutRadius(t),
-        x = cx + Math.cos(t) * r,
-        z = cz + Math.sin(t) * r
-      if (!i) hole.moveTo(x, -z)
-      else hole.lineTo(x, -z)
-    }
-    hole.closePath()
-    top.holes.push(hole)
-    refreshGround()
-  }
-
+  const beachMap = sandMap ?? sandTexture(rng)
   function band(coast, y1, y2, s1, s2, baseColor) {
     const pos = [],
       colors = []
@@ -321,188 +267,6 @@ export function createWorld(scene, sandMap) {
   band(coastline, -0.55, -1.23, 1.012, 1.003, '#b97d58')
   band(coastline, -1.23, -1.78, 1.003, 1.02, '#dfb078')
   band(coastline, -1.78, -2.36, 1.02, 1.055, '#b77d60')
-
-  const digMat = soilMaterial({ map: sand.map, vertexColors: true }, true)
-  digMat.userData.windRipples.value = 1
-  const pits = []
-  const digRings = [0, 0.35, 0.57, 0.72, 0.83, 0.88, 0.94, 1]
-  const ringDepths = [1, 0.99, 0.91, 0.72, 0.5, 0.3, 0.095, 0]
-
-  // One contiguous upload per attribute keeps small edits cheap without issuing a call per row.
-  function uploadVertices(attribute, first, last) {
-    attribute.addUpdateRange(first * attribute.itemSize, (last - first + 1) * attribute.itemSize)
-    attribute.needsUpdate = true
-  }
-
-  let sandbox, editableSurface, beachBall
-  function setSandboxSand(terrain) {
-    const newTerrain = sandbox !== terrain
-    sandbox = terrain
-    if (!editableSurface) {
-      const { minX, maxX, minZ, maxZ } = sandPatch
-      const geometry = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, terrain.columns - 1, terrain.rows - 1)
-      geometry.rotateX(-Math.PI / 2)
-      geometry.translate((maxX + minX) / 2, 0, (maxZ + minZ) / 2)
-      groundMap(geometry)
-      geometry.setAttribute('pitInterior', new THREE.BufferAttribute(new Float32Array(terrain.worked.length), 1))
-      for (const attr of [geometry.attributes.position, geometry.attributes.normal, geometry.attributes.pitInterior]) {
-        attr.setUsage(THREE.DynamicDrawUsage)
-        // The first upload allocates the whole buffer, including any queued edits.
-        attr.onUpload(attr.clearUpdateRanges)
-      }
-      const material = soilMaterial({ map: sand.map }, true)
-      editableSurface = put(scene, geometry, material, 0, 0, 0, false)
-      editableSurface.name = 'Sandbox sand'
-    }
-    if (!top.holes.length) {
-      const { minX, maxX, minZ, maxZ } = sandPatch
-      const opening = new THREE.Path()
-      opening.moveTo(minX, -minZ).lineTo(maxX, -minZ).lineTo(maxX, -maxZ).lineTo(minX, -maxZ).closePath()
-      top.holes.push(opening)
-      refreshGround()
-    }
-    editableSurface.visible = true
-    if (newTerrain) {
-      editableSurface.material.map = sand.map
-      editableSurface.material.userData.windRipples.value = sand.userData.windRipples.value
-    }
-    const geometry = editableSurface.geometry
-    const { position, normal, pitInterior } = geometry.attributes
-    const { columns, rows, heights, worked } = terrain
-    let firstWorked = worked.length, lastWorked = -1
-    let left = columns, right = -1, near = rows, far = -1
-    for (let i = 0; i < heights.length; i++) {
-      // Grading can leave a mark even when the blade moves no sand.
-      if (pitInterior.getX(i) !== worked[i]) {
-        pitInterior.setX(i, worked[i])
-        firstWorked = Math.min(firstWorked, i)
-        lastWorked = i
-      }
-      const y = Math.fround(heights[i])
-      if (position.getY(i) === y) continue
-      position.setY(i, y)
-      const col = i % columns, row = Math.floor(i / columns)
-      left = Math.min(left, col)
-      right = Math.max(right, col)
-      near = Math.min(near, row)
-      far = Math.max(far, row)
-    }
-    if (lastWorked >= firstWorked) uploadVertices(pitInterior, firstWorked, lastWorked)
-    if (far < near) return
-    uploadVertices(position, near * columns + left, far * columns + right)
-    // A changed height affects the shading at its neighbouring vertices.
-    near = Math.max(0, near - 1)
-    far = Math.min(rows - 1, far + 1)
-    left = Math.max(0, left - 1)
-    right = Math.min(columns - 1, right + 1)
-    const up = 2 * sandPatch.spacing
-    for (let row = near; row <= far; row++) {
-      for (let col = left; col <= right; col++) {
-        const i = row * columns + col
-        const nx = heights[col ? i - 1 : i] - heights[col < columns - 1 ? i + 1 : i]
-        const nz = heights[row ? i - columns : i] - heights[row < rows - 1 ? i + columns : i]
-        const length = Math.hypot(nx, up, nz)
-        normal.setXYZ(i, nx / length, up / length, nz / length)
-      }
-    }
-    uploadVertices(normal, near * columns + left, far * columns + right)
-    geometry.computeBoundingSphere()
-  }
-
-  function groundHeight(x, z) {
-    const rampY = activeInteractions ? activeInteractions.groundHeight(x, z) : 0
-    if (sandbox) return sandboxHeight(x, z, sandbox, rampY, looseSpan)
-    const projectSurface = projects.groundHeight(x, z)
-    if (projectSurface !== undefined) return projectSurface
-    for (const pit of pits) {
-      const dx = x - pit.x,
-        dz = z - pit.z
-      if (Math.abs(dx) > 2.3 || Math.abs(dz) > 2.3) continue
-      const r = Math.hypot(dx, dz) / cutRadius(Math.atan2(dz, dx))
-      if (r >= 1) continue
-      const end = digRings.findIndex((limit, i) => i > 0 && limit >= r)
-      const t = (r - digRings[end - 1]) / (digRings[end] - digRings[end - 1])
-      return -pit.depth * THREE.MathUtils.lerp(ringDepths[end - 1], ringDepths[end], t)
-    }
-    return rampY
-  }
-  function setDig(amount, cx = digX, cz = digZ) {
-    if (sandbox) return
-    let pit = pits.find((p) => Math.hypot(p.x - cx, p.z - cz) < 4.5)
-    if (!pit) {
-      openPit(cx, cz)
-      const surface = new THREE.BufferGeometry()
-      const mesh = put(scene, surface, digMat, 0, 0, 0, false)
-      pit = { x: cx, z: cz, surface, mesh }
-      pits.push(pit)
-    }
-    const digSurface = pit.surface
-    const depth = Math.min(3, Math.max(0, amount)) * scoopDepth
-    if (pit.depth === depth) return
-    if (pit.depth !== undefined) digSurface.dispose()
-    pit.depth = depth
-    const pos = [],
-      colors = [],
-      indices = [],
-      fresh = []
-    for (let j = 0; j < digRings.length; j++)
-      for (let i = 0; i < segments; i++) {
-        const r = digRings[j],
-          t = (i / segments) * TAU
-        const rr = cutRadius(t) * r
-        const elevation = ringDepths[j]
-        const varY = 0.045 * Math.sin(t * 4 + 0.9) * Math.sin(r * Math.PI) * Math.min(depth, 1)
-        pos.push(pit.x + Math.cos(t) * rr, -depth * elevation + varY, pit.z + Math.sin(t) * rr)
-        const shade = 1 - Math.min(0.23, depth * 0.26) * elevation * (0.91 + 0.08 * Math.cos(t))
-        const stratum = j === 4 ? 0.94 : 1
-        fresh.push(depth > 0 ? Math.min(1, (1 - r) * 9) : 0)
-        colors.push(
-          shade * stratum,
-          shade * stratum * (1 - (1 - shade) * 0.24),
-          shade * stratum * (1 - (1 - shade) * 0.39),
-        )
-        if (j < digRings.length - 1) {
-          const a = j * segments + i,
-            b = j * segments + ((i + 1) % segments),
-            c = a + segments,
-            d = b + segments
-          indices.push(a, d, c, a, b, d)
-        }
-      }
-    if (depth > 0) {
-      // Small freshly broken clods along one end of the rim and on the pit floor.
-      const unit = faceted.attributes.position
-      for (let n = 0; n < 11; n++) {
-        const rim = n < 7
-        const t = rim ? 1.8 + n * 0.33 : n * 2.39
-        const radius = rim
-          ? cutRadius(t) * (1.015 + 0.05 * Math.cos(n * 4))
-          : digRadius * (0.13 + 0.14 * Math.abs(Math.sin(n)))
-        const cx = pit.x + Math.cos(t) * radius,
-          cz = pit.z + Math.sin(t) * radius
-        const scale =
-          (0.078 + 0.098 * Math.abs(Math.sin(n * 2.72 + 0.35))) * Math.min(1.45, 0.65 + depth * 0.5)
-        const cy = (rim ? 0 : -depth) + scale * 0.22
-        for (let i = 0; i < unit.count; i++) {
-          indices.push(pos.length / 3)
-          fresh.push(1)
-          pos.push(
-            cx + unit.getX(i) * scale * 1.72,
-            cy + unit.getY(i) * scale * 0.73,
-            cz + unit.getZ(i) * scale,
-          )
-          colors.push(rim ? 0.69 : 0.36, rim ? 0.56 : 0.26, rim ? 0.43 : 0.19)
-        }
-      }
-    }
-    digSurface.setAttribute('pitInterior', new THREE.Float32BufferAttribute(fresh, 1))
-    digSurface.setIndex(indices)
-    digSurface.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    digSurface.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-    groundMap(digSurface)
-    digSurface.computeVertexNormals()
-    digSurface.computeBoundingSphere()
-  }
 
   // The water is still and graphic, with small glints and a pale fringe at island edges.
   const oceanMat = new THREE.MeshStandardMaterial({ roughness: 0.76, metalness: 0.01 })
@@ -1190,7 +954,6 @@ export function createWorld(scene, sandMap) {
     geo.applyMatrix4(obj.matrixWorld)
     batches.get(key).parts.push(geo)
   })
-  scene.remove(fixed)
   for (const { mat, cast, parts } of batches.values()) {
     const geo = mergeParts(parts)
     if (!geo) throw new Error('Could not batch yard geometry.')
@@ -1198,10 +961,278 @@ export function createWorld(scene, sandMap) {
     for (const part of parts) part.dispose()
   }
 
+  function update(dt, time, activeInteractions) {
+    const lhExcited = activeInteractions?.state.landmarks.find(l => l.kind === 'lighthouse')?.excited > 0
+    const gullExcited = activeInteractions?.state.landmarks.find(l => l.kind === 'seagulls')?.excited > 0
+    lighthouseBeacon.rotation.y += dt * (lhExcited ? 2.6 : 0.65)
+    beamMat.opacity = lhExcited ? 0.48 : 0.24
+    for (const { p, left, rightWing, x, z, h, phase } of birds) {
+      const swing = Math.sin(time * (gullExcited ? 7.5 : 1.8) + phase) * (gullExcited ? 0.52 : 0.24)
+      left.rotation.z = -swing
+      rightWing.rotation.z = swing
+      p.position.set(
+        x + Math.sin(time * (gullExcited ? 0.45 : 0.12) + phase) * (gullExcited ? 4.2 : 2.1),
+        h + Math.sin(time * (gullExcited ? 2.0 : 0.52) + phase) * (gullExcited ? 0.55 : 0.16),
+        z + Math.cos(time * (gullExcited ? 0.45 : 0.12) + phase) * (gullExcited ? 1.6 : 0.48),
+      )
+    }
+  }
+  return { root: coast, island, beachMap, cameraObstacles, update }
+}
+
+export function createWorld(scene, sandMap, initialLevel = 'free') {
+  const cameraObstacles = []
+  function groundMesh(geometry, material) {
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.receiveShadow = true
+    scene.add(mesh)
+    return mesh
+  }
+
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      low: { value: new THREE.Color('#d0e7f2') },
+      mid: { value: new THREE.Color('#91caf0') },
+      high: { value: new THREE.Color('#4a95dc') },
+    },
+    vertexShader:
+      'varying vec3 v; void main(){v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec3 v;uniform vec3 low;uniform vec3 mid;uniform vec3 high;
+    void main(){float h=normalize(v).y;vec3 c=mix(low,mid,smoothstep(-.16,.11,h)); c=mix(c,high,smoothstep(-.02,.37,h));gl_FragColor=vec4(c,1.);
+    #include <colorspace_fragment>
+    }`,
+  })
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(260, 36, 22), skyMat)
+  sky.renderOrder = -10
+  scene.add(sky)
+  scene.fog = new THREE.FogExp2('#c0dcec', 0.0052)
+  scene.background = new THREE.Color('#bfe0df')
+
+  const mainland = new THREE.Shape().moveTo(-210, -210).lineTo(-210, 210).lineTo(210, 210).lineTo(210, -210)
+  let top
+  const segments = 48
+  function cutRadius(t) {
+    return digRadius * (1 + 0.045 * Math.cos(3 * t) + 0.03 * Math.sin(5 * t + 0.3))
+  }
+  const sand = soilMaterial()
+  const groundSurface = groundMesh(new THREE.BufferGeometry(), sand)
+  function refreshGround() {
+    const ground = new THREE.ShapeGeometry(top)
+    ground.rotateX(-Math.PI / 2)
+    groundMap(ground)
+    groundSurface.geometry.dispose()
+    groundSurface.geometry = ground
+  }
+  function openPit(cx, cz) {
+    const hole = new THREE.Path()
+    for (let i = 0; i < segments; i++) {
+      const t = (i / segments) * TAU,
+        r = cutRadius(t),
+        x = cx + Math.cos(t) * r,
+        z = cz + Math.sin(t) * r
+      if (!i) hole.moveTo(x, -z)
+      else hole.lineTo(x, -z)
+    }
+    hole.closePath()
+    top.holes.push(hole)
+    refreshGround()
+  }
+
+  const digMat = soilMaterial({ vertexColors: true }, true)
+  const pits = []
+  const digRings = [0, 0.35, 0.57, 0.72, 0.83, 0.88, 0.94, 1]
+  const ringDepths = [1, 0.99, 0.91, 0.72, 0.5, 0.3, 0.095, 0]
+
+  // One contiguous upload per attribute keeps small edits cheap without issuing a call per row.
+  function uploadVertices(attribute, first, last) {
+    attribute.addUpdateRange(first * attribute.itemSize, (last - first + 1) * attribute.itemSize)
+    attribute.needsUpdate = true
+  }
+
+  let sandbox, editableSurface, tiles, beachBall
+  const editedPoint = new THREE.Vector3()
+  function setSandboxSand(terrain) {
+    const newTerrain = sandbox !== terrain
+    sandbox = terrain
+    if (!editableSurface) {
+      const { minX, maxX, minZ, maxZ } = sandPatch
+      const geometry = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, terrain.columns - 1, terrain.rows - 1)
+      geometry.rotateX(-Math.PI / 2)
+      geometry.translate((maxX + minX) / 2, 0, (maxZ + minZ) / 2)
+      geometry.computeBoundingSphere()
+      groundMap(geometry)
+      tiles = createSandTiles(geometry, terrain.columns, terrain.rows)
+      geometry.setAttribute('pitInterior', new THREE.BufferAttribute(new Float32Array(terrain.worked.length), 1))
+      for (const attr of [geometry.index, geometry.attributes.position, geometry.attributes.normal, geometry.attributes.pitInterior]) {
+        attr.setUsage(THREE.DynamicDrawUsage)
+        // The first upload allocates the whole buffer, including any queued edits.
+        attr.onUpload(attr.clearUpdateRanges)
+      }
+      const material = soilMaterial({ map: sand.map }, true)
+      editableSurface = groundMesh(geometry, material)
+      editableSurface.name = 'Sandbox sand'
+    }
+    if (!top.holes.length) {
+      const { minX, maxX, minZ, maxZ } = sandPatch
+      const opening = new THREE.Path()
+      opening.moveTo(minX, -minZ).lineTo(maxX, -minZ).lineTo(maxX, -maxZ).lineTo(minX, -maxZ).closePath()
+      top.holes.push(opening)
+      refreshGround()
+    }
+    editableSurface.visible = true
+    if (newTerrain) {
+      tiles.reset()
+      editableSurface.material.map = sand.map
+      editableSurface.material.userData.windRipples.value = sand.userData.windRipples.value
+    }
+    const geometry = editableSurface.geometry
+    const { position, normal, pitInterior } = geometry.attributes
+    const { columns, rows, heights, worked } = terrain
+    const changes = terrain.takeChanges()
+    // On a level change also clear the old level's cuts and surface marks.
+    const first = newTerrain ? 0 : changes.first
+    const last = newTerrain ? heights.length - 1 : changes.last
+    let firstWorked = worked.length, lastWorked = -1
+    let left = columns, right = -1, near = rows, far = -1
+    for (let i = first; i <= last; i++) {
+      const y = Math.fround(heights[i])
+      if (y || worked[i]) tiles.refine(i % columns, Math.floor(i / columns))
+      // Grading can leave a mark even when the blade moves no sand.
+      if (pitInterior.getX(i) !== worked[i]) {
+        pitInterior.setX(i, worked[i])
+        firstWorked = Math.min(firstWorked, i)
+        lastWorked = i
+      }
+      if (position.getY(i) === y) continue
+      position.setY(i, y)
+      geometry.boundingSphere.expandByPoint(editedPoint.fromBufferAttribute(position, i))
+      const col = i % columns, row = Math.floor(i / columns)
+      left = Math.min(left, col)
+      right = Math.max(right, col)
+      near = Math.min(near, row)
+      far = Math.max(far, row)
+    }
+    tiles.update()
+    if (lastWorked >= firstWorked) uploadVertices(pitInterior, firstWorked, lastWorked)
+    if (far < near) return
+    uploadVertices(position, near * columns + left, far * columns + right)
+    // A changed height affects the shading at its neighbouring vertices.
+    near = Math.max(0, near - 1)
+    far = Math.min(rows - 1, far + 1)
+    left = Math.max(0, left - 1)
+    right = Math.min(columns - 1, right + 1)
+    const up = 2 * sandPatch.spacing
+    for (let row = near; row <= far; row++) {
+      for (let col = left; col <= right; col++) {
+        const i = row * columns + col
+        const nx = heights[col ? i - 1 : i] - heights[col < columns - 1 ? i + 1 : i]
+        const nz = heights[row ? i - columns : i] - heights[row < rows - 1 ? i + columns : i]
+        const length = Math.hypot(nx, up, nz)
+        normal.setXYZ(i, nx / length, up / length, nz / length)
+      }
+    }
+    uploadVertices(normal, near * columns + left, far * columns + right)
+  }
+
+  function groundHeight(x, z) {
+    const rampY = activeInteractions ? activeInteractions.groundHeight(x, z) : 0
+    if (sandbox) return sandboxHeight(x, z, sandbox, rampY, looseSpan)
+    const projectSurface = projects.groundHeight(x, z)
+    if (projectSurface !== undefined) return projectSurface
+    for (const pit of pits) {
+      const dx = x - pit.x,
+        dz = z - pit.z
+      if (Math.abs(dx) > 2.3 || Math.abs(dz) > 2.3) continue
+      const r = Math.hypot(dx, dz) / cutRadius(Math.atan2(dz, dx))
+      if (r >= 1) continue
+      const end = digRings.findIndex((limit, i) => i > 0 && limit >= r)
+      const t = (r - digRings[end - 1]) / (digRings[end] - digRings[end - 1])
+      return -pit.depth * THREE.MathUtils.lerp(ringDepths[end - 1], ringDepths[end], t)
+    }
+    return rampY
+  }
+  function setDig(amount, cx = digX, cz = digZ) {
+    if (sandbox) return
+    let pit = pits.find((p) => Math.hypot(p.x - cx, p.z - cz) < 4.5)
+    if (!pit) {
+      openPit(cx, cz)
+      const surface = new THREE.BufferGeometry()
+      const mesh = groundMesh(surface, digMat)
+      pit = { x: cx, z: cz, surface, mesh }
+      pits.push(pit)
+    }
+    const digSurface = pit.surface
+    const depth = Math.min(3, Math.max(0, amount)) * scoopDepth
+    if (pit.depth === depth) return
+    if (pit.depth !== undefined) digSurface.dispose()
+    pit.depth = depth
+    const pos = [],
+      colors = [],
+      indices = [],
+      fresh = []
+    for (let j = 0; j < digRings.length; j++)
+      for (let i = 0; i < segments; i++) {
+        const r = digRings[j],
+          t = (i / segments) * TAU
+        const rr = cutRadius(t) * r
+        const elevation = ringDepths[j]
+        const varY = 0.045 * Math.sin(t * 4 + 0.9) * Math.sin(r * Math.PI) * Math.min(depth, 1)
+        pos.push(pit.x + Math.cos(t) * rr, -depth * elevation + varY, pit.z + Math.sin(t) * rr)
+        const shade = 1 - Math.min(0.23, depth * 0.26) * elevation * (0.91 + 0.08 * Math.cos(t))
+        const stratum = j === 4 ? 0.94 : 1
+        fresh.push(depth > 0 ? Math.min(1, (1 - r) * 9) : 0)
+        colors.push(
+          shade * stratum,
+          shade * stratum * (1 - (1 - shade) * 0.24),
+          shade * stratum * (1 - (1 - shade) * 0.39),
+        )
+        if (j < digRings.length - 1) {
+          const a = j * segments + i,
+            b = j * segments + ((i + 1) % segments),
+            c = a + segments,
+            d = b + segments
+          indices.push(a, d, c, a, b, d)
+        }
+      }
+    if (depth > 0) {
+      // Small freshly broken clods along one end of the rim and on the pit floor.
+      const unit = faceted.attributes.position
+      for (let n = 0; n < 11; n++) {
+        const rim = n < 7
+        const t = rim ? 1.8 + n * 0.33 : n * 2.39
+        const radius = rim
+          ? cutRadius(t) * (1.015 + 0.05 * Math.cos(n * 4))
+          : digRadius * (0.13 + 0.14 * Math.abs(Math.sin(n)))
+        const cx = pit.x + Math.cos(t) * radius,
+          cz = pit.z + Math.sin(t) * radius
+        const scale =
+          (0.078 + 0.098 * Math.abs(Math.sin(n * 2.72 + 0.35))) * Math.min(1.45, 0.65 + depth * 0.5)
+        const cy = (rim ? 0 : -depth) + scale * 0.22
+        for (let i = 0; i < unit.count; i++) {
+          indices.push(pos.length / 3)
+          fresh.push(1)
+          pos.push(
+            cx + unit.getX(i) * scale * 1.72,
+            cy + unit.getY(i) * scale * 0.73,
+            cz + unit.getZ(i) * scale,
+          )
+          colors.push(rim ? 0.69 : 0.36, rim ? 0.56 : 0.26, rim ? 0.43 : 0.19)
+        }
+      }
+    }
+    digSurface.setAttribute('pitInterior', new THREE.Float32BufferAttribute(fresh, 1))
+    digSurface.setIndex(indices)
+    digSurface.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    digSurface.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    groundMap(digSurface)
+    digSurface.computeVertexNormals()
+    digSurface.computeBoundingSphere()
+  }
+
   const fixtureObstacles = id => outings[id].fixtures.map(([x, z, radius]) => ({ x, z, radius, height: 4.8 }))
-  cameraObstacles.push(...fixtureObstacles('free'))
-  const shoreObstacles = [...cameraObstacles]
-  const beachMap = sand.map
   const skies = {
     free: ['#d0e7f2', '#91caf0', '#4a95dc', '#c0dcec'],
     sandpit: ['#ffdcba', '#eebcc0', '#8bb8e2', '#f1d6c6'],
@@ -1210,10 +1241,8 @@ export function createWorld(scene, sandMap) {
     depot: ['#d3e2ef', '#96c8ea', '#5697d1', '#c4d7e2'],
     bridge: ['#ece8ee', '#b9c9e2', '#879cca', '#c8cbd7'],
   }
-  let levelId = 'free', scenery, localTime = 0, finishedAt = null
+  let levelId, coast, scenery, sideSite, localTime = 0, finishedAt = null
   let activeInteractions = null, interactiveProps = null
-  let sideSite = createOutingScenery('free')
-  scene.add(sideSite.root)
   function setInteractions(interactions) {
     if (interactiveProps) {
       scene.remove(interactiveProps.root)
@@ -1246,17 +1275,23 @@ export function createWorld(scene, sandMap) {
     if (scenery) {
       scene.remove(scenery.root)
       scenery.dispose()
-      if (sand.map !== beachMap) sand.map.dispose()
+      if (sand.map !== sandMap) sand.map.dispose()
     }
     levelId = id
-    coast.visible = id === 'free'
-    scenery = coast.visible ? null : createLevelScenery(id)
+    // Only Free Play needs the island, its 2048px beach texture and the
+    // coastal prop batches. Keep them available for repeat visits.
+    const free = id === 'free'
+    if (free && !coast) {
+      coast = createCoast(sandMap)
+      scene.add(coast.root)
+    }
+    if (coast) coast.root.visible = free
+    scenery = free ? null : createLevelScenery(id)
     if (scenery) scene.add(scenery.root)
-    cameraObstacles.splice(0, cameraObstacles.length, ...(scenery?.obstacles ?? shoreObstacles))
-    if (scenery) cameraObstacles.push(...fixtureObstacles(id))
-    top = coast.visible ? island : mainland
-    sand.map = digMat.map = coast.visible ? beachMap : (sandMap ?? paintLevelGround(id, surfaceSize))
-    sand.userData.windRipples.value = digMat.userData.windRipples.value = Number(coast.visible || id === 'sandpit')
+    cameraObstacles.splice(0, cameraObstacles.length, ...(free ? coast.cameraObstacles : scenery.obstacles), ...fixtureObstacles(id))
+    top = free ? coast.island : mainland
+    sand.map = digMat.map = free ? coast.beachMap : (sandMap ?? paintLevelGround(id, surfaceSize))
+    sand.userData.windRipples.value = digMat.userData.windRipples.value = Number(free || id === 'sandpit')
     const [low, mid, high, fog] = skies[id]
     skyMat.uniforms.low.value.set(low)
     skyMat.uniforms.mid.value.set(mid)
@@ -1265,6 +1300,7 @@ export function createWorld(scene, sandMap) {
     refreshGround()
   }
 
+  enterDestination(initialLevel)
   const projects = createProjects(scene)
   function setProject(id, stage, complete, sites) {
     projects.setProject(id, stage, complete, sites)
@@ -1336,22 +1372,7 @@ export function createWorld(scene, sandMap) {
     if (scenery) {
       localTime += dt
       scenery.update(localTime, finishedAt, activeInteractions)
-      return
-    }
-    const lhExcited = activeInteractions?.state.landmarks.find(l => l.kind === 'lighthouse')?.excited > 0
-    const gullExcited = activeInteractions?.state.landmarks.find(l => l.kind === 'seagulls')?.excited > 0
-    lighthouseBeacon.rotation.y += dt * (lhExcited ? 2.6 : 0.65)
-    beamMat.opacity = lhExcited ? 0.48 : 0.24
-    for (const { p, left, rightWing, x, z, h, phase } of birds) {
-      const swing = Math.sin(time * (gullExcited ? 7.5 : 1.8) + phase) * (gullExcited ? 0.52 : 0.24)
-      left.rotation.z = -swing
-      rightWing.rotation.z = swing
-      p.position.set(
-        x + Math.sin(time * (gullExcited ? 0.45 : 0.12) + phase) * (gullExcited ? 4.2 : 2.1),
-        h + Math.sin(time * (gullExcited ? 2.0 : 0.52) + phase) * (gullExcited ? 0.55 : 0.16),
-        z + Math.cos(time * (gullExcited ? 0.45 : 0.12) + phase) * (gullExcited ? 1.6 : 0.48),
-      )
-    }
+    } else coast.update(dt, time, activeInteractions)
   }
   return {
     update,

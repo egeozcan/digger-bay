@@ -17,8 +17,9 @@ function parkingYaw(vehicle, shoulder, driving, dx, dz) {
   return MathUtils.lerp(turnAhead, 1.2 - shoulder, besideTool)
 }
 
-export function createChaseCamera(camera, scenery = []) {
+export function createChaseCamera(camera, scenery = [], craneTip) {
   const anchor = new Vector3()
+  const tip = new Vector3()
   const target = new Vector3()
   const velocity = new Vector3()
   const offset = new Vector3()
@@ -158,17 +159,22 @@ export function createChaseCamera(camera, scenery = []) {
     // At tall scenery, bring the camera in front of it along the same rear bearing.
     // The soft margin starts the approach before a column or tree covers the cab.
     let available = distance
-    for (const obstacle of scenery) {
-      const dx = obstacle.x - anchor.x,
-        dz = obstacle.z - anchor.z
+    function avoid(x, z, radius, height) {
+      const dx = x - anchor.x, dz = z - anchor.z
       const along = dx * backX + dz * backZ
-      if (along < 0 || along - obstacle.radius > distance + 1) continue
+      if (along < 0 || along - radius > distance + 1) return
       const across = Math.abs(dx * backZ - dz * backX)
       const sightHeight = anchor.y + 1.65 + (eyeHeight + lift - 1.65) * Math.min(along / distance, 1)
-      if (sightHeight > obstacle.height + 0.8) continue
-      const approach = 1 - MathUtils.smoothstep(across - obstacle.radius, 0.55, 2.45)
-      const clearDistance = MathUtils.clamp(along - obstacle.radius - 0.65, 3.6, distance)
+      if (sightHeight > height + 0.8) return
+      const approach = 1 - MathUtils.smoothstep(across - radius, 0.55, 2.45)
+      const clearDistance = MathUtils.clamp(along - radius - 0.65, 3.6, distance)
       available = Math.min(available, MathUtils.lerp(distance, clearDistance, approach))
+    }
+    for (const obstacle of scenery) avoid(obstacle.x, obstacle.z, obstacle.radius, obstacle.height)
+    // The parked crane's head can reach the eye even when its cab is clear.
+    if (craneTip && vehicle.type !== 'crane') {
+      craneTip.getWorldPosition(tip)
+      avoid(tip.x, tip.z, 0.8, tip.y)
     }
     if (distanceFromCab === undefined) distanceFromCab = available
     distanceFromCab = MathUtils.damp(distanceFromCab, available, available < distanceFromCab ? 16 : 3.8, dt)

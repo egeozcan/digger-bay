@@ -65,12 +65,14 @@ export function createOutingHUD(root, onStart, onEnd, onAction, horn) {
   find('outing-exit').onclick = () => { onEnd(); launch.focus({ preventScroll: true }) }
   const mapToggle = find('map-toggle')
   let level, current, player, liveTarget, pin, line, dots, oldText
+  let playerX, playerZ, heading, targetX, targetZ
   mapToggle.onclick = () => {
     const expanded = !panel.classList.contains('large-map')
     panel.classList.toggle('large-map', expanded)
     mapToggle.setAttribute('aria-expanded', String(expanded))
   }
   function drawMap(id, site) {
+    playerX = playerZ = heading = targetX = targetZ = undefined
     const { stops, roads, color } = site
     const path = stops.map(p => p.x + ',' + p.z).join(' ')
     const bounds = roads.reduce(([l,r,n,f], b) => [Math.min(l,b[0]), Math.max(r,b[1]), Math.min(n,b[2]), Math.max(f,b[3])], [Infinity,-Infinity,Infinity,-Infinity])
@@ -101,7 +103,6 @@ export function createOutingHUD(root, onStart, onEnd, onAction, horn) {
       panel.style.setProperty('--outing-ink', site.color)
       find('outing-art').innerHTML = art
       find('outing-title').textContent = site.name
-      drawMap(levelId, site)
     }
     root.classList.toggle('playing-outing', !!run)
     root.classList.toggle('outing-finished', !!run?.done)
@@ -159,21 +160,30 @@ export function createOutingHUD(root, onStart, onEnd, onAction, horn) {
     root.querySelector('.empty-bucket').hidden = true
     root.querySelector('.route-arrow').hidden = true
   }
-  function update(v, camera, ball) {
+  function update(v, camera, ball, width, height) {
     const run = current
     if (!run) return
     const { id } = run
     if (!mapToggle.hidden && !run.done) {
-      player.setAttribute('transform', 'translate('+v.x+' '+v.z+') rotate('+(-v.yaw * 180/Math.PI)+')')
       const target = run.approach?.stop === run.target ? run.approach : run.target
-      liveTarget.setAttribute('cx',target.x)
-      liveTarget.setAttribute('cy',target.z)
-      pin.setAttribute('cx',target.x)
-      pin.setAttribute('cy',target.z)
-      line.setAttribute('x1',v.x)
-      line.setAttribute('y1',v.z)
-      line.setAttribute('x2',target.x)
-      line.setAttribute('y2',target.z)
+      if (v.x !== playerX || v.z !== playerZ || v.yaw !== heading) {
+        playerX = v.x
+        playerZ = v.z
+        heading = v.yaw
+        player.setAttribute('transform', 'translate('+v.x+' '+v.z+') rotate('+(-v.yaw * 180/Math.PI)+')')
+        line.setAttribute('x1',v.x)
+        line.setAttribute('y1',v.z)
+      }
+      if (target.x !== targetX || target.z !== targetZ) {
+        targetX = target.x
+        targetZ = target.z
+        for (const dot of [liveTarget, pin]) {
+          dot.setAttribute('cx', targetX)
+          dot.setAttribute('cy', targetZ)
+        }
+        line.setAttribute('x2',targetX)
+        line.setAttribute('y2',targetZ)
+      }
     }
     const collected = run.done ? stamps.length : id === 'road' ? Math.max(0, run.step - 1)
       : id === 'bridge' ? run.deliveries.length
@@ -189,7 +199,7 @@ export function createOutingHUD(root, onStart, onEnd, onAction, horn) {
       const { x, y, z } = tapPoint(run, ball)
       point.set(x, y, z).project(camera)
       touch.hidden = Math.abs(point.x) > 0.98 || Math.abs(point.y) > 0.96 || point.z > 1
-      touch.style.transform = `translate(${Math.round((1 + point.x) * root.clientWidth / 2)}px,${Math.round((1 - point.y) * root.clientHeight / 2)}px)`
+      touch.style.transform = `translate(${Math.round((1 + point.x) * width / 2)}px,${Math.round((1 - point.y) * height / 2)}px)`
     } else touch.hidden = true
     if (!meter.hidden) needle.style.left = 100 * (run.hold && id === 'sandpit' ? run.lastSwing : run.swing)+'%'
     workButton.classList.toggle('power-hit', id === 'sandpit' && showHand && run.swing >= 0.68)

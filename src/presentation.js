@@ -1,15 +1,15 @@
 import * as THREE from 'three'
 
-export function lightScene(scene, shadows = true) {
+export function lightScene(scene, shadowSize = 2048) {
   scene.add(new THREE.HemisphereLight('#e8f5ff', '#be8c67', 1.22))
   const sun = new THREE.DirectionalLight('#fff2d6', 2.85)
   sun.position.set(13, 23, -18)
-  if (shadows) {
+  if (shadowSize) {
     sun.castShadow = true
-    sun.shadow.mapSize.set(2048, 2048)
+    sun.shadow.mapSize.setScalar(shadowSize)
     Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 0.1, far: 150 })
     sun.shadow.camera.updateProjectionMatrix()
-    sun.shadow.radius = 3
+    sun.shadow.radius = 3 * shadowSize / 2048
     sun.shadow.normalBias = 0.025
     sun.shadow.bias = -0.00024
   }

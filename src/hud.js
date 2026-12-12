@@ -138,6 +138,7 @@ export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause,
   const preview = find('task-preview')
   const jobProgress = find('job-progress')
   const drive = find('drive-disc')
+  const knob = find('drive-knob')
   const beacon = find('beacon-toggle')
   const pause = find('pause-toggle')
   const resume = menu.querySelector('.dialog-play')
@@ -166,6 +167,7 @@ export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause,
   }
   let state = {}
   let pointer = null
+  let driveRect
   let celebrationTimer
   let toastTimer
   const discoveryToast = find('discovery-toast')
@@ -205,22 +207,20 @@ export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause,
     const activePointer = pointer
     pointer = null
     if (drive.hasPointerCapture(activePointer)) drive.releasePointerCapture(activePointer)
-    drive.style.setProperty('--dx', '0px')
-    drive.style.setProperty('--dy', '0px')
+    knob.style.transform = ''
     drive.classList.remove('moving')
     onMove(0, 0)
   }
 
   function steer(event) {
     if (event.pointerId !== pointer) return
-    const rect = drive.getBoundingClientRect()
+    const rect = driveRect
     const dx = event.clientX - rect.left - rect.width / 2
     const dy = event.clientY - rect.top - rect.height / 2
     const distance = Math.hypot(dx, dy)
     const travel = rect.width * 0.27
     const scale = distance > travel ? travel / distance : 1
-    drive.style.setProperty('--dx', (dx * scale).toFixed(2) + 'px')
-    drive.style.setProperty('--dy', (dy * scale).toFixed(2) + 'px')
+    knob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`
     onMove((dx * scale) / travel, (-dy * scale) / travel)
   }
 
@@ -228,6 +228,7 @@ export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause,
     if (pointer !== null || event.button !== 0 || state.paused) return
     event.preventDefault()
     pointer = event.pointerId
+    driveRect = drive.getBoundingClientRect()
     drive.setPointerCapture(pointer)
     drive.classList.add('moving')
     steer(event)
@@ -249,6 +250,7 @@ export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause,
     if (button.contains(document.elementFromPoint(clientX, clientY))) button.click()
   }, { passive: false })
   window.addEventListener('blur', release)
+  window.addEventListener('resize', release)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) release()
   })

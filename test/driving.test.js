@@ -154,6 +154,24 @@ test('a truck turning toward the crane keeps the camera in front of the mast', (
   assert.ok(eyeDistance > 4 && eyeDistance < mastDistance - mast.radius)
 })
 
+test('turning toward the football pitch keeps the parked crane clear of the excavator view', () => {
+  const { fleet } = createGame({}, 'free')
+  const crane = createVehicle('crane')
+  crane.root.position.set(fleet.crane.x, 0, fleet.crane.z)
+  crane.root.rotation.y = fleet.crane.yaw
+  crane.root.updateMatrixWorld()
+  fleet.excavator.yaw = 0.64
+  for (const aspect of [0.7, 1.5]) {
+    const camera = new PerspectiveCamera()
+    const chase = createChaseCamera(camera, [], crane.parts.boomTip)
+    chase.resize(aspect)
+    chase.update(fleet.excavator, 0, 0, fleet)
+    const sight = new Vector3(0, 1.65, 0).sub(camera.position)
+    const ray = new Raycaster(camera.position, sight.clone().normalize(), 0, sight.length())
+    assert.equal(ray.intersectObject(crane.root).length, 0)
+  }
+})
+
 test('dragging to a high view frames both the cab and a distant task ring', () => {
   const truck = { type: 'truck', x: -7, z: -5, yaw: -1.2, speed: 0 }
   const ring = { x: 7, z: 9, parking: true }

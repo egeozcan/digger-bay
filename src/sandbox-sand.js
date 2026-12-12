@@ -32,8 +32,22 @@ export function createSandboxSand({ stockpiles = true } = {}) {
   const weights = new Float64Array(neighbours.length)
   const grains = []
   let active, elapsed = 0
+  // Several physics steps can finish before the next render. Keep their
+  // combined range even after the slope solver has gone back to sleep.
+  let first = heights.length, last = -1
+  function markChanged(i) {
+    first = Math.min(first, i)
+    last = Math.max(last, i)
+  }
+  function takeChanges() {
+    const range = { first, last }
+    first = heights.length
+    last = -1
+    return range
+  }
 
   function wake(col, row) {
+    markChanged(row * columns + col)
     if (!active) active = { left: col, right: col, near: row, far: row }
     else {
       active.left = Math.min(active.left, col)
@@ -233,6 +247,7 @@ export function createSandboxSand({ stockpiles = true } = {}) {
         const edge = smooth((1.62 - Math.abs(across)) / 0.28)
         if (!edge) return
         worked[i] = Math.max(worked[i], 0.8 * edge)
+        markChanged(i)
         const removed = Math.max(0, heights[i] - bladeHeight) * edge
         if (!removed) return
         heights[i] -= removed
@@ -262,5 +277,5 @@ export function createSandboxSand({ stockpiles = true } = {}) {
     pile({ x: 7.5, z: 6.4 }, 2.4, 1.3)
     while (active) settleStep()
   }
-  return { heights, worked, columns, rows, dig, pile, grade, discharge, grains, tick, heightAt }
+  return { heights, worked, columns, rows, dig, pile, grade, discharge, grains, tick, heightAt, takeChanges }
 }

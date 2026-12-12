@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Raycaster, Scene, Texture, Vector3 } from 'three'
 import { sites } from '../src/game.js'
-import { createSandboxSand } from '../src/sandbox-sand.js'
+import { createSandboxSand, sandPatch } from '../src/sandbox-sand.js'
 import { createWorld } from '../src/world.js'
 
 test('the installed timber deck and its ramps support vehicles above the water', () => {
@@ -128,6 +128,66 @@ test('travelling and replaying restore the destination scenery, then the origina
   assert.deepEqual(scene.fog.color, originalFog)
   assert.equal(world.cameraObstacles, cameraObstacles)
   assert.deepEqual(cameraObstacles, coastalObstacles)
+})
+
+test('starting in a project defers the Free Play coast and reuses it on later visits', () => {
+  const scene = new Scene()
+  const world = createWorld(scene, new Texture(), 'sandpit')
+  assert.ok(scene.getObjectByName('Ferris wheel'))
+  assert.equal(scene.getObjectByName('Digger Bay coast'), undefined)
+  world.resetWorksite('free')
+  const coast = scene.getObjectByName('Digger Bay coast')
+  const obstacles = [...world.cameraObstacles]
+  assert.ok(coast.visible)
+  world.resetWorksite('pond')
+  assert.equal(coast.visible, false)
+  world.resetWorksite('free')
+  assert.equal(scene.getObjectByName('Digger Bay coast'), coast)
+  assert.deepEqual(world.cameraObstacles, obstacles)
+})
+
+test('flat sand uses fewer triangles and refines both sides of a tile boundary when worked', () => {
+  const scene = new Scene()
+  const world = createWorld(scene, new Texture(), 'sandpit')
+  const terrain = createSandboxSand({ stockpiles: false })
+  world.setSandboxSand(terrain)
+  const mesh = scene.getObjectByName('Sandbox sand')
+  const { index, drawRange, attributes: { position, pitInterior } } = mesh.geometry
+  const flat = drawRange.count
+  assert.ok(flat < index.count / 4)
+  function checkSurface() {
+    let area = 0
+    for (let i = 0; i < drawRange.count; i += 3) {
+      const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2)
+      const twiceArea = (position.getZ(b) - position.getZ(a)) * (position.getX(c) - position.getX(a))
+        - (position.getX(b) - position.getX(a)) * (position.getZ(c) - position.getZ(a))
+      assert.ok(twiceArea > 0)
+      area += twiceArea / 2
+    }
+    const { minX, maxX, minZ, maxZ } = sandPatch
+    assert.equal(area, (maxX - minX) * (maxZ - minZ))
+  }
+  checkSurface()
+  terrain.grade({ x: -2, z: 2 }, 0)
+  world.setSandboxSand(terrain)
+  assert.ok(drawRange.count > flat)
+  const used = new Set(index.array.subarray(0, drawRange.count))
+  for (let i = 0; i < pitInterior.count; i++) {
+    if (terrain.worked[i]) assert.ok(used.has(i))
+  }
+  const version = index.version
+  terrain.dig({ x: -2, z: 2 }, 0, 0.6)
+  world.setSandboxSand(terrain)
+  assert.equal(index.version, version)
+  checkSurface()
+  for (const x of [-2.4, -1.6]) for (const z of [1.4, 2.6]) {
+    const ray = new Raycaster(new Vector3(x, 3, z), new Vector3(0, -1, 0))
+    const [hit] = ray.intersectObject(mesh)
+    assert.ok(Math.abs(hit.point.y - terrain.heightAt(x, z)) < 1e-6)
+  }
+  world.setSandboxSand(createSandboxSand({ stockpiles: false }))
+  assert.equal(drawRange.count, flat)
+  checkSurface()
 })
 
 test('sandbox buffer updates cover local edits, surface-only grading, and a fresh yard', () => {

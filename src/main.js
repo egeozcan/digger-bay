@@ -6,7 +6,7 @@ import { createChaseCamera } from './chase-camera.js'
 import { hitGround, vehicleGroundPose } from './worksite-geometry.js'
 import { createWorld } from './world.js'
 import { createHUD } from './hud.js'
-import { createYardRenderer } from './render.js'
+import { createRenderQuality, createYardRenderer } from './render.js'
 import { outingPose, outingView } from './outing-motion.js'
 import { bagInterval, dropDuration, goalLine, kickContact, strikeContact, timedOuting } from './outings.js'
 import { createGame, sites, vehicles } from './game.js'
@@ -15,6 +15,8 @@ import { contactShadow, createMarker, createParticles, createPlayTrail, createTr
 const canvas = document.querySelector('#world')
 
 export function start(initialLevel, sound, menu) {
+  const touch = matchMedia('(any-pointer: coarse)').matches
+  const quality = createRenderQuality(touch)
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -26,6 +28,7 @@ export function start(initialLevel, sound, menu) {
   renderer.toneMappingExposure = 1.05
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(42, 1, 0.13, 380)
   const studio = new RoomEnvironment()
@@ -35,10 +38,10 @@ export function start(initialLevel, sound, menu) {
   scene.environmentIntensity = 0.35
   generator.dispose()
   studio.dispose()
-  const lights = lightScene(scene)
-  const world = createWorld(scene)
-  const chase = createChaseCamera(camera, world.cameraObstacles)
+  const lights = lightScene(scene, touch ? 1536 : 2048)
+  const world = createWorld(scene, undefined, initialLevel)
   const rigs = Object.fromEntries(vehicles.map((t) => [t, createVehicle(t)]))
+  const chase = createChaseCamera(camera, world.cameraObstacles, rigs.crane.parts.boomTip)
   const bests = {}
   try {
     for (const id of ['sandpit','pond','road','depot','bridge','free']) {
@@ -59,12 +62,22 @@ export function start(initialLevel, sound, menu) {
   let windowFocused = true
   let gamePaused = false
   let pendingTerrain
+  let lastTime, lastShadow = -Infinity
   function syncSound() {
     sound.setPaused(gamePaused || document.hidden || !windowFocused)
+  }
+  function syncPlayback() {
+    lastTime = undefined
+    quality.reset()
+    renderer.setAnimationLoop(gamePaused || document.hidden ? null : frame)
+    syncSound()
   }
   const game = createGame(
     {
       levelStart(id) {
+        lastShadow = -Infinity
+        lastTime = undefined
+        quality.reset()
         releasePointer()
         chase.recenter()
         keys.clear()
@@ -80,7 +93,7 @@ export function start(initialLevel, sound, menu) {
       change(state) {
         if (gamePaused !== state.paused) {
           gamePaused = state.paused
-          syncSound()
+          syncPlayback()
         }
         world.setProject(state.levelId, state.builtSteps, state.complete, sites)
         hud?.setState({ ...state, outingBest: bests[state.levelId] })
@@ -153,7 +166,7 @@ export function start(initialLevel, sound, menu) {
         if (action === 'bank' || action === 'tip') tracks.clearHole(spot)
         if (action === 'grade') {
           particles.celebrate(spot)
-          if (game.getState().levelId !== 'free') hud.celebrate()
+          if (game.levelId !== 'free') hud.celebrate()
         }
       },
       finish(id) {
@@ -194,9 +207,8 @@ export function start(initialLevel, sound, menu) {
   }
   function pause() {
     sound.wake()
-    const paused = !game.getState().paused
     clearInput()
-    game.setPaused(paused)
+    game.setPaused(!gamePaused)
   }
   hud = createHUD({
     onAction: work,
@@ -205,8 +217,7 @@ export function start(initialLevel, sound, menu) {
       sound.wake()
       clearInput()
       if (id) {
-        const state = game.getState()
-        if (state.levelId !== id) game.startLevel(id)
+        if (game.levelId !== id) game.startLevel(id)
         else game.setPaused(false)
       }
       game.startOuting()
@@ -259,7 +270,7 @@ export function start(initialLevel, sound, menu) {
       readInput()
     },
   })
-  hud.setState({ ...game.getState(), outingBest: bests[game.getState().levelId] })
+  hud.setState({ ...game.getState(), outingBest: bests[game.levelId] })
 
   for (const type of vehicles) {
     const rig = rigs[type]
@@ -268,22 +279,22 @@ export function start(initialLevel, sound, menu) {
     rig.root.add(soft)
   }
 
-  const yardRenderer = createYardRenderer(renderer, scene, camera)
-  // Keep the depth, MSAA and occlusion buffers within a tablet-sized budget.
-  const touch = matchMedia('(any-pointer: coarse)').matches
-  const pixelBudget = touch ? 1800000 : 3200000
-  let quality = touch ? 0.9 : 1,
-    redraw = true
+  const yardRenderer = createYardRenderer(renderer, scene, camera, touch)
+  let width, height
   function resize() {
     const w = canvas.clientWidth
     const h = canvas.clientHeight
     if (!w || !h) return
+    const pixelRatio = quality.pixelRatio(w, h, window.devicePixelRatio || 1)
+    if (w === width && h === height && renderer.getPixelRatio() === pixelRatio) return
+    width = w
+    height = h
     chase.resize(w / h)
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.65, Math.sqrt(pixelBudget / (w * h))) * quality
-    renderer.setPixelRatio(pixelRatio)
-    renderer.setSize(w, h, false)
-    yardRenderer.resize(canvas.width, canvas.height, quality)
-    redraw = true
+    renderer.setDrawingBufferSize(w, h, pixelRatio)
+    yardRenderer.resize(canvas.width, canvas.height, quality.scale)
+    quality.reset()
+    // Rotation while paused still needs one frame behind the menu.
+    if (gamePaused) yardRenderer.render()
   }
   resize()
   new ResizeObserver(resize).observe(canvas)
@@ -321,7 +332,7 @@ export function start(initialLevel, sound, menu) {
       if (!e.repeat) pause()
       return
     }
-    if (game.getState().paused) return
+    if (gamePaused) return
     if (driving.has(e.code)) {
       e.preventDefault()
       sound.wake()
@@ -359,7 +370,7 @@ export function start(initialLevel, sound, menu) {
   })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearInput()
-    syncSound()
+    syncPlayback()
   })
 
   const ray = new THREE.Raycaster()
@@ -394,7 +405,7 @@ export function start(initialLevel, sound, menu) {
       pointer.dragging = true
       canvas.classList.add('orbiting')
     }
-    const scale = Math.PI * 1.5 / Math.min(canvas.clientWidth, canvas.clientHeight)
+    const scale = Math.PI * 1.5 / Math.min(width, height)
     chase.orbit(-dx * scale, dy * scale * 0.55)
     pointer.x = e.clientX
     pointer.y = e.clientY
@@ -413,7 +424,7 @@ export function start(initialLevel, sound, menu) {
     if (dragging || gamePaused) return
     sound.wake()
     ray.setFromCamera(
-      new THREE.Vector2((e.clientX / canvas.clientWidth) * 2 - 1, 1 - (e.clientY / canvas.clientHeight) * 2),
+      new THREE.Vector2((e.clientX / width) * 2 - 1, 1 - (e.clientY / height) * 2),
       camera,
     )
     const hits = ray.intersectObjects(
@@ -490,11 +501,9 @@ export function start(initialLevel, sound, menu) {
     const destination = game.direction
     if (!destination) return
     const v = game.fleet[game.active]
-    camera.updateMatrixWorld()
     cab.copy(rigs[game.active].root.position).project(camera)
     bearing.set(destination.x - v.x, 0, destination.z - v.z).transformDirection(camera.matrixWorldInverse)
     const angle = Math.atan2(bearing.x, bearing.y)
-    const { clientWidth: width, clientHeight: height } = canvas
     const offset = THREE.MathUtils.clamp(height * 0.13, 45, 98)
     const x = (1 + cab.x) * width / 2 + offset * Math.sin(angle)
     const y = (1 - cab.y) * height / 2 - offset * Math.cos(angle)
@@ -507,116 +516,105 @@ export function start(initialLevel, sound, menu) {
 
   let reflectedLevel
   const previousYaw = {}
-  let lastTime,
-    time = 0,
-    seconds = 0,
-    frames = 0
-  renderer.setAnimationLoop((stamp) => {
+  let time = 0
+  function frame(stamp) {
     const elapsed = lastTime === undefined ? 0 : (stamp - lastTime) * 0.001
     lastTime = stamp
-    if (document.hidden) return
-    const dt = Math.min(0.085, elapsed)
-    const { paused, levelId } = game.getState()
-    if (paused && !redraw) return
-    if (!paused) {
-      time += dt
-      for (const type of vehicles) previousYaw[type] = game.fleet[type].yaw
-      // Substeps keep driving and animation contact stable on slower GPUs.
-      let remaining = dt
-      while (remaining > 0) {
-        const step = Math.min(1 / 45, remaining)
-        game.tick(step)
-        remaining -= step
-      }
-      if (pendingTerrain) {
-        world.setSandboxSand(pendingTerrain)
-        pendingTerrain = null
-      }
-      for (const type of vehicles) {
-        const rig = rigs[type],
-          v = game.fleet[type]
-        const ground = vehicleGroundPose(v, world.groundHeight)
-        const echoLeft = game.interactions?.state.echoFlashes.get(type) ?? 0
-        const echoHop = echoLeft > 0.7 ? Math.sin(((echoLeft - 0.7) / 0.7) * Math.PI) * 0.14 : 0
-        rig.root.position.set(v.x, ground.height + echoHop, v.z)
-        const playPose = type === game.active ? outingPose(game.outing, v) : null
-        const oldForward = rig.root.userData.forward ?? 0
-        const forward = rig.root.userData.forward = playPose?.forward ?? 0
-        rig.root.position.x += forward * Math.sin(v.yaw)
-        rig.root.position.z += forward * Math.cos(v.yaw)
-        rig.root.rotation.set(ground.pitch, v.yaw, ground.roll, 'YXZ')
-        tracks.stamp(v, game.onSand)
-        const work = type === game.active ? game.work : null
-        const yawChange = v.yaw - previousYaw[type]
-        rig.update({
-          time,
-          motion: (v.speed + (dt && playPose ? (forward - oldForward) / dt : 0)) / 5,
-          turnRate: dt > 0 ? Math.atan2(Math.sin(yawChange), Math.cos(yawChange)) / dt : 0,
-          beaconOn: v.beaconOn || (type === game.active && game.outing?.toot > 0) || Boolean(game.interactions?.state.echoFlashes.has(type)),
-          phase: work?.job.phase || work?.job.action || 'idle',
-          progress: work?.progress || 0,
-          retreat: !!work?.job.retreat,
-          loaded: v.loaded,
-          cargoKind: v.cargoKind,
-          spanHalfWidth: game.spanHalfWidth,
-          bucketLift: playPose ? 0 : v.bucketLift,
-          toolYaw: work?.toolYaw,
-          toolReach: work?.toolReach,
-          digDepth: work?.digDepth || 0,
-          ...playPose,
-          yaw: v.yaw,
-          baseY: (work?.target.y ?? 0) - (levelId === 'free' ? rig.root.position.y : 0),
-        })
-      }
-      world.update(dt, time, game.ball, game.outingScene)
-      if (reflectedLevel !== levelId) {
-        const eye = rigs[game.active].root.position.clone()
-        eye.y += 2.1
-        for (const rig of Object.values(rigs)) rig.root.visible = false
-        captureCabReflection(renderer, scene, eye)
-        for (const rig of Object.values(rigs)) rig.root.visible = true
-        reflectedLevel = levelId
-      }
-      const marker = game.marker()
-      if (marker?.parking) marker.y += world.groundHeight(marker.x, marker.z)
-      mark(marker, time)
-      trail(game.outing, game.fleet[game.active], game.ball, dt)
-      particles.tick(dt, game.work, game.grains)
-      sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
-      const run = game.outing
-      if (run?.id === 'depot' && run.done && run.unloadTime < 6 * bagInterval) {
-        sound.tool('pickup', (run.unloadTime / bagInterval) % 1)
-      } else if (run?.id === 'bridge' && run.hold) {
-        sound.tool('hoist', run.actionTime / dropDuration)
-      } else if (run?.id === 'bridge' && !run.done && Math.abs(run.velocity) > 0.035) {
-        sound.tool('hoist', Math.min(0.75, Math.abs(run.velocity) + 0.1))
-      } else if (run?.shot && run.shot.age < 2 * kickContact && game.active === 'excavator') {
-        sound.tool('dig', run.shot.age / (2 * kickContact))
-      } else if (run?.hold && run.useBucket && run.actionTime < 2 * strikeContact) {
-        sound.tool('dig', run.actionTime / (2 * strikeContact))
-      } else sound.tool(game.work?.job.action, game.work?.progress || 0)
-      moveCamera(dt, marker)
-      lights.update(game.fleet[game.active].x, game.fleet[game.active].z)
-      camera.updateMatrixWorld()
-      hud.updateOuting(game.fleet[game.active], camera, game.ball)
-      updateArrow()
-    }
+    if (quality.sample(elapsed)) resize()
+    update(Math.min(0.085, elapsed))
     yardRenderer.render()
-    redraw = false
-    if (elapsed < 1 && !paused) {
-      seconds += elapsed
-      frames++
-      if (seconds > 3.5) {
-        const fps = frames / seconds
-        const next =
-          fps < 33 ? Math.max(0.72, quality - 0.12) : fps > 56 ? Math.min(1, quality + 0.06) : quality
-        if (next !== quality) {
-          quality = next
-          resize()
-        }
-        seconds = 0
-        frames = 0
-      }
+  }
+  function update(dt) {
+    const { levelId } = game
+    time += dt
+    for (const type of vehicles) previousYaw[type] = game.fleet[type].yaw
+    // Substeps keep driving and animation contact stable on slower GPUs.
+    let remaining = dt
+    while (remaining > 0) {
+      const step = Math.min(1 / 45, remaining)
+      game.tick(step)
+      remaining -= step
     }
-  })
+    if (pendingTerrain) {
+      world.setSandboxSand(pendingTerrain)
+      pendingTerrain = null
+    }
+    for (const type of vehicles) {
+      const rig = rigs[type],
+        v = game.fleet[type]
+      const ground = vehicleGroundPose(v, world.groundHeight)
+      const echoLeft = game.interactions?.state.echoFlashes.get(type) ?? 0
+      const echoHop = echoLeft > 0.7 ? Math.sin(((echoLeft - 0.7) / 0.7) * Math.PI) * 0.14 : 0
+      rig.root.position.set(v.x, ground.height + echoHop, v.z)
+      const playPose = type === game.active ? outingPose(game.outing, v) : null
+      const oldForward = rig.root.userData.forward ?? 0
+      const forward = rig.root.userData.forward = playPose?.forward ?? 0
+      rig.root.position.x += forward * Math.sin(v.yaw)
+      rig.root.position.z += forward * Math.cos(v.yaw)
+      rig.root.rotation.set(ground.pitch, v.yaw, ground.roll, 'YXZ')
+      tracks.stamp(v, game.onSand)
+      const work = type === game.active ? game.work : null
+      const yawChange = v.yaw - previousYaw[type]
+      rig.update({
+        time,
+        motion: (v.speed + (dt && playPose ? (forward - oldForward) / dt : 0)) / 5,
+        turnRate: dt > 0 ? Math.atan2(Math.sin(yawChange), Math.cos(yawChange)) / dt : 0,
+        beaconOn: v.beaconOn || (type === game.active && game.outing?.toot > 0) || Boolean(game.interactions?.state.echoFlashes.has(type)),
+        phase: work?.job.phase || work?.job.action || 'idle',
+        progress: work?.progress || 0,
+        retreat: !!work?.job.retreat,
+        loaded: v.loaded,
+        cargoKind: v.cargoKind,
+        spanHalfWidth: game.spanHalfWidth,
+        bucketLift: playPose ? 0 : v.bucketLift,
+        toolYaw: work?.toolYaw,
+        toolReach: work?.toolReach,
+        digDepth: work?.digDepth || 0,
+        ...playPose,
+        yaw: v.yaw,
+        baseY: (work?.target.y ?? 0) - (levelId === 'free' ? rig.root.position.y : 0),
+      })
+    }
+    world.update(dt, time, game.ball, game.outingScene)
+    lights.update(game.fleet[game.active].x, game.fleet[game.active].z)
+    if (reflectedLevel !== levelId) {
+      const eye = rigs[game.active].root.position.clone()
+      eye.y += 2.1
+      for (const rig of Object.values(rigs)) rig.root.visible = false
+      // All six faces see the same scenery and can share one shadow map.
+      renderer.shadowMap.needsUpdate = true
+      captureCabReflection(renderer, scene, eye)
+      for (const rig of Object.values(rigs)) rig.root.visible = true
+      reflectedLevel = levelId
+    }
+    const marker = game.marker()
+    if (marker?.parking) marker.y += world.groundHeight(marker.x, marker.z)
+    mark(marker, time)
+    trail(game.outing, game.fleet[game.active], game.ball, dt)
+    particles.tick(dt, game.work, game.grains)
+    sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
+    const run = game.outing
+    if (run?.id === 'depot' && run.done && run.unloadTime < 6 * bagInterval) {
+      sound.tool('pickup', (run.unloadTime / bagInterval) % 1)
+    } else if (run?.id === 'bridge' && run.hold) {
+      sound.tool('hoist', run.actionTime / dropDuration)
+    } else if (run?.id === 'bridge' && !run.done && Math.abs(run.velocity) > 0.035) {
+      sound.tool('hoist', Math.min(0.75, Math.abs(run.velocity) + 0.1))
+    } else if (run?.shot && run.shot.age < 2 * kickContact && game.active === 'excavator') {
+      sound.tool('dig', run.shot.age / (2 * kickContact))
+    } else if (run?.hold && run.useBucket && run.actionTime < 2 * strikeContact) {
+      sound.tool('dig', run.actionTime / (2 * strikeContact))
+    } else sound.tool(game.work?.job.action, game.work?.progress || 0)
+    moveCamera(dt, marker)
+    // Reuse shadows between refreshes on high-refresh touch screens.
+    // Level changes always refresh immediately with the fleet visible.
+    if (!touch || time - lastShadow >= 1 / 30 - 0.001) {
+      renderer.shadowMap.needsUpdate = true
+      lastShadow = time
+    }
+    camera.updateMatrixWorld()
+    hud.updateOuting(game.fleet[game.active], camera, game.ball, width, height)
+    updateArrow()
+  }
+  syncPlayback()
 }

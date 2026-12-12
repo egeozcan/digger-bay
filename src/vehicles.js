@@ -1950,6 +1950,7 @@ function crane(root, parts) {
   boom.rotation.x = -angle
   const middle = group(boom, 'middle telescope')
   const fly = group(boom, 'fly jib and sheave head')
+  parts.boomTip = group(fly, 'boom tip', 0, 0, boomLength)
   profile(
     boom,
     [

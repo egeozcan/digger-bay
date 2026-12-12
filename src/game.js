@@ -363,12 +363,20 @@ export function createGame(events, initialLevelId = 'sandpit') {
     return cargoTool(v)
   }
 
+  function freeJob() {
+    if (outing) return
+    const tool = freeTool()
+    return tool?.label || tool?.job
+  }
+  function canEmptyBucket(action) {
+    return active === 'excavator' && action !== 'bank' && !!bucketDump()
+  }
+
   function getState() {
     const complete = !free && stage === level.jobs.length
-    const tool = free && !outing && !work && !trip?.job ? freeTool() : null
     const job = complete
       ? { action: 'next', job: level.finish }
-      : work?.label || work?.job || trip?.job || (free ? tool?.label || tool?.job : level.jobs[stage])
+      : work?.label || work?.job || trip?.job || (free ? freeJob() : level.jobs[stage])
     const busy = Boolean(work || trip?.job)
     return {
       active,
@@ -381,7 +389,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
       action: undefined,
       job: undefined,
       ...job,
-      canEmpty: free && active === 'excavator' && !busy && job?.action !== 'bank' && !!bucketDump(),
+      canEmpty: free && !busy && canEmptyBucket(job?.action),
       builtSteps: stage + Number(levelId === 'road' && Boolean(work?.contact)),
       levelId,
       levelTitle: level.title,
@@ -1034,8 +1042,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
     }
     if (free) {
       if (!work && !trip?.job && (soilMoved || v.x !== x || v.z !== z || v.yaw !== yaw)) {
-        const state = getState()
-        if (state.action !== lastFreeAction || state.canEmpty !== lastCanEmpty) notify()
+        // Moving can change the available tool on every physics step.
+        // Only rebuild the HUD and attraction list when a control changes.
+        const action = freeJob()?.action
+        if (action !== lastFreeAction || canEmptyBucket(action) !== lastCanEmpty) notify()
       }
     } else if (updateGuidance(dt)) notify()
   }
@@ -1198,6 +1208,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   startLevel(Object.hasOwn(levels, initialLevelId) ? initialLevelId : 'sandpit')
   return {
     fleet,
+    get levelId() { return levelId },
     startLevel,
     resetVehicles,
     startOuting,

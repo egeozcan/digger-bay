@@ -25,6 +25,8 @@ The start screen and pause menu have sound and fullscreen controls. Tap the four
 
 The controls support simultaneous touches. Pinch and double-tap zoom are suppressed during play. If the browser opens the page magnified, pinch inward to fit it again.
 
+On touch devices, the game uses lighter shadows and adjusts the resolution of the 3D yard to keep driving smooth. The controls stay at the screen’s native resolution. Pausing or switching away stops the render loop.
+
 ## Play
 
 - **Choose a picture** to start a level. Each visit opens the level picker. The 3D yard loads after you pick.
