@@ -1,0 +1,219 @@
+.game-menu {
+  --columns: 3;
+  --picker: min(86vw, 111dvh, 1010px);
+  --tile-gap: clamp(14px, 2.8vmin, 30px);
+  --border: clamp(4px, .7vmin, 8px);
+  --curve: clamp(20px, 3.6vmin, 36px);
+  --label: clamp(18px, 2.9vmin, 30px);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: none;
+  outline: none;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: #1249628a;
+}
+.game-menu::backdrop { background: transparent; }
+.start-screen {
+  background:
+    url('./lighthouse.svg') left 0 top 58% / min(14vw, 27vh) auto no-repeat,
+    url('./bay.svg') center / 100% 100% no-repeat #78d4f6;
+}
+.menu-layout {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: var(--top) var(--right) calc(var(--bottom) + 8px) var(--left);
+}
+.menu-toolbar {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  right: var(--right);
+  display: flex;
+  gap: var(--gap);
+  z-index: 1;
+  pointer-events: none;
+}
+.menu-toolbar .sound-toggle { margin-right: auto; }
+.menu-content {
+  display: grid;
+  width: min(100%, var(--picker));
+  justify-items: center;
+  gap: var(--tile-gap);
+}
+.game-brand {
+  width: min(65%, 635px);
+  margin: 0;
+  font-family: 'Titan One', Nunito, sans-serif;
+  font-weight: 400;
+  filter: drop-shadow(0 5px 0 #147aa657) drop-shadow(0 7px 10px #0f749833);
+}
+.game-brand svg { height: auto; }
+.level-picker {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  width: 100%;
+  gap: var(--tile-gap);
+}
+.level-choice {
+  position: relative;
+  padding: var(--border);
+  border-radius: var(--curve);
+  background: linear-gradient(white, var(--cream));
+  box-shadow: 0 5px 0 #e8d8ae, 0 8px 0 #38648060, 0 13px 15px #1b607342;
+}
+.level-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.56;
+  border-radius: calc(var(--curve) - var(--border));
+  background: url('./levels.webp') no-repeat;
+  /* Small bleed past the edge of each of the six illustrations. */
+  background-size: 202% 303%;
+  background-position: calc(0.5% + var(--column) * 99%) calc(.38% + var(--row) * 49.62%);
+  box-shadow: inset 0 1px 5px #204a6738;
+}
+.level-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .24em .28em .1em .55em;
+  font-family: 'Titan One', Nunito, sans-serif;
+  font-size: var(--label);
+  line-height: 1;
+}
+.level-play, .dialog-play, .load-error button, .install-help button {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(#ffe868, #ffc526);
+  box-shadow: inset 0 2px 0 #fff8ac, 0 3px 0 #ed9319;
+  border: 2px solid #ffbd23;
+  border-radius: 999px;
+}
+.level-play { width: 1.48em; height: 1.38em; margin-bottom: .14em; }
+.level-play svg { width: .94em; height: .94em; }
+.level-choice[aria-busy] .level-play svg { display: none; }
+.level-choice[aria-busy] .level-play::before {
+  content: '';
+  border-radius: 50%;
+  border: 4px solid var(--ink);
+  border-right-color: transparent;
+  width: .65em;
+  height: .65em;
+  animation: turning .8s linear infinite;
+}
+@keyframes turning { to { transform: rotate(360deg); } }
+@media (hover: hover) {
+  .level-choice:enabled:hover { transform: translateY(-4px) scale(1.02); }
+}
+
+.start-screen :is(.pause-actions, .outing-picker),
+.game-menu:not(.start-screen) .game-brand { display: none; }
+.game-menu:not(.start-screen) {
+  --picker: min(84vw, 95dvh, 870px);
+  --label: clamp(16px, 2.4vmin, 23px);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+.level-choice[aria-current="true"] { background: #ffda4a; box-shadow: 0 5px #e49a1a, 0 8px #2c536f66; }
+.level-choice[aria-current="true"] .level-play { background: #fffdf0; }
+.pause-actions { display: flex; align-items: center; gap: calc(var(--gap) * 1.8); }
+.reset-vehicles { position: relative; }
+.reset-vehicles svg + svg {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  width: 46%;
+  height: 46%;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: white;
+}
+.dialog-play {
+  width: calc(2.2 * var(--button));
+  height: calc(1.25 * var(--button));
+  border: 4px solid var(--cream);
+  box-shadow: inset 0 -4px 0 #ed9319, 0 4px #38546854;
+}
+.dialog-play svg { width: 59%; height: 59%; }
+.outing-picker {
+  display: grid;
+  grid-template-columns: repeat(6,minmax(0,1fr));
+  justify-items: center;
+  width: min(100%, 560px);
+  gap: var(--gap);
+}
+.outing-picker button {
+  background: color-mix(in srgb, var(--tint) 13%, #fffbf0);
+  border: 3px solid var(--cream);
+  width: 100%;
+  max-width: calc(var(--button) * 1.2);
+  aspect-ratio: 1;
+  border-radius: 32%;
+  box-shadow: 0 4px color-mix(in srgb, var(--tint) 52%, white);
+}
+.outing-picker button svg { width: 73%; height: 73%; margin: auto; }
+
+.load-error, .install-help {
+  width: min(90vw, 380px);
+  padding: 24px;
+  background: var(--cream);
+  color: var(--ink);
+  border: 0;
+  border-radius: 26px;
+  text-align: center;
+  font-weight: 700;
+}
+.install-help::backdrop { background: #12355380; }
+.load-error h2, .install-help h2 { margin: 0; }
+.load-error button, .install-help button { margin: 0 auto; padding: 10px 24px; font-weight: 900; }
+
+@media (max-aspect-ratio: 9/10) {
+  .game-menu {
+    --columns: 2;
+    --picker: min(94vw, 59dvh, 740px);
+    --tile-gap: clamp(14px, 2.5vw, 23px);
+    --label: clamp(16px, 3.35vw, 24px);
+  }
+  .start-screen { background-size: 10vw auto, 160% 100%; }
+  .game-brand { width: min(100%, 490px); }
+  .menu-layout { padding-top: calc(var(--top) + var(--button) + 10px); }
+  .game-menu:not(.start-screen) {
+    --picker: min(92vw, 52dvh, 680px);
+    --label: clamp(15px, 3.25vw, 22px);
+  }
+  .outing-picker { gap: clamp(4px, 1.4vw, 12px); }
+}
+@media (max-width: 650px) {
+  .game-menu { --label: clamp(15px, 4vw, 19px); }
+  .level-footer { padding-inline: .27em; }
+  .game-brand { width: min(100%, 360px); }
+}
+@media (max-aspect-ratio: 9/10) and (max-height: 710px) {
+  .game-menu:not(.start-screen) .level-footer { display: none; }
+}
+@media (max-height: 540px), (min-aspect-ratio: 9/10) and (max-width: 720px) {
+  .game-menu, .game-menu:not(.start-screen) {
+    --picker: min(94vw, 113dvh);
+    --label: clamp(13px, 3.5vmin, 17px);
+    --curve: 17px;
+    --tile-gap: 13px;
+    --border: 4px;
+  }
+  .level-picture { aspect-ratio: 1.62; }
+  .game-brand { width: min(58%, 63dvh); }
+  .game-menu:not(.start-screen) .level-footer { display: none; }
+  .outing-picker { width: min(100%, 360px); }
+  .outing-picker button { max-width: 44px; }
+  .dialog-play { height: 50px; width: 80px; }
+  .pause-actions { gap: var(--gap); }
+}

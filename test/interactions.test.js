@@ -5,6 +5,17 @@ import { createGame } from '../src/game.js'
 import { createWorld } from '../src/world.js'
 import { inDistrict } from '../src/outings.js'
 import { vehicleWeights, worldConfigs } from '../src/interactions.js'
+import { explorerIcon } from '../src/explorer-icons.js'
+import { icons } from '../src/icons.js'
+
+test('every attraction has a recognisable picture in the explorer', () => {
+  for (const id of Object.keys(worldConfigs)) {
+    const game = createGame({}, id)
+    for (const item of game.interactions.getExplorerItems()) {
+      assert.notEqual(explorerIcon(item.icon), icons.star, item.label)
+    }
+  }
+})
 
 test('every world expands its drivable map to reach its new interactive areas', () => {
   const expandedPoints = {

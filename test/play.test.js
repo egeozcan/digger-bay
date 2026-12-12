@@ -609,6 +609,28 @@ test('changing projects from pause clears partial work, cargo and steering', () 
   assert.equal(game.marker(), null)
 })
 
+test('the drive hint can wait for automatic parking and return on manual takeover', () => {
+  let state
+  const game = createGame({ change: next => { state = next } }, 'pond')
+  game.select(state.suggested)
+  const ring = game.marker()
+  assert.equal(state.guidance, 'drive')
+  assert.equal(state.drivingToRing, false)
+  game.goTo(ring.x, ring.z)
+  assert.equal(state.drivingToRing, true)
+  game.setPaused(true)
+  game.setPaused(false)
+  assert.equal(state.drivingToRing, true)
+  game.steering(1, 0)
+  assert.equal(state.drivingToRing, false)
+  game.steering(0, 0)
+  game.goTo(ring.x, ring.z)
+  for (let frame = 0; frame < 600 && state.drivingToRing; frame++) game.tick(1 / 60)
+  assert.equal(state.drivingToRing, false)
+  assert.equal(state.guidance, 'ready')
+  assert.equal(state.canAct, true)
+})
+
 test('stalled players see the current task again, and pausing freezes its reminder', () => {
   const game = createGame({}, 'depot')
   const advance = (seconds) => {

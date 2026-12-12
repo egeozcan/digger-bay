@@ -54,7 +54,6 @@ export function createOutingHUD(root, onStart, onEnd, onAction, horn) {
   const needle = find('outing-needle')
   const band = find('outing-band')
   const workIcon = root.querySelector('.work-icon')
-  const workName = root.querySelector('.work-name')
   const workButton = root.querySelector('.work-button')
   const stars = root.querySelector('.outing-stars')
   const winch = root.querySelector('.winch-control')
@@ -96,7 +95,7 @@ export function createOutingHUD(root, onStart, onEnd, onAction, horn) {
     if (level !== levelId) {
       level = levelId
       const art = picture(site.icon)
-      launch.innerHTML = '<span class="outing-stamp">'+art+'</span><span>'+site.name+'</span><span aria-hidden="true">▶</span>'
+      launch.innerHTML = art
       launch.setAttribute('aria-label', 'Play '+site.name)
       launch.title = 'Explore the site · '+site.name
       panel.style.setProperty('--outing-ink', site.color)
@@ -130,7 +129,6 @@ export function createOutingHUD(root, onStart, onEnd, onAction, horn) {
       stamps = [...stars.children]
     }
     hint.textContent = run.blocked && !run.ready ? 'The approach is blocked. Steer to the ring.' : cue.text
-    find('outing-district').textContent = run.done ? 'You did it!' : 'Mini-game'
     find('outing-art').innerHTML = picture(run.done ? 'trophy' : site.icon)
     find('outing-serve').hidden = levelId !== 'free' || !run.arrived || run.done
     const showMeter = !run.done && (run.ready || run.hold) && !timedOuting(levelId)
@@ -150,12 +148,11 @@ export function createOutingHUD(root, onStart, onEnd, onAction, horn) {
       const visited = levelId === 'pond' ? run.followers.some(f => f.home === i) : i < run.step
       dot.setAttribute('fill', visited || run.done ? '#87a892' : site.color)
     }
-    workButton.hidden = root.querySelector('.work-hint').hidden = false
+    workButton.hidden = false
     workButton.disabled = state.paused || Boolean(run.hold || run.shot)
     find('outing-serve').disabled = Boolean(run.hold || run.shot)
     winch.querySelectorAll('button').forEach(button => { button.disabled = !!run.hold })
     workButton.classList.toggle('ready', (run.ready || levelId === 'road' && run.arrived) && !run.hold || run.done)
-    workName.textContent = cue.button
     workIcon.innerHTML = cue.icon === 'horn' ? horn : picture(cue.icon || site.icon)
     workButton.setAttribute('aria-label', cue.button)
     workButton.title = cue.button+' (Space)'
@@ -192,7 +189,7 @@ export function createOutingHUD(root, onStart, onEnd, onAction, horn) {
       const { x, y, z } = tapPoint(run, ball)
       point.set(x, y, z).project(camera)
       touch.hidden = Math.abs(point.x) > 0.98 || Math.abs(point.y) > 0.96 || point.z > 1
-      touch.style.transform = `translate(${Math.round((1 + point.x) * innerWidth / 2)}px,${Math.round((1 - point.y) * innerHeight / 2)}px)`
+      touch.style.transform = `translate(${Math.round((1 + point.x) * root.clientWidth / 2)}px,${Math.round((1 - point.y) * root.clientHeight / 2)}px)`
     } else touch.hidden = true
     if (!meter.hidden) needle.style.left = 100 * (run.hold && id === 'sandpit' ? run.lastSwing : run.swing)+'%'
     workButton.classList.toggle('power-hit', id === 'sandpit' && showHand && run.swing >= 0.68)

@@ -15,27 +15,39 @@ npm run dev
 
 Open the local address printed by Vite. A phone or tablet on the same Wi-Fi can use the network address. The game needs a WebGL 2 browser.
 
+## Tablets and installation
+
+The start screen and pause menu have sound and fullscreen controls. Tap the four corners to enter or leave fullscreen. If the browser can't switch directly on an iPad, the button shows how to launch the game without Safari's toolbars.
+
+- **iPad** — In Safari, tap Share, then Add to Home Screen. Check More if you don't see it. Enable Open as Web App if offered, tap Add, and open the new icon.
+- **Other devices** — Tap the download button when the browser offers installation, or use its Install app menu.
+- **Offline** — Open the production build online first so the game can save all six levels. Installation and offline play need HTTPS or localhost. The development server skips offline caching.
+
+The controls support simultaneous touches. Pinch and double-tap zoom are suppressed during play. If the browser opens the page magnified, pinch inward to fit it again.
+
 ## Play
 
+- **Choose a picture** to start a level. Each visit opens the level picker. The 3D yard loads after you pick.
 - **Drive** with the picture joystick, the arrow keys, or WASD. Up goes forward, down backs up, and left or right turns the machine, even while stopped. The chase camera follows the cab around turns. Tapping clear ground also drives there.
 - **Steer around obstacles.** The wheels, tracks, blade, forks and load take up space. A glancing bump lets you slide along the obstacle. Back up or keep turning to get clear. The excavator lifts its bucket over parked machines, and the crane carries its bridge above the cabs.
 - **Cross the finished bridge** by driving toward either ramp. The machine helps you line up and stay on the deck, even in reverse. You can also tap the deck to drive there.
 - **Look around** by dragging the yard with a finger or mouse. Drag sideways to circle the vehicle and down for a higher view. When a new parking ring appears, the camera tilts up to show it alongside your machine and draws closer as you approach. Your chosen angle holds while parked until you drive or the next ring appears.
 - **Switch machines** by tapping a vehicle in the yard, choosing its picture along the bottom, or pressing a number from 1 to 5.
 - **Tap Horn** for a short honk. **Tap Beacon** to switch the rotating amber roof light on or off. Each machine keeps its own beacon setting when you switch vehicles.
-- **Watch the task preview** to see the machine and tool in action. Choose its picture, then follow the translucent arrow to the parking ring. You can steer there or tap the ring to drive to it.
-- **Work** when the yellow button lights up. Tap it or press Space and the machine lines up its tool for the job. If you get stuck, the preview plays again and the matching vehicle picture lights up.
+- **Follow the pointing hand.** Tap the gold vehicle picture. A blue check marks the one you're driving. Tap the big yellow button with the arrow to drive to the parking ring, tap the ring itself, or steer there.
+- **Work** when the tool appears on the yellow button. Tap to line up and do the job. Space also operates the yellow button. If you get stuck, the little demonstration plays again.
 - **Build a project.** Build a sandcastle beside the Ferris wheel at Sunwheel Pier, dig a duck pond at Willow Marsh, or pave a street in Tramway City. Deliver two pallets at Skylark Airport to send a plane on its way, then hoist a bridge beneath the cable cars at Summit Pass. The yellow button becomes a Next arrow when the project is ready.
-- **Pick or replay a level** using its picture in the pause menu. The browser remembers which level to open the next time. Reopening or replaying starts that project from its first task.
+- **Pick or replay a level** using its picture in the pause menu. Reopening or replaying starts that project from its first task. The large play button resumes your current game.
+- **Explore** with the star button. Tap an attraction picture to visit it. A horn badge means you can make it react from where you are.
 - **Free Play** gives you the whole yard. Scoop wherever the bucket reaches, join cuts into trenches, and empty the bucket to build mounds. Beside an empty truck, the excavator offers **Load**. Drive the truck to your own dump site and spread the sand with the dozer.
 - Lift pipe, timber, and crate pallets with the forklift. Swing a bridge span over a trench with the crane or push the striped beach ball around with any machine. Each vehicle keeps its load when you switch.
-- **Reset** beside Horn returns the fleet to its parking spots and keeps your earthworks and cargo. **Reset world** in the pause menu starts the current yard over.
+- **Reset** from the pause menu. The truck with a curved arrow returns the fleet to its parking spots and keeps your earthworks and cargo. The curved arrow on its own restarts the world.
 - **Listen** for the bucket scraping sand, wooden pallets settling, or the crane hook catching its load. Each machine has its own motor sound. The speaker button remembers the sound setting on this browser.
 - **Pause** with the pause button or Escape. Pausing or leaving the game window quiets the worksite.
 
 ## Site outings
 
-Tap the outing beside the sound button or its sign in the world. **Pause** also has a row of pictures for all six mini-games. Choosing a different site starts that project from the beginning. On the current site, **×** returns you to the same construction step with your cargo intact.
+Tap the picture beside the pause button or its sign in the world. **Pause** also has a row of pictures for all six mini-games. Choosing a different site starts that project from the beginning. On the current site, **×** returns you to the same construction step with your cargo intact.
 
 Pick any machine before you start. It drives to the action for you. Tap where the little hand points, press the big yellow button, or use Space. You can **Beep** along the way, take over with the joystick or keys, and tap **Drive** to get back on route. Collect stars and tap **Again** for another round. Each outing remembers your personal best on this browser.
 
@@ -56,6 +68,6 @@ npm run build
 npm run preview
 ```
 
-The production build lives in `dist/`. Models, scenery, lighting, and sound are generated locally. The interface font is bundled with its license.
+The production build lives in `dist/`. Models, scenery, lighting, and sound are generated locally. The interface fonts are bundled with their licenses. The build generates a versioned offline cache list in `sw.js`.
 
 Pushing to `main` runs the tests, builds the game, and publishes it to GitHub Pages.

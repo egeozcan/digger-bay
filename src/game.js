@@ -394,6 +394,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
       total: level.jobs.length,
       suggested: free ? undefined : job?.type,
       guidance,
+      drivingToRing: Boolean(trip?.atRing),
       preview: Boolean(guidance && previewTime > 0 && !paused),
       reminder: Boolean(guidance && reminding && !paused),
       discoveries: interactions?.getSummary() ?? { found: 0, total: 0 },
@@ -814,7 +815,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
         outing.guided = guided
         if (!guided) outing.queuedKick = false
       }
-      trip = { type: active, path, pose: target, job: null }
+      trip = { type: active, path, pose: target, job: null, atRing }
       notify()
       return true
     }

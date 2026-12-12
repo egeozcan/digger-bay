@@ -7,33 +7,20 @@ import { hitGround, vehicleGroundPose } from './worksite-geometry.js'
 import { createWorld } from './world.js'
 import { createHUD } from './hud.js'
 import { createYardRenderer } from './render.js'
-import { createSound } from './sound.js'
 import { outingPose, outingView } from './outing-motion.js'
 import { bagInterval, dropDuration, goalLine, kickContact, strikeContact, timedOuting } from './outings.js'
 import { createGame, sites, vehicles } from './game.js'
 import { contactShadow, createMarker, createParticles, createPlayTrail, createTrackMarks, lightScene } from './presentation.js'
 
 const canvas = document.querySelector('#world')
-let renderer
-try {
-  renderer = new THREE.WebGLRenderer({
+
+export function start(initialLevel, sound, menu) {
+  const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
     alpha: true,
     powerPreference: 'high-performance',
   })
-} catch {
-  const panel = document.createElement('main')
-  panel.style.cssText =
-    'position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;color:#213b42;font:600 16px system-ui;text-align:center;padding:20px'
-  panel.innerHTML =
-    '<h1>Digger Bay</h1><p>This playground needs WebGL. Turn on graphics acceleration in your browser and try again.</p><button type="button">Try again</button>'
-  panel.querySelector('button').onclick = () => location.reload()
-  document.body.append(panel)
-}
-if (renderer) start()
-
-function start() {
   loadVehicleTextures()
   renderer.toneMapping = THREE.NeutralToneMapping
   renderer.toneMappingExposure = 1.05
@@ -52,21 +39,15 @@ function start() {
   const world = createWorld(scene)
   const chase = createChaseCamera(camera, world.cameraObstacles)
   const rigs = Object.fromEntries(vehicles.map((t) => [t, createVehicle(t)]))
-  const sound = createSound()
   const bests = {}
-  let muted = false
-  let savedLevel = 'sandpit'
   try {
     for (const id of ['sandpit','pond','road','depot','bridge','free']) {
       const value = localStorage.getItem('digger-bay-best-' + id)
       if (value !== null && Number.isFinite(+value) && +value >= 0) bests[id] = +value
     }
-    muted = localStorage.getItem('digger-bay-sound') === 'off'
-    savedLevel = localStorage.getItem('digger-bay-level') || 'sandpit'
   } catch {
     /* Optional preference storage. */
   }
-  sound.setMuted(muted)
   const particles = createParticles(scene, world.groundHeight, rigs.excavator.parts, rigs.truck.parts)
   const trail = createPlayTrail(scene)
   const mark = createMarker(scene)
@@ -95,11 +76,6 @@ function start() {
         particles.reset()
         pendingTerrain = null
         world.resetWorksite(id)
-        try {
-          localStorage.setItem('digger-bay-level', id)
-        } catch {
-          /* Optional preference storage. */
-        }
       },
       change(state) {
         if (gamePaused !== state.paused) {
@@ -107,7 +83,7 @@ function start() {
           syncSound()
         }
         world.setProject(state.levelId, state.builtSteps, state.complete, sites)
-        hud?.setState({ ...state, muted, outingBest: bests[state.levelId] })
+        hud?.setState({ ...state, outingBest: bests[state.levelId] })
       },
       outingEffect(name, run) {
         sound.effect(name)
@@ -188,13 +164,22 @@ function start() {
         }
       },
     },
-    savedLevel,
+    initialLevel,
   )
 
   function work(which) {
     sound.wake()
     const state = game.getState()
     if (state.outing) { game.action(which); return }
+    if (state.guidance === 'choose') return select(state.suggested)
+    if (state.guidance === 'drive') {
+      const ring = game.marker()
+      if (ring && !state.drivingToRing) {
+        clearInput()
+        if (game.goTo(ring.x, ring.z)) sound.effect('select')
+      }
+      return
+    }
     if (state.canAct) {
       joy.set(0, 0)
       keys.clear()
@@ -206,18 +191,6 @@ function start() {
   function select(type) {
     sound.wake()
     game.select(type)
-  }
-  function toggleSound() {
-    sound.wake()
-    muted = !muted
-    sound.setMuted(muted)
-    try {
-      localStorage.setItem('digger-bay-sound', muted ? 'off' : 'on')
-    } catch {
-      /* Play without persistence. */
-    }
-    hud.setState({ muted })
-    if (!muted) sound.effect('select')
   }
   function pause() {
     sound.wake()
@@ -250,12 +223,13 @@ function start() {
     },
     onResetVehicles() {
       clearInput()
+      game.setPaused(false)
       game.resetVehicles()
       chase.recenter()
     },
     onResetWorld: game.resetWorld,
     onSelect: select,
-    onSound: toggleSound,
+    menu,
     onHorn() {
       sound.wake()
       sound.horn(game.active)
@@ -285,7 +259,7 @@ function start() {
       readInput()
     },
   })
-  hud.setState({ ...game.getState(), muted, outingBest: bests[game.getState().levelId] })
+  hud.setState({ ...game.getState(), outingBest: bests[game.getState().levelId] })
 
   for (const type of vehicles) {
     const rig = rigs[type]
@@ -295,20 +269,24 @@ function start() {
   }
 
   const yardRenderer = createYardRenderer(renderer, scene, camera)
-  let quality = 1,
+  // Keep the depth, MSAA and occlusion buffers within a tablet-sized budget.
+  const touch = matchMedia('(any-pointer: coarse)').matches
+  const pixelBudget = touch ? 1800000 : 3200000
+  let quality = touch ? 0.9 : 1,
     redraw = true
   function resize() {
-    const w = window.innerWidth,
-      h = window.innerHeight
+    const w = canvas.clientWidth
+    const h = canvas.clientHeight
+    if (!w || !h) return
     chase.resize(w / h)
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.65, Math.sqrt(3200000 / (w * h))) * quality
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.65, Math.sqrt(pixelBudget / (w * h))) * quality
     renderer.setPixelRatio(pixelRatio)
     renderer.setSize(w, h, false)
     yardRenderer.resize(canvas.width, canvas.height, quality)
     redraw = true
   }
   resize()
-  window.addEventListener('resize', resize)
+  new ResizeObserver(resize).observe(canvas)
   function moveCamera(dt, marker) {
     const v = game.fleet[game.active]
     const view = outingView(game.outing, v, camera.aspect)
@@ -337,7 +315,7 @@ function start() {
   }
   const driving = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD'])
   window.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.install-help[open]')) return
     if (e.code === 'Escape' || e.code === 'KeyP') {
       e.preventDefault()
       if (!e.repeat) pause()
@@ -350,7 +328,9 @@ function start() {
       keys.add(e.code)
       readInput()
     } else if (e.code === 'Space') {
-      if (e.target.closest?.('.vehicle-signals button:focus-visible, .empty-bucket:focus-visible, .outing-panel button:focus-visible, .outing-launch:focus-visible')) return
+      // Returning from pause or choosing a vehicle leaves focus on that
+      // control. Space must still operate the next pictured action.
+      if (e.target.matches?.('button:focus-visible:not(.pause-toggle, .machine-tile, .work-button)')) return
       e.preventDefault()
       if (!e.repeat) work()
     } else if (e.code === 'KeyH' && !e.repeat) {
@@ -394,6 +374,12 @@ function start() {
   }
 
   canvas.addEventListener('pointerdown', (e) => {
+    // Two fingers on the yard are neither a tap-to-drive nor a camera drag.
+    // A second finger on a control still works independently.
+    if (pointer && e.pointerType === 'touch') {
+      releasePointer()
+      return
+    }
     if (pointer || e.button !== 0 || gamePaused) return
     pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false }
     canvas.setPointerCapture(e.pointerId)
@@ -427,7 +413,7 @@ function start() {
     if (dragging || gamePaused) return
     sound.wake()
     ray.setFromCamera(
-      new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2),
+      new THREE.Vector2((e.clientX / canvas.clientWidth) * 2 - 1, 1 - (e.clientY / canvas.clientHeight) * 2),
       camera,
     )
     const hits = ray.intersectObjects(
@@ -508,12 +494,13 @@ function start() {
     cab.copy(rigs[game.active].root.position).project(camera)
     bearing.set(destination.x - v.x, 0, destination.z - v.z).transformDirection(camera.matrixWorldInverse)
     const angle = Math.atan2(bearing.x, bearing.y)
-    const offset = THREE.MathUtils.clamp(innerHeight * 0.13, 45, 98)
-    const x = (1 + cab.x) * innerWidth / 2 + offset * Math.sin(angle)
-    const y = (1 - cab.y) * innerHeight / 2 - offset * Math.cos(angle)
+    const { clientWidth: width, clientHeight: height } = canvas
+    const offset = THREE.MathUtils.clamp(height * 0.13, 45, 98)
+    const x = (1 + cab.x) * width / 2 + offset * Math.sin(angle)
+    const y = (1 - cab.y) * height / 2 - offset * Math.cos(angle)
     hud.pointArrow(
-      THREE.MathUtils.clamp(x, 28, innerWidth - 28),
-      THREE.MathUtils.clamp(y, innerHeight * 0.23, innerHeight * 0.75),
+      THREE.MathUtils.clamp(x, 28, width - 28),
+      THREE.MathUtils.clamp(y, height * 0.23, height * 0.75),
       angle,
     )
   }

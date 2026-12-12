@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#ffc638"/><g stroke="#203737" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 46h24m-22-9h19l1-8 9-14 10 11-2 10-7-2 4-6-5-5-8 15" fill="none"/><path d="M18 36V23h10l4 13z" fill="#eaffef"/><rect x="10" y="40" width="29" height="10" rx="5" fill="#203737"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="sand" x2="0" y2="1"><stop stop-color="#ffe776"/><stop offset="1" stop-color="#ffac1d"/></linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#sand)"/>
+  <g fill="#183c51" stroke="#183c51" stroke-linecap="round" stroke-linejoin="round" stroke-width="5">
+    <g transform="translate(0 3)">
+      <path fill="none" stroke-width="11" d="M56 69 77 32 84 32 100 62"/>
+      <path fill="#f8852c" d="M87 71 106 59 108 77Q94 92 77 79Z"/>
+      <path d="M22 56h9V43q0-5 5-5h17l8 24v10H22Z"/>
+      <path fill="#9cecf9" stroke="none" d="M37 43h12l6 15H37Z"/>
+      <rect x="19" y="74" width="48" height="17" rx="8.5"/>
+      <path stroke="#fff4cc" stroke-width="4" d="M28 82h30"/>
+      <path stroke="#f8852c" stroke-width="3" d="M24 64h7"/>
+    </g>
+  </g>
+</svg>

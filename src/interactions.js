@@ -706,13 +706,13 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
       const s = Math.sin(a.yaw), c = Math.cos(a.yaw)
       const tx = a.x + s * 2.4, tz = a.z + c * 2.4
       const ok = inDistrict(levelId, tx, tz)
-      items.push({ key: a.id, label: a.label, icon: a.kind === 'cowbell' ? 'bell' : 'sparkle', x: ok ? tx : a.x, z: ok ? tz : a.z, yaw: a.yaw, discovered: discoveries.has(a.id) })
+      items.push({ key: a.id, label: a.label, icon: a.kind === 'cowbell' ? 'bell' : a.kind, x: ok ? tx : a.x, z: ok ? tz : a.z, yaw: a.yaw, discovered: discoveries.has(a.id) })
     }
     if (knockables.length) {
       const k = knockables[0]
-      items.push({ key: 'knockables', label: k.kind === 'barrel' ? 'Barrel Bonk' : 'Cone Bowling', icon: 'sparkle', x: k.homeX, z: k.homeZ, discovered: discoveries.has('knockables') })
+      items.push({ key: 'knockables', label: k.kind === 'barrel' ? 'Barrel Bonk' : 'Cone Bowling', icon: k.kind, x: k.homeX, z: k.homeZ, discovered: discoveries.has('knockables') })
     }
-    for (const t of toys) items.push({ key: t.id, label: t.label, icon: 'sparkle', x: t.x, z: t.z, discovered: discoveries.has(t.id) })
+    for (const t of toys) items.push({ key: t.id, label: t.label, icon: t.kind, x: t.x, z: t.z, discovered: discoveries.has(t.id) })
     const seenLandmark = new Set()
     for (const l of landmarks) {
       if (seenLandmark.has(l.kind)) continue
@@ -729,7 +729,7 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
         key: l.kind,
         landmarkId: l.id,
         label: l.label,
-        icon: l.kind === 'fountain' || l.kind === 'frogs' || l.kind === 'snowman' ? 'splash' : l.kind === 'tram' || l.kind === 'firestation' ? 'bell' : 'sparkle',
+        icon: l.kind,
         x: visitX,
         z: visitZ,
         remote: isRemote,
