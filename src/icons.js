@@ -79,6 +79,8 @@ export const icons = {
   shrink: icon('<path d="M5 12h7V5m15 7h-7V5M5 20h7v7m15-7h-7v7" stroke-width="3.5"/>'),
   download: icon('<path d="M16 3v16m-6-6 6 6 6-6M5 19v6q0 2 2 2h18q2 0 2-2v-6" stroke-width="3.1"/>'),
   drive: icon('<path fill="#fff" d="M3 22a13 6 0 1 0 26 0 13 6 0 1 0-26 0"/><path fill="#38cca7" d="m6 11 10-9 10 9h-6v10h-8V11Z"/>'),
+  walk: icon('<circle fill="currentColor" stroke="none" cx="17" cy="5" r="3"/><path d="m11 30 4-8 3 3v5m-3-8 1-8-5 3-2 5m7-8 3 5 4 1" stroke-width="3"/><path fill="#ffc638" stroke="none" d="M13.6 4.6a3.6 3.6 0 0 1 6.8 0l.9.4h-8.6Z"/>'),
+  board: icon('<path fill="currentColor" stroke="none" d="M15 4h9l4 9v10H15Z"/><path fill="#9edcf2" stroke="none" d="M18 7h5l3 6h-8Z"/><path d="M2 17h10m-4-4 4 4-4 4" stroke-width="3.2"/><circle fill="currentColor" stroke="none" cx="20" cy="26" r="3"/>'),
   check: icon('<path d="m5 17 7 7L27 8" stroke-width="4"/>'),
   replay: icon('<path d="M7 14a9.5 9.5 0 1 1 2 9M6 6v8h8" stroke-width="3.2"/>'),
   arrow: icon('<path d="m8 19 8-8 8 8" stroke-width="4.3"/>'),

@@ -20,6 +20,7 @@ const actionNames = {
   hoist: 'Hoist',
   install: 'Lower',
   next: 'Next',
+  board: 'Get in',
 }
 // The job card illustrates the project. The chooser shows the place where it happens.
 const levelArt = {
@@ -61,7 +62,7 @@ const glove = `<svg viewBox="0 0 52 56" fill="none" stroke="#294248" stroke-widt
 
 const portrait = (type) => new URL(`./portraits/${type}.webp`, import.meta.url).href
 const stepLabel = (index, total) => `Step ${Math.min(index + 1, total)} of ${total}`
-export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld, onOuting, onEndOuting, onWinch, onVisitAttraction }) {
+export function createHUD({ onAction, onWalk, onSelect, menu, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld, onOuting, onEndOuting, onWinch, onVisitAttraction }) {
   const root = document.createElement('div')
   root.className = 'game-ui'
   root.innerHTML = `
@@ -123,6 +124,7 @@ export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause,
     <div class="work-control">
       <div class="vehicle-signals" role="group" aria-label="Vehicle controls">
         <button class="ui-square horn-button" type="button" aria-label="Sound horn" title="Sound horn">${icons.horn}</button>
+        <button class="ui-square walk-toggle" type="button" aria-label="Hop off and walk" aria-pressed="false" title="Hop off and walk (E)">${icons.walk}</button>
         <button class="ui-square beacon-toggle" type="button" aria-label="Rotating beacon" aria-pressed="false" title="Turn beacon on">${icons.beacon}</button>
       </div>
       <button class="ui-square empty-bucket" type="button" title="Empty bucket here" aria-label="Empty bucket here" hidden>${icons.bank}</button>
@@ -140,6 +142,7 @@ export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause,
   const drive = find('drive-disc')
   const knob = find('drive-knob')
   const beacon = find('beacon-toggle')
+  const walk = find('walk-toggle')
   const pause = find('pause-toggle')
   const resume = menu.querySelector('.dialog-play')
   const reset = menu.querySelector('.reset-vehicles')
@@ -274,6 +277,7 @@ export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause,
   resume.addEventListener('click', onPause)
   find('horn-button').addEventListener('click', onHorn)
   beacon.addEventListener('click', onBeacon)
+  walk.addEventListener('click', () => onWalk?.())
   for (const button of levelChoices) button.onclick = () => onLevel(button.dataset.level)
 
   function setState(next) {
@@ -296,7 +300,7 @@ export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause,
     const choosing = guidance === 'choose'
     const driving = guidance === 'drive'
     const drivingNow = driving && drivingToRing
-    if (!outing && action && (action !== old.action || guidance !== old.guidance ||
+    if (!outing && action && (action !== old.action || guidance !== old.guidance || state.boardType !== old.boardType ||
         old.outing || suggested !== old.suggested || nextLevelId !== old.nextLevelId)) {
       let name = actionNames[action]
       let art = icons[action]
@@ -306,6 +310,10 @@ export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause,
       } else if (driving) {
         name = 'Drive to the ring'
         art = icons.drive
+      } else if (action === 'board') {
+        const machine = machines.find(m => m.id === state.boardType)
+        name = 'Get in the ' + (machine?.name ?? 'machine').toLowerCase()
+        art = icons.board
       }
       find('work-icon').innerHTML = art
       workButton.setAttribute('aria-label', name)
@@ -336,6 +344,15 @@ export function createHUD({ onAction, onSelect, menu, onHorn, onBeacon, onPause,
       find('preview-film').style.backgroundImage = `url("${url.href}")`
     }
     workButton.disabled = drivingNow || !(state.canAct || choosing || driving)
+    if (state.onFoot !== old.onFoot || state.canHop !== old.canHop) {
+      walk.setAttribute('aria-pressed', String(Boolean(state.onFoot)))
+      const label = state.onFoot ? 'Go back to the machine' : 'Hop off and walk'
+      walk.setAttribute('aria-label', label)
+      walk.title = label + ' (E)'
+      walk.innerHTML = state.onFoot ? icons.board : icons.walk
+      walk.disabled = !state.canHop
+      root.classList.toggle('on-foot', Boolean(state.onFoot))
+    }
     if (state.beaconOn !== old.beaconOn) {
       beacon.setAttribute('aria-pressed', String(state.beaconOn))
       beacon.title = state.beaconOn ? 'Turn beacon off' : 'Turn beacon on'

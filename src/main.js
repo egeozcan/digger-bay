@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createVehicle } from './vehicles.js'
 import { captureCabReflection, loadVehicleTextures } from './vehicle-materials.js'
 import { createChaseCamera } from './chase-camera.js'
+import { createWalkerFigure } from './walker-figure.js'
 import { hitGround, vehicleGroundPose } from './worksite-geometry.js'
 import { createWorld } from './world.js'
 import { createHUD } from './hud.js'
@@ -134,6 +135,11 @@ export function start(initialLevel, sound, menu) {
           for (const sign of [-1, 1]) particles.celebrate({ ...focus, x: focus.x + sign * 2.2 }, 55)
         }
       },
+      hop(boarded) {
+        chase.recenter()
+        clearInput()
+        sound.effect(boarded ? 'start' : 'select')
+      },
       select() {
         chase.recenter()
         sound.effect('select')
@@ -183,6 +189,7 @@ export function start(initialLevel, sound, menu) {
   function work(which) {
     sound.wake()
     const state = game.getState()
+    if (state.onFoot) { game.hopOn(); return }
     if (state.outing) { game.action(which); return }
     if (state.guidance === 'choose') return select(state.suggested)
     if (state.guidance === 'drive') {
@@ -210,8 +217,14 @@ export function start(initialLevel, sound, menu) {
     clearInput()
     game.setPaused(!gamePaused)
   }
+  function toggleWalk() {
+    sound.wake()
+    if (game.walker) game.hopOn()
+    else game.hopOff()
+  }
   hud = createHUD({
     onAction: work,
+    onWalk: toggleWalk,
     onWinch: x => game.steering(x, 0),
     onOuting(id) {
       sound.wake()
@@ -278,6 +291,19 @@ export function start(initialLevel, sound, menu) {
     const soft = contactShadow(type === 'truck' ? 3.5 : 3.85, type === 'truck' ? 6.0 : 4.9)
     rig.root.add(soft)
   }
+  const figure = createWalkerFigure()
+  figure.root.visible = false
+  figure.root.add(contactShadow(0.9, 0.9))
+  scene.add(figure.root)
+  function placeFigure(dt) {
+    const w = game.walker
+    figure.root.visible = Boolean(w)
+    if (!w) return
+    figure.root.position.set(w.x, world.groundHeight(w.x, w.z), w.z)
+    const turned = Math.atan2(Math.sin(w.yaw - figure.root.rotation.y), Math.cos(w.yaw - figure.root.rotation.y))
+    figure.root.rotation.y = w.yaw
+    figure.update({ speed: w.speed, dt, time, hop: w.hop, turn: dt > 0 ? turned / dt : 0 })
+  }
 
   const yardRenderer = createYardRenderer(renderer, scene, camera, touch)
   let width, height
@@ -299,9 +325,11 @@ export function start(initialLevel, sound, menu) {
   resize()
   new ResizeObserver(resize).observe(canvas)
   function moveCamera(dt, marker) {
-    const v = game.fleet[game.active]
+    const w = game.walker
+    const v = w ?? game.fleet[game.active]
     const view = outingView(game.outing, v, camera.aspect)
-    chase.update(v, dt, rigs[game.active].root.position.y, game.fleet,
+    const height = w ? world.groundHeight(w.x, w.z) : rigs[game.active].root.position.y
+    chase.update(v, dt, height, game.fleet,
       view || game.resultFocus, pointer?.dragging, marker)
   }
   moveCamera(0, game.marker())
@@ -315,7 +343,7 @@ export function start(initialLevel, sound, menu) {
       joy.y +
       Number(keys.has('ArrowUp') || keys.has('KeyW')) -
       Number(keys.has('ArrowDown') || keys.has('KeyS'))
-    game.steering(x, y)
+    game.steering(x, y, chase.viewYaw())
   }
   function clearInput() {
     releasePointer()
@@ -348,6 +376,8 @@ export function start(initialLevel, sound, menu) {
       sound.wake()
       sound.horn(game.active)
       game.honk()
+    } else if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) {
+      toggleWalk()
     } else if (e.code === 'KeyB' && !e.repeat) {
       sound.wake()
       game.toggleBeacon()
@@ -436,6 +466,19 @@ export function start(initialLevel, sound, menu) {
       for (let node = object; node; node = node.parent) if (!node.visible) return false
       return true
     })
+    if (game.walker) {
+      const interactive = world.hitInteractive(ray)
+      if (interactive && (!hit || interactive.distance < hit.distance) && game.interactLandmark(interactive.id)) return
+      let target = hit?.object
+      while (target && !vehicles.some((t) => rigs[t].root === target)) target = target.parent
+      const type = vehicles.find((t) => rigs[t].root === target)
+      if (type) {
+        if (!game.hopOn(type)) game.walkTo(game.fleet[type])
+      } else if (hitGround(ray.ray, world.groundHeight, groundHit) && game.canDriveTo(groundHit.x, groundHit.z)) {
+        game.walkTo({ x: groundHit.x, z: groundHit.z })
+      }
+      return
+    }
     const outing = game.outing
     if (outing?.done) {
       let toy = world.hitOuting(ray)?.object
@@ -559,6 +602,7 @@ export function start(initialLevel, sound, menu) {
         time,
         motion: (v.speed + (dt && playPose ? (forward - oldForward) / dt : 0)) / 5,
         turnRate: dt > 0 ? Math.atan2(Math.sin(yawChange), Math.cos(yawChange)) / dt : 0,
+        driver: type === game.active && !game.walker,
         beaconOn: v.beaconOn || (type === game.active && game.outing?.toot > 0) || Boolean(game.interactions?.state.echoFlashes.has(type)),
         phase: work?.job.phase || work?.job.action || 'idle',
         progress: work?.progress || 0,
@@ -576,7 +620,9 @@ export function start(initialLevel, sound, menu) {
       })
     }
     world.update(dt, time, game.ball, game.outingScene)
-    lights.update(game.fleet[game.active].x, game.fleet[game.active].z)
+    placeFigure(dt)
+    const focus = game.walker ?? game.fleet[game.active]
+    lights.update(focus.x, focus.z)
     if (reflectedLevel !== levelId) {
       const eye = rigs[game.active].root.position.clone()
       eye.y += 2.1
@@ -592,7 +638,7 @@ export function start(initialLevel, sound, menu) {
     mark(marker, time)
     trail(game.outing, game.fleet[game.active], game.ball, dt)
     particles.tick(dt, game.work, game.grains)
-    sound.drive(Math.abs(game.fleet[game.active].speed) / 5, game.active)
+    sound.drive(game.walker ? 0 : Math.abs(game.fleet[game.active].speed) / 5, game.active)
     const run = game.outing
     if (run?.id === 'depot' && run.done && run.unloadTime < 6 * bagInterval) {
       sound.tool('pickup', (run.unloadTime / bagInterval) % 1)

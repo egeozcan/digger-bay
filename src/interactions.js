@@ -402,8 +402,9 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
     return 0
   }
 
-  function tick(dt, fleet, activeType, machines, heightAt) {
-    const v = fleet[activeType]
+  // `actor` is whoever is moving around: the walker on foot, else the active machine.
+  function tick(dt, fleet, activeType, machines, heightAt, actor) {
+    const v = actor ?? fleet[activeType]
     if (!v) return
 
     boostTimer = Math.max(0, boostTimer - dt)
@@ -453,14 +454,16 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
     // 2. Weighbridge scales
     for (const s of scales) {
       let heaviest = null
-      for (const machine of Object.values(fleet)) {
+      for (const machine of [...Object.values(fleet), ...(actor ? [actor] : [])]) {
         const { across, along } = localOffset(machine.x, machine.z, s.x, s.z, s.yaw)
         if (Math.abs(across) < 2.1 && Math.abs(along) < 2.65) {
+          // A person only registers on an empty scale.
+          if (machine === actor && heaviest) break
           heaviest = machine
-          if (machine === v) break
+          if (machine === v && !actor) break
         }
       }
-      const targetWeight = heaviest ? vehicleWeights[heaviest.type] + (heaviest.loaded ? 2.4 : 0) : 0
+      const targetWeight = heaviest ? (vehicleWeights[heaviest.type] ?? 0.1) + (heaviest.loaded ? 2.4 : 0) : 0
       s.weight = targetWeight
       s.displayWeight += (targetWeight - s.displayWeight) * (1 - Math.exp(-7 * dt))
       s.depress += ((heaviest ? 0.065 : 0) - s.depress) * (1 - Math.exp(-10 * dt))
@@ -504,7 +507,7 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
 
     // 4. Automated Boom Gates
     for (const g of gates) {
-      const near = Object.values(fleet).some(machine => dist(machine.x, machine.z, g.x, g.z) < 6.8)
+      const near = [...Object.values(fleet), ...(actor ? [actor] : [])].some(machine => dist(machine.x, machine.z, g.x, g.z) < 6.8)
       if (near && !g.opening) {
         g.opening = true
         if (!g.chimed) {

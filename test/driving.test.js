@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Matrix4, PerspectiveCamera, Raycaster, Vector3 } from 'three'
 import { createGame } from '../src/game.js'
-import { createChaseCamera } from '../src/chase-camera.js'
+import { createChaseCamera, manualHold } from '../src/chase-camera.js'
 import { createVehicle } from '../src/vehicles.js'
 
 test('right turns the machine in place, then forward and reverse follow its new heading', () => {
@@ -131,8 +131,12 @@ test('orbiting reveals the far side of the cab and holds the view until driving 
   truck.speed = 2
   settle(true)
   assert.ok(camera.position.z > 0 && camera.position.y > rear.y + 4)
-  chase.update(truck, 1 / 60, 0, fleet)
-  assert.ok(camera.position.z > 0, 'return starts gradually on release')
+  // Driving keeps the chosen angle while the view was dragged recently.
+  for (let i = 0; i < 60 * (manualHold - 0.5); i++) chase.update(truck, 1 / 60, 0, fleet)
+  assert.ok(camera.position.z > 0 && camera.position.y > rear.y + 3, 'holds the dragged view while moving')
+  for (let i = 0; i < 60; i++) chase.update(truck, 1 / 60, 0, fleet)
+  assert.ok(camera.position.z > 0, 'return starts gradually once the drag has been idle')
+  settle()
   settle()
   assert.ok(camera.position.distanceTo(rear) < 0.05)
 })

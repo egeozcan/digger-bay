@@ -2,6 +2,7 @@ import { MathUtils, Vector3 } from 'three'
 
 const chasePitch = Math.atan(0.4)
 const parkingPitch = chasePitch + 0.4
+export const manualHold = 2.5
 
 function parkingYaw(vehicle, shoulder, driving, dx, dz) {
   const separation = Math.hypot(dx, dz)
@@ -33,15 +34,21 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
   let lift = 0
   let resultView = 0, attractionView = 0, attractionRadiusOverride = 0
   let craneView
+  let footView
+  let footSettle = 0, previousTarget
   let orbitYaw = 0
   let pitch = chasePitch
   let automatic = true
+  // Seconds since the player last dragged the view. Moving keeps a chosen
+  // angle until the mouse or finger has been idle for a little while.
+  let sinceOrbit = Infinity
 
   function orbit(yawDelta, pitchDelta) {
     const yaw = orbitYaw + yawDelta
     orbitYaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
     pitch = MathUtils.clamp(pitch + pitchDelta, Math.PI / 14, Math.PI * 0.38)
     automatic = false
+    sinceOrbit = 0
   }
 
   function recenter() {
@@ -69,7 +76,9 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
     previousVehicle = vehicle
     previousYaw = vehicle.yaw
     const driving = Math.max(MathUtils.smoothstep(speed, 0.3, 3.2), MathUtils.smoothstep(turning, 0.18, 1.5))
-    if (!orbiting && (driving > 0 || newRing || result?.attraction && attractionView < 0.01)) recenter()
+    sinceOrbit = orbiting ? 0 : sinceOrbit + dt
+    const settled = sinceOrbit > manualHold
+    if (!orbiting && ((driving > 0 && settled) || newRing || result?.attraction && attractionView < 0.01)) recenter()
     attractionView = MathUtils.damp(attractionView, result?.attraction ? 1 : 0, 5, dt)
     // The excavator's long tool sits beyond the cab, so look over its shoulder.
     let desiredShoulder = 0.19
@@ -77,10 +86,17 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
     if (vehicle.type === 'forklift')
       desiredShoulder = MathUtils.lerp(0.84, vehicle.loaded ? 0.49 : 0.29, driving)
     if (vehicle.type === 'crane') desiredShoulder = 0.07
+    if (vehicle.type === 'walker') desiredShoulder = 0
     // The bridge seat is on the crane's right, beyond its cab and boom.
     if (result) desiredShoulder = vehicle.type === 'crane' ? -0.72 : 0.72
     if (result?.attraction) desiredShoulder = 0
-    if (automatic && !orbiting) {
+    if (vehicle.type === 'walker' && !result && !orbiting && footSettle > 0.8) {
+      // Fold a dragged view into the walking bearing so it stays put.
+      heading += orbitYaw
+      orbitYaw = 0
+      automatic = true
+      pitch = MathUtils.damp(pitch, chasePitch, 1.2, dt)
+    } else if (automatic && !orbiting) {
       const desiredYaw = ring ? parkingYaw(vehicle, desiredShoulder, driving, dx, dz) : 0
       const gap = Math.atan2(Math.sin(desiredYaw - orbitYaw), Math.cos(desiredYaw - orbitYaw))
       orbitYaw += MathUtils.clamp(gap * (1 - Math.exp(-3.2 * dt)), -2.2 * dt, 2.2 * dt)
@@ -94,7 +110,18 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
     target.x += dx * overview * 0.5
     target.z += dz * overview * 0.5
     target.y += ((ring?.y ?? height) - height) * overview * 0.5
-    const targetHeading = result?.heading ?? vehicle.yaw
+    // On foot the stick walks relative to the view, so the view must not chase
+    // the walker's heading: it settles behind a new walker, then follows
+    // lazily, and only while he walks away from the camera.
+    const walking = vehicle.type === 'walker' && !result
+    footSettle = walking ? (previousTarget === vehicle ? footSettle + dt : 0) : 0
+    previousTarget = vehicle
+    let targetHeading = result?.heading ?? vehicle.yaw
+    if (walking && footSettle > 0.8 && heading !== undefined) {
+      const gap = Math.atan2(Math.sin(vehicle.yaw - heading), Math.cos(vehicle.yaw - heading))
+      const away = Math.max(0, Math.cos(gap)) ** 2
+      targetHeading = heading + gap * Math.min(1, 0.7 * away * MathUtils.smoothstep(speed, 0.3, 2) * dt)
+    }
     if (heading === undefined) {
       anchor.copy(target)
       heading = targetHeading
@@ -109,12 +136,16 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
       velocity.addScaledVector(spring, -rate * dt).multiplyScalar(decay)
 
       const gap = Math.atan2(Math.sin(targetHeading - heading), Math.cos(targetHeading - heading))
-      const turn = gap * (1 - Math.exp(-7 * dt))
+      const turn = walking && footSettle > 0.8 ? gap : gap * (1 - Math.exp(-7 * dt))
       heading += MathUtils.clamp(turn, -3.4 * dt, 3.4 * dt)
       shoulder = MathUtils.damp(shoulder, desiredShoulder, 5, dt)
     }
 
-    const normalDistance = camera.aspect < 1 ? 13.2 / Math.sqrt(Math.max(0.49, camera.aspect)) : 13.8
+    // On foot, frame the walker from just behind the shoulders.
+    const onFoot = Number(vehicle.type === 'walker' && !result)
+    footView = footView === undefined ? onFoot : MathUtils.damp(footView, onFoot, 4, dt)
+    const machineDistance = camera.aspect < 1 ? 13.2 / Math.sqrt(Math.max(0.49, camera.aspect)) : 13.8
+    const normalDistance = MathUtils.lerp(machineDistance, camera.aspect < 1 ? 7.4 : 6.2, footView)
     // On a tall phone the entire bridge deck must fit on both sides of the slewing crane.
     const isCrane = Number(vehicle.type === 'crane' && !result)
     craneView = craneView === undefined ? isCrane : MathUtils.damp(craneView, isCrane, 5, dt)
@@ -140,7 +171,8 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
     const radius = MathUtils.lerp(followRadius + extraRadius, attractionRadiusOverride, attractionView)
     const distance = radius * Math.cos(pitch)
     resultView = MathUtils.damp(resultView, result ? 1 : 0, 3.6, dt)
-    const eyeHeight = radius * Math.sin(pitch) + 0.48 + 2.7 * (resultView - attractionView) + 0.68 * craneView
+    const eyeHeight = radius * Math.sin(pitch) + 0.48 + 2.7 * (resultView - attractionView) + 0.68 * craneView -
+      0.25 * footView
     // See over a parked machine when turning beside it or switching to its neighbor.
     let clearance = 0
     for (const other of Object.values(fleet)) {
@@ -164,10 +196,10 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
       const along = dx * backX + dz * backZ
       if (along < 0 || along - radius > distance + 1) return
       const across = Math.abs(dx * backZ - dz * backX)
-      const sightHeight = anchor.y + 1.65 + (eyeHeight + lift - 1.65) * Math.min(along / distance, 1)
+      const sightHeight = anchor.y + 1.65 - 0.45 * footView + (eyeHeight + lift - 1.65) * Math.min(along / distance, 1)
       if (sightHeight > height + 0.8) return
       const approach = 1 - MathUtils.smoothstep(across - radius, 0.55, 2.45)
-      const clearDistance = MathUtils.clamp(along - radius - 0.65, 3.6, distance)
+      const clearDistance = MathUtils.clamp(along - radius - 0.65, MathUtils.lerp(3.6, 2.2, footView), distance)
       available = Math.min(available, MathUtils.lerp(distance, clearDistance, approach))
     }
     for (const obstacle of scenery) avoid(obstacle.x, obstacle.z, obstacle.radius, obstacle.height)
@@ -185,16 +217,22 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
       anchor.z + backZ * distanceFromCab,
     )
     const ahead =
-      ((vehicle.type === 'excavator' ? 1.9 : 1.0) + craneView + Math.max(vehicle.speed, 0) * 0.13) *
+      (MathUtils.lerp(vehicle.type === 'excavator' ? 1.9 : 1.0, 0.6, footView) + craneView +
+        Math.max(vehicle.speed, 0) * 0.13) *
       (1 - resultView) *
       (1 - close)
     target.set(
       anchor.x + Math.sin(heading) * ahead,
-      anchor.y + 1.65 + 0.4 * craneView - resultView - close * 0.65,
+      anchor.y + 1.65 - 0.5 * footView + 0.4 * craneView - resultView - close * 0.65,
       anchor.z + Math.cos(heading) * ahead,
     )
     camera.lookAt(target)
   }
 
-  return { resize, update, orbit, recenter }
+  // The bearing the camera looks along, for walking relative to the view.
+  function viewYaw() {
+    return heading === undefined ? undefined : heading + shoulder + orbitYaw
+  }
+
+  return { resize, update, orbit, recenter, viewYaw }
 }

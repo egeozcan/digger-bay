@@ -8,6 +8,7 @@ import { bladeSteps, createSandboxSand, insideSand, pitFloor } from './sandbox-s
 import { cargoBody, circleContact, clearBucket, contact, pitBody, siteBodies, vehicleBodies } from './collisions.js'
 import { alignedWithDeck, angleTo as delta, clearSweep, drive, obstruction, travelRadius } from './driving.js'
 import { createRoutePlanner } from './navigation.js'
+import { createWalker, dismountSpot, nearestMachine, stepWalker, walkerRadius } from './walking.js'
 import {
   bearingHeight, craneReachOffset, crossingHeight, deckHalfWidth, onRoadSection,
   pavementHeight, rampRun, sandboxHeight, spanHalfLength, vehicleGroundPose,
@@ -137,6 +138,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     trip = null,
     work = null
   let resultFocus = null
+  let walker = null, lastBoard
 
   let station, direction, lastGuidePosition
   let guidance, bestDistance, idleTime, previewTime, reminding
@@ -203,6 +205,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     ball = free ? createBeachBall() : null
     resultFocus = null
     trip = work = null
+    walker = null
     stick = { x: 0, z: 0 }
     paused = false
     cycles = stage = 0
@@ -407,7 +410,68 @@ export function createGame(events, initialLevelId = 'sandpit') {
       reminder: Boolean(guidance && reminding && !paused),
       discoveries: interactions?.getSummary() ?? { found: 0, total: 0 },
       explorerItems: interactions?.getExplorerItems() ?? [],
+      onFoot: false,
+      canHop: !paused && !outing && !busy,
+      ...(walker && onFootState()),
     }
+  }
+  // On foot the big button climbs into the machine beside the walker.
+  function onFootState() {
+    const near = boardable()
+    return {
+      onFoot: true,
+      canHop: !paused,
+      action: near ? 'board' : undefined,
+      boardType: near?.type,
+      canAct: Boolean(near) && !paused,
+      canEmpty: false,
+      guidance: undefined,
+      drivingToRing: false,
+      preview: false,
+      reminder: false,
+      busy: false,
+    }
+  }
+  function boardable() {
+    return walker && nearestMachine(walker, machines)
+  }
+  function walkerSite() {
+    return obstacles('walker')
+  }
+  function hopOff() {
+    if (walker || paused || outing || work || trip?.job) return false
+    const v = fleet[active]
+    const spot = dismountSpot(walkerSite(), v)
+    if (!spot) return false
+    if (trip) trip = null
+    v.speed = 0
+    stick = { x: 0, z: 0 }
+    resultFocus = null
+    walker = createWalker(spot, active)
+    lastBoard = boardable()?.type
+    events.hop?.(false)
+    notify()
+    return true
+  }
+  // Climb into the nearest machine, or walk back to one first.
+  function hopOn(type) {
+    if (!walker || paused) return false
+    const near = type ? machines.find(v => v.type === type && nearestMachine(walker, [v])) : boardable()
+    if (!near) return walkTo(fleet[type ?? walker.from])
+    walker = null
+    stick = { x: 0, z: 0 }
+    if (near.type !== active) select(near.type)
+    events.hop?.(true)
+    notify()
+    return true
+  }
+  function walkTo(target) {
+    if (!walker || paused) return false
+    walker.target = target.type
+      ? { x: target.x, z: target.z, board: target.type }
+      : { x: target.x, z: target.z }
+    walker.stall = 0
+    return true
   }
   function notify() {
     const state = getState()
@@ -422,6 +486,11 @@ export function createGame(events, initialLevelId = 'sandpit') {
     }
   }
   function select(type) {
+    if (walker && vehicles.includes(type) && !paused) {
+      walker = null
+      events.hop?.(true)
+      if (type === active) return notify()
+    }
     if (!vehicles.includes(type) || outing || paused || (work && !free) || type === active) return
     work = null
     if (trip) fleet[trip.type].speed = 0
@@ -437,7 +506,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     events.select?.(type)
     notify()
   }
-  function steering(x, z) {
+  function steering(x, z, view) {
     if (!paused && (outing?.done || outing?.hold || outing?.shot)) return
     if (!paused && outing?.id === 'bridge' && outing.ready && !outing.done) {
       if (x && !outing.winchInput) {
@@ -448,7 +517,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
       stick = { x: 0, z: 0 }
       return
     }
-    stick = { x: clamp(x, -1, 1), z: clamp(z, -1, 1) }
+    stick = { x: clamp(x, -1, 1), z: clamp(z, -1, 1), view }
     if (!paused && !work && Math.hypot(x, z) > 0.08) {
       resultFocus = null
       if (outing) {
@@ -462,6 +531,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
   function setPaused(value) {
     paused = value
+    if (walker) walker.speed = 0
     if (outing) outing.winchInput = outing.nudgeTime = 0
     stick = { x: 0, z: 0 }
     fleet[active].speed = 0
@@ -475,7 +545,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
   function honk() {
     if (paused) return
-    interactions?.triggerHorn(fleet[active], fleet)
+    interactions?.triggerHorn(walker ?? fleet[active], fleet)
   }
   function interactLandmark(id) {
     if (paused) return false
@@ -687,6 +757,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
 
   function action(which) {
+    if (walker) return hopOn()
     if (paused || work || trip?.job) return
     if (outing) {
       if (outing.hold || outing.shot) return
@@ -729,6 +800,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (paused || (work && !free)) return
     if (outing) endOuting()
     trip = work = null
+    walker = null
     stick = { x: 0, z: 0 }
     // A player may have dug up a parking space or left cargo on it.
     const parked = []
@@ -810,6 +882,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
 
   function goTo(x, z, yaw, guided = false) {
+    if (walker) return walkTo({ x, z })
     if (outing?.done || outing?.shot || outing?.hold) return
     if (paused || work || (levelId !== 'free' && trip?.job)) return
     const v = fleet[active]
@@ -837,6 +910,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function startOuting() {
     if (paused || work || trip?.job) return
+    if (walker) {
+      walker = null
+      events.hop?.(true)
+    }
     trip = null
     stick = { x: 0, z: 0 }
     // Keep a finished machine where the player left it until another cab
@@ -1016,10 +1093,18 @@ export function createGame(events, initialLevelId = 'sandpit') {
     for (const item of cargo) {
       if (!item.carried && item.kind !== 'span') solids.push(cargoBody(item))
     }
+    if (walker) {
+      const foot = groundHeight(walker.x, walker.z)
+      const body = { x: walker.x, z: walker.z, radius: walkerRadius, bound: walkerRadius, bottom: foot, top: foot + 1.8,
+        c: Math.cos(walker.yaw), s: Math.sin(walker.yaw), owner: walker }
+      solids.push(body)
+      movingBodies.push(body)
+    }
     const bucket = movingBodies.find(body => body.part === 'bucket')
     if (bucket) clearBucket(bucket, solids)
     if (free) rollBeachBall(ball, dt, groundHeight, solids, outing)
-    interactions.tick(dt, fleet, active, movingBodies, groundHeight)
+    // On foot the walker sets off puddles, planks, bells and toys himself.
+    interactions.tick(dt, fleet, active, movingBodies, groundHeight, walker)
     if (!outing && lastOuting) advanceFinale(lastOuting, dt)
     if (outing) {
       if (advanceOuting(outing, dt, v, ball, outingSignal)) {
@@ -1052,6 +1137,17 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function advance(dt) {
     const v = fleet[active]
+    if (walker) {
+      v.speed = 0
+      stepWalker(walkerSite(), walker, stick, dt)
+      const near = boardable()
+      if (walker.target?.board && near?.type === walker.target.board) return hopOn(near.type)
+      if (near?.type !== lastBoard) {
+        lastBoard = near?.type
+        notify()
+      }
+      return
+    }
     if (outing?.done || outing?.shot || outing?.hold) return
     if (work) {
       work.age += dt
@@ -1196,7 +1292,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
       const target = outing.approach?.stop === outing.target ? outing.approach : outing.target
       return { x: target.x, z: target.z, y: 0.075, ground: true, outing: true, racing: levelId === 'road' }
     }
-    if (!station || free || work || trip?.job || stage === level.jobs.length) return null
+    if (walker || !station || free || work || trip?.job || stage === level.jobs.length) return null
     return { x: station.parking.x, z: station.parking.z, y: 0.07, ground: true, parking: true }
   }
 
@@ -1227,13 +1323,19 @@ export function createGame(events, initialLevelId = 'sandpit') {
     honk,
     interactLandmark,
     goTo,
+    hopOff,
+    hopOn,
+    walkTo,
+    get walker() {
+      return walker
+    },
     marker,
     get interactions() {
       return interactions
     },
     get direction() {
       if (outing) return !paused && !outing.ready && !outing.done && !outing.shot && !outing.hold ? (outing.approach?.stop === outing.target ? outing.approach : outing.target) : null
-      return guidance === 'drive' && !paused ? direction : null
+      return guidance === 'drive' && !paused && !walker ? direction : null
     },
     onSand,
     get grains() {

@@ -482,14 +482,16 @@ function cab(parent, x, floor, z, w, h, depth, body, roof, probe, controls = 'le
   box(cabin, w * 0.44, 0.54, 0.19, 0, 0.49, -0.21, colors.black, 0.08)
   box(cabin, w * 0.46, 0.15, 0.41, 0, 0.31, -0.04, colors.black, 0.06)
   const shoulder = Math.min(h * 0.42, 0.62)
-  ellipsoid(cabin, 0, shoulder, 0, 0.209, 0.28, 0.16, '#db923f')
+  // The operator climbs out when the player walks, leaving an empty seat.
+  const operator = group(cabin, 'operator')
+  ellipsoid(operator, 0, shoulder, 0, 0.209, 0.28, 0.16, '#db923f')
   const handZ = Math.min(0.33, front * 0.62)
   for (const s of [-1, 1]) {
     const handX = s * 0.185
-    box(cabin, 0.047, 0.30, 0.03, s * 0.098, shoulder - 0.014, 0.133, colors.cream, 0.01).rotation.z = -s * 0.1
-    segment(cabin, [s * 0.15, shoulder + 0.13, 0], [s * 0.242, shoulder - 0.042, 0.14], 0.076, '#397a89', 'paint')
-    segment(cabin, [s * 0.242, shoulder - 0.042, 0.14], [handX, shoulder + 0.015, handZ], 0.052, '#dba271', 'paint')
-    ellipsoid(cabin, handX, shoulder + 0.015, handZ, 0.058, 0.054, 0.058, colors.tread)
+    box(operator, 0.047, 0.30, 0.03, s * 0.098, shoulder - 0.014, 0.133, colors.cream, 0.01).rotation.z = -s * 0.1
+    segment(operator, [s * 0.15, shoulder + 0.13, 0], [s * 0.242, shoulder - 0.042, 0.14], 0.076, '#397a89', 'paint')
+    segment(operator, [s * 0.242, shoulder - 0.042, 0.14], [handX, shoulder + 0.015, handZ], 0.052, '#dba271', 'paint')
+    ellipsoid(operator, handX, shoulder + 0.015, handZ, 0.058, 0.054, 0.058, colors.tread)
   }
   if (controls === 'wheel') {
     segment(cabin, [0, belt, handZ + 0.09], [0, shoulder, handZ], 0.041, colors.dark)
@@ -501,7 +503,7 @@ function cab(parent, x, floor, z, w, h, depth, body, roof, probe, controls = 'le
       segment(cabin, [s * 0.22, 0.39, handZ - 0.05], [s * 0.185, shoulder, handZ], 0.025, colors.black)
     }
   }
-  operatorHead(cabin, 'cab operator head', shoulder + 0.18, 0.035, '#dba271')
+  operatorHead(operator, 'cab operator head', shoulder + 0.18, 0.035, '#dba271')
   lamp(cabin, side * 0.64, top + 0.01, roofFront + 0.123, 0.19)
   lamp(cabin, -side * 0.64, top + 0.01, roofFront + 0.123, 0.19)
   return cabin
@@ -1697,13 +1699,14 @@ function forklift(root, parts) {
   parts.beacon = beacon(body, -0.54, 2.75, -0.53)
   box(body, 0.56, 0.14, 0.56, 0, 1.14, -0.07, colors.black, 0.065)
   box(body, 0.58, 0.48, 0.16, 0, 1.38, -0.31, colors.black, 0.066).rotation.x = -0.14
-  ellipsoid(body, 0, 1.52, -0.035, 0.25, 0.32, 0.19, '#e98137')
+  const operator = group(body, 'operator')
+  ellipsoid(operator, 0, 1.52, -0.035, 0.25, 0.32, 0.19, '#e98137')
   for (const s of [-1, 1])
-    segment(body, [s * 0.105, 1.75, -0.105], [s * 0.15, 1.47, -0.174], 0.036, colors.cream, 'paint', 6)
-  const head = operatorHead(body, 'forklift operator looking along forks', 1.77, 0, '#c98e60')
-  segment(body, [-0.18, 1.65, 0], [-0.22, 1.49, 0.2], 0.076, '#e98137', 'paint')
-  segment(body, [-0.22, 1.49, 0.2], [-0.16, 1.55, 0.31], 0.059, '#c98e60', 'paint')
-  ellipsoid(body, -0.16, 1.55, 0.31, 0.058, 0.054, 0.058, colors.tread)
+    segment(operator, [s * 0.105, 1.75, -0.105], [s * 0.15, 1.47, -0.174], 0.036, colors.cream, 'paint', 6)
+  const head = operatorHead(operator, 'forklift operator looking along forks', 1.77, 0, '#c98e60')
+  segment(operator, [-0.18, 1.65, 0], [-0.22, 1.49, 0.2], 0.076, '#e98137', 'paint')
+  segment(operator, [-0.22, 1.49, 0.2], [-0.16, 1.55, 0.31], 0.059, '#c98e60', 'paint')
+  ellipsoid(operator, -0.16, 1.55, 0.31, 0.058, 0.054, 0.058, colors.tread)
   segment(body, [0, 1.1, 0.44], [0, 1.48, 0.37], 0.068, colors.black)
   const steeringWheel = part(body, new THREE.TorusGeometry(0.164, 0.024, 7, 18), colors.dark, 0, 1.52, 0.35)
   steeringWheel.rotation.x = -1.15
@@ -1713,8 +1716,8 @@ function forklift(root, parts) {
   const grip = v([0, 0.31, 0.06])
   segment(lever, [0, 0, 0], grip.toArray(), 0.023, colors.silver)
   ellipsoid(lever, 0, 0.31, 0.06, 0.057, 0.059, 0.05, colors.tread)
-  const sleeve = group(body, 'operator sleeve', 0.18, 1.65, 0)
-  const forearm = group(body, 'operator forearm')
+  const sleeve = group(operator, 'operator sleeve', 0.18, 1.65, 0)
+  const forearm = group(operator, 'operator forearm')
   const armLength = 0.236
   segment(sleeve, [0, 0, 0], [0, armLength, 0], 0.076, '#e98137', 'paint')
   segment(forearm, [0, 0, 0], [0, armLength, 0], 0.055, '#c98e60', 'paint')
@@ -2174,6 +2177,7 @@ export function createVehicle(type) {
   const animate = builders[type](root, parts)
   batch(root, type)
   const head = root.getObjectByName('cab operator head')
+  const operators = root.getObjectsByProperty('name', 'operator')
   let lastLookTime = 0, lookIntoTurn = 0
   parts.beacon.add(beaconFlare.clone())
   if (parts.cargoMount) {
@@ -2202,6 +2206,7 @@ export function createVehicle(type) {
       head.rotation.y = lookIntoTurn + lookBack * 0.97 + checkingBed * 0.85
       head.rotation.x = (type === 'crane' ? -0.26 : 0.17) * working
     }
+    for (const operator of operators) operator.visible = pose.driver !== false
     parts.beacon.visible = !!pose.beaconOn
     if (pose.beaconOn) parts.beacon.rotation.y = pose.time * Math.PI * 2
   }
