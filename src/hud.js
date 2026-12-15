@@ -1,6 +1,7 @@
 import { icons, icon, levelNames } from './icons.js'
 import { explorerIcon } from './explorer-icons.js'
 import { createOutingHUD, outingPicker } from './outing-hud.js'
+import { createPuzzleHUD } from './puzzle-hud.js'
 const machines = [
   { id: 'excavator', name: 'Digger', label: 'Excavator' },
   { id: 'truck', name: 'Truck', label: 'Dump truck' },
@@ -76,7 +77,7 @@ const glove = `<svg viewBox="0 0 52 56" fill="none" stroke="#294248" stroke-widt
 
 const portrait = (type) => new URL(`./portraits/${type}.webp`, import.meta.url).href
 const stepLabel = (index, total) => `Step ${Math.min(index + 1, total)} of ${total}`
-export function createHUD({ onAction, onWalk, onSelect, menu, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld, onOuting, onEndOuting, onWinch, onVisitAttraction }) {
+export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld, onOuting, onEndOuting, onWinch, onVisitAttraction }) {
   const root = document.createElement('div')
   root.className = 'game-ui'
   root.innerHTML = `
@@ -179,6 +180,7 @@ export function createHUD({ onAction, onWalk, onSelect, menu, onHorn, onBeacon, 
   }
   find('outing-serve').onclick = () => onAction('serve')
   const sideTrip = createOutingHUD(root, onOuting, onEndOuting, onAction, icons.horn)
+  const puzzle = createPuzzleHUD(root, onAnswer, onPause)
   for (const button of menu.querySelectorAll('[data-play]')) {
     button.onclick = () => onOuting(button.dataset.play)
   }
@@ -386,9 +388,10 @@ export function createHUD({ onAction, onWalk, onSelect, menu, onHorn, onBeacon, 
       discoveryCounter.hidden = !total || Boolean(state.outing)
       discoveryCount.textContent = `${found} / ${total}`
       discoveryCounter.classList.toggle('all-found', total > 0 && found >= total)
-      if (state.outing || state.paused) setExplorerOpen(false)
+      if (state.outing || state.paused || state.puzzle) setExplorerOpen(false)
     }
     sideTrip.setState(state, state.outingBest)
+    if (paused || !state.puzzle) puzzle.close()
     if (outing) discoveryToast.hidden = true
     if (paused !== old.paused) {
       if (paused) {
@@ -412,6 +415,7 @@ export function createHUD({ onAction, onWalk, onSelect, menu, onHorn, onBeacon, 
         if (old.paused) pause.focus({ preventScroll: true })
       }
     }
+    if (!paused && state.puzzle) puzzle.show(state.puzzle)
   }
 
   function celebrate() {

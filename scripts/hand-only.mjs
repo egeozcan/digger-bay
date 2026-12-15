@@ -1,5 +1,5 @@
-// Plays a level in a real browser the way a child who cannot read would:
-// tap whatever the hand points at, otherwise press the big button.
+// Follow the hand until a picture order interrupts the job. Check that the
+// usual shortcuts stop there, then match the visible clue and carry on.
 //
 //   npx vite --port 5173            (in another terminal)
 //   PW=/path/to/playwright-core node scripts/hand-only.mjs [--level firehouse] [--misbehave] [--shots dir]
@@ -9,6 +9,7 @@
 // Exits non-zero if the level is not finished within 300 s (--limit), if 60 s
 // (--stall) pass with no progress, or if the page logs an error.
 import { mkdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
 
 const args = process.argv.slice(2)
 const option = (name, fallback) => {
@@ -47,12 +48,14 @@ await page.click(`[data-level="${level}"]`, { noWaitAfter: true, timeout: 300000
 const started = Date.now()
 const seconds = () => (Date.now() - started) / 1000
 let finaleStart = 0
+let puzzles = 0
 const finaleShots = new Set()
 let step = -1, lastProgress = Date.now(), lastMischief = 0, finished = false, finishedAt = 0
 const read = () => page.evaluate(() => {
   const hand = document.querySelector('.tap-hint')
   const target = hand?.parentElement?.closest('button')
   const work = document.querySelector('.work-button')
+  const order = document.querySelector('.site-puzzle[open]')
   return {
     step: document.querySelectorAll('.job-progress i.done').length,
     total: document.querySelectorAll('.job-progress i').length,
@@ -61,8 +64,45 @@ const read = () => page.evaluate(() => {
     workEnabled: Boolean(work && !work.disabled && !work.hidden),
     next: Boolean(work?.title?.startsWith('Play ')),
     busy: Boolean(work?.classList.contains('working')),
+    order: order?.querySelector('.puzzle-sample').getAttribute('aria-label'),
   }
 })
+
+async function solveOrder(state) {
+  const panel = page.locator('.site-puzzle[open]')
+  const buttons = panel.locator('.puzzle-choices button')
+  const count = await panel.locator('.count-item').count()
+  const target = state.order.split(' ')[0]
+  if (count) assert.equal(String(count), target)
+  const labels = await buttons.evaluateAll(items => items.map(b => b.getAttribute('aria-label')))
+  assert.equal(labels.length, 3)
+  assert.equal(new Set(labels).size, 3)
+  assert.ok(labels.includes(target))
+  const match = buttons.nth(labels.indexOf(target))
+  assert.ok(!state.hand && !state.workEnabled)
+  assert.equal(await panel.locator('button:focus').count(), 0)
+  const work = await page.locator('.work-button').boundingBox()
+  for (let i = 0; i < 3; i++) {
+    await page.touchscreen.tap(work.x + work.width / 2, work.y + work.height / 2)
+    await page.keyboard.press('Space')
+  }
+  if (shots) await page.screenshot({ path: `${shots}/order-${state.step}.png` })
+  await buttons.nth(labels.findIndex(label => label !== target)).tap()
+  await panel.locator('.retry').waitFor()
+  await panel.locator('.puzzle-pause').tap()
+  await page.locator('.dialog-play').tap()
+  assert.equal((await read()).order, state.order)
+  assert.equal(await panel.locator('.retry').count(), 1)
+  // Even a tile reached with Tab must not accept the work shortcut.
+  for (let i = 0; i <= labels.indexOf(target); i++) await page.keyboard.press('Tab')
+  assert.ok(await match.evaluate(button => button === document.activeElement))
+  await page.keyboard.press('Space')
+  assert.ok(await match.isEnabled())
+  await match.tap()
+  await panel.waitFor({ state: 'hidden', timeout: 60000 })
+  puzzles++
+  console.log(`${seconds().toFixed(1)} s  matched ${state.order}`)
+}
 
 while (seconds() < limit) {
   const state = await read()
@@ -92,7 +132,10 @@ while (seconds() < limit) {
     break
   }
   if (Date.now() - lastProgress > stall * 1000) break
-  if (misbehave && seconds() - lastMischief > 3) {
+  if (state.order) {
+    await solveOrder(state)
+    lastProgress = Date.now()
+  } else if (misbehave && seconds() - lastMischief > 3) {
     lastMischief = seconds()
     const roll = Math.random()
     if (roll < 0.5) {
@@ -118,4 +161,5 @@ if (!finished || errors.length) {
   console.log(finished ? 'FAILED: page errors' : `FAILED: not finished after ${seconds().toFixed(0)} s (step ${step})`)
   process.exit(1)
 }
+assert.equal(puzzles, level === 'firehouse' ? 2 : 1)
 console.log(`PASSED in ${finishedAt.toFixed(1)} s`)

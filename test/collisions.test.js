@@ -152,6 +152,12 @@ function completedBridge() {
     tick(game, 5)
     game.action()
     tick(game, 5)
+    if (i === 1) {
+      const { puzzle } = game.getState()
+      assert.equal(puzzle.kind, 'span')
+      game.answerPuzzle(puzzle, puzzle.target)
+      tick(game, 5)
+    }
   }
   assert.ok(game.getState().complete)
   game.select('truck')

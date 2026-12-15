@@ -20,11 +20,19 @@ function driveToWork(game) {
   assert.equal(game.direction, null)
 }
 
+function answerIfAsked(game) {
+  const { puzzle } = game.getState()
+  if (puzzle && !puzzle.solved) game.answerPuzzle(puzzle, puzzle.target)
+}
+
 function finishStep(game) {
   const { stage } = game.getState()
   driveToWork(game)
   game.action()
-  for (let frame = 0; frame < 60 * 18 && game.getState().stage === stage; frame++) game.tick(1 / 60)
+  for (let frame = 0; frame < 60 * 18 && game.getState().stage === stage; frame++) {
+    answerIfAsked(game)
+    game.tick(1 / 60)
+  }
   const state = game.getState()
   assert.equal(state.stage, stage + 1)
 }
@@ -64,6 +72,7 @@ test('the excavator drives around the dug pond and unloads on the bank', () => {
   assert.ok(game.onSand(ring.x, ring.z), 'the unloading ring must be on dry ground')
 
   function tickOnBank() {
+    answerIfAsked(game)
     game.tick(1 / 60)
     // Measure from the pond center to the nearest point of the rotated track footprint.
     const dx = sites.pond.x - excavator.x, dz = sites.pond.z - excavator.z
@@ -310,6 +319,7 @@ test('bank and truck piles build as the sand lands at different render rates', (
       const particles = createParticles(scene, sand.heightAt)
       let inFlight = false, landing = false
       for (let frame = 0; frame < 8 * fps; frame++) {
+        answerIfAsked(game)
         game.tick(1 / fps)
         particles.tick(1 / fps, null, game.grains)
         const visible = game.grains.filter(g => g.age >= 0)
@@ -444,6 +454,7 @@ test('pallets and the bridge change hands once, stay aboard between turns, and r
     driveToWork(game)
     game.action()
     for (let i = 0; i < 1800 && game.getState().busy; i++) {
+      answerIfAsked(game)
       game.action()
       game.tick(1 / 60)
     }

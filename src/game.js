@@ -3,6 +3,7 @@ import {
   advanceFinale, advanceOuting, ballApproach, boost, boostStrips, createOuting, inDistrict, kickOff, playOuting,
 } from './outings.js'
 import { createWorldInteractions } from './interactions.js'
+import { createSitePuzzles } from './site-puzzles.js'
 import { createBeachBall, rollBeachBall } from './beach-ball.js'
 import { bladeSteps, createSandboxSand, insideSand, pitFloor } from './sandbox-sand.js'
 import { box, cargoBody, circleContact, clearBucket, contact, pitBody, siteBodies, vehicleBodies } from './collisions.js'
@@ -144,6 +145,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   let bucketVolume = 0, truckVolume = 0, soilTime = 0
   let free, sand, ball, parkingSpots, lastFreeAction, lastCanEmpty
   const outingVisits = new Map()
+  const puzzleFor = createSitePuzzles()
   let outing, lastOuting, fixed, interactions
   let cargo = []
   let active = 'excavator',
@@ -447,6 +449,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
       levelNumber: level.number,
       nextLevelId: level.next,
       busy,
+      puzzle: work?.puzzle,
       canResetVehicles: !paused && (free || !work) && !show,
       look: Boolean(lookUntil && resultFocus === crew.padFocus),
       canAct: !!job && !paused && !busy && (free || complete || guidance === 'ready'),
@@ -630,11 +633,21 @@ export function createGame(events, initialLevelId = 'sandpit') {
       (job.retreat || job === place) && straight(pose, localPoint(pose, 0, -1.35), active) ? 1.35 : 0
     const digDepth = sand ? sand.heightAt(pose.x, pose.z) - sand.heightAt(target.x, target.z) : depth * scoopDepth
     work = { ...tool, job, age: 0, progress: 0, pose, target, retreat, contact: false, digDepth, soilStep: 0 }
+    work.puzzle = puzzleFor(levelId, stage)
     if (sand && job.action === 'grade') {
       work.bladeHeight = vehicleGroundPose(fleet[active], sand.heightAt).height + (free ? 0 : 0.12)
     }
     trip = null
     notify()
+  }
+
+  function answerPuzzle(puzzle, choice) {
+    if (paused || !puzzle || puzzle !== work?.puzzle || puzzle.solved || !puzzle.choices.includes(choice)) return
+    puzzle.solved = choice === puzzle.target
+    puzzle.missed = puzzle.solved ? null : choice
+    if (puzzle.solved) work.checkTime = 0.48
+    notify()
+    return puzzle.solved
   }
 
   function workOptions(job) {
@@ -1268,6 +1281,15 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
 
   function update(dt) {
+    // Hold the aligned machine before its first stroke. The short check
+    // mark uses game time too, so pausing can't resume work underneath it.
+    if (work?.puzzle) {
+      if (!work.puzzle.solved) return
+      work.checkTime -= dt
+      if (work.checkTime > 0) return
+      work.puzzle = null
+      notify()
+    }
     const v = fleet[active]
     const { x, z, yaw } = v
     if (firehouse()) {
@@ -1585,6 +1607,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     getState,
     tick,
     action: locked(action),
+    answerPuzzle,
     select: locked(select),
     steering: locked(steering),
     setPaused,
@@ -1616,7 +1639,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
       return ball
     },
     get work() {
-      return work
+      // The renderer, tool sounds and particles start together.
+      return work?.puzzle ? null : work
     },
     get resultFocus() {
       return resultFocus

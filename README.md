@@ -39,6 +39,8 @@ On touch devices, the game uses lighter shadows and adjusts the resolution of th
 - **Tap Horn** for a short honk. **Tap Beacon** to switch the rotating amber roof light on or off. Each machine keeps its own beacon setting when you switch vehicles.
 - **Follow the pointing hand.** Tap the gold vehicle picture. A blue check marks the one you're driving. Tap the big yellow button with the arrow to drive to the parking ring, tap the ring itself, or steer there.
 - **Work** when the tool appears on the yellow button. Tap to line up and do the job. Space also operates the yellow button. If you get stuck, the little demonstration plays again.
+- **Look for a picture to match.** Once per project, or twice at the Fire Station, your machine waits for you to finish a small job. Find the sandcastle shape, count ducklings, match road paint, pick the bay with the letter on your crate, or match the bridge number to its support. At the Fire Station, find the dump flag with the shape on your truck and count the bricks on the pallet.
+- **Tap one of the three pictures** to start the tool. With a keyboard, use Tab and Enter. The yellow button, Space and the pointing hand take a break here. Try as many times as you like. If you miss a count, watch the objects bob one by one and compare them with the dots under the numbers. Pause keeps your puzzle. Replaying a project gives you a different match.
 - **Build a project.** Build a sandcastle beside the Ferris wheel at Sunwheel Pier, dig a duck pond at Willow Marsh, or pave a street in Tramway City. Deliver two pallets at Skylark Airport to send a plane on its way, then hoist a bridge beneath the cable cars at Summit Pass. At Maple Hill the whole crew builds a **Fire Station**: the excavator digs the footing and loads the truck, the truck tips the dirt on the driveway, the dozer spreads it and the mixer pours the slab, the forklift brings the bricks for the walls and the crane lowers the roof. Then the door rolls up and the fire engine drives out. The yellow button becomes a Next arrow when the project is ready.
 - **Pick or replay a level** using its picture in the pause menu. Reopening or replaying starts that project from its first task. The large play button resumes your current game.
 - **Explore** with the star button. Tap an attraction picture to visit it. A horn badge means you can make it react from where you are.
@@ -72,7 +74,9 @@ npm run build
 npm run preview
 ```
 
-`scripts/hand-only.mjs` plays a level in a real browser using only the pointing hand and the big button, and fails if the level cannot be finished that way. Start the dev server, then run it with `PW` pointing at a `playwright-core` install (it is not a dependency of the game): `PW=/path/to/playwright-core node scripts/hand-only.mjs --level firehouse`. Add `--misbehave` to also tap random machines and hold the arrow keys, or `--shots dir` to save a picture of every step.
+`scripts/hand-only.mjs` follows the hand in a real browser. At each picture puzzle it checks that the hand disappears, tapping the old button and pressing Space cannot advance the job, and a wrong answer survives pause and resume. It then uses the clue to choose a picture and finishes the build.
+
+Start the dev server and point `PW` at a `playwright-core` install (separate from the game). For example, run `PW=/path/to/playwright-core node scripts/hand-only.mjs --level firehouse`. Add `--misbehave` to also tap random machines and hold the arrow keys, or `--shots dir` to save a picture of every step and puzzle.
 
 The production build lives in `dist/`. Models, scenery, lighting, and sound are generated locally. The interface fonts are bundled with their licenses. The build generates a versioned offline cache list in `sw.js`.
 

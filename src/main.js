@@ -63,6 +63,7 @@ export function start(initialLevel, sound, menu) {
   let pointer = null
   let windowFocused = true
   let gamePaused = false
+  let puzzleOpen = false
   let pendingTerrain
   let lastTime, lastShadow = -Infinity
   function syncSound() {
@@ -93,6 +94,8 @@ export function start(initialLevel, sound, menu) {
         world.resetWorksite(id)
       },
       change(state) {
+        if (state.puzzle && !puzzleOpen) clearInput()
+        puzzleOpen = Boolean(state.puzzle)
         if (gamePaused !== state.paused) {
           gamePaused = state.paused
           syncPlayback()
@@ -253,6 +256,11 @@ export function start(initialLevel, sound, menu) {
   }
   hud = createHUD({
     onAction: work,
+    onAnswer(puzzle, choice) {
+      sound.wake()
+      const matched = game.answerPuzzle(puzzle, choice)
+      if (matched !== undefined) sound.effect(matched ? 'checkpoint' : 'tap')
+    },
     onWalk: toggleWalk,
     onWinch: x => game.steering(x, 0),
     onOuting(id) {
@@ -390,6 +398,11 @@ export function start(initialLevel, sound, menu) {
       return
     }
     if (gamePaused) return
+    // The work shortcut must never activate a puzzle tile, even after Tab.
+    if (puzzleOpen) {
+      if (e.code === 'Space' || e.key === ' ' || (e.key === 'Enter' && e.repeat)) e.preventDefault()
+      return
+    }
     if (driving.has(e.code)) {
       e.preventDefault()
       sound.wake()
@@ -413,6 +426,7 @@ export function start(initialLevel, sound, menu) {
     } else if (/^Digit[1-5]$/.test(e.code) && !e.repeat) select(vehicles[Number(e.code[5]) - 1])
   })
   window.addEventListener('keyup', (e) => {
+    if (!gamePaused && puzzleOpen && (e.code === 'Space' || e.key === ' ')) e.preventDefault()
     if (driving.has(e.code)) {
       keys.delete(e.code)
       readInput()
