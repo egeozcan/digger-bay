@@ -1337,7 +1337,8 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
         cargoMeshes.set(item.id, mesh)
         scene.add(mesh)
       }
-      mesh.visible = !item.carried
+      // Used-up loads (the Fire Station's bricks became its walls) are gone.
+      mesh.visible = !item.carried && !item.consumed
       if (item.kind === 'span') mesh.scale.z = item.halfWidth ?? 1
       mesh.position.set(item.x, item.y ?? 0, item.z)
       mesh.rotation.y = item.yaw ?? 0

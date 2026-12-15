@@ -41,7 +41,8 @@ const errors = []
 page.on('pageerror', (error) => errors.push(String(error)))
 page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
 await page.goto(url, { waitUntil: 'networkidle' })
-await page.click(`[data-level="${level}"]`)
+// Software rendering can take a while to load the level; don't wait on it here.
+await page.click(`[data-level="${level}"]`, { noWaitAfter: true, timeout: 300000 })
 
 const started = Date.now()
 const seconds = () => (Date.now() - started) / 1000

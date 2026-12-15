@@ -53,7 +53,7 @@ function firehouse(extra = {}) {
 }
 
 test('the whole crew builds the Fire Station with taps alone, and each job changes the site', () => {
-  const { game, world, log } = firehouse()
+  const { game, world, log, scene } = firehouse()
   const used = new Set()
   const labels = new Set()
   let stage = 0, lastStage = 0
@@ -70,7 +70,15 @@ test('the whole crew builds the Fire Station with taps alone, and each job chang
           assert.equal(game.resultFocus, crew.padFocus)
           assert.equal(game.getState().look, true)
         }
-        if (stage === 6) assert.ok(log.cargo.find(item => item.kind === 'bricks').consumed)
+        if (stage === 6) {
+          const bricks = log.cargo.find(item => item.kind === 'bricks')
+          assert.ok(bricks.consumed)
+          // The pallet is gone from the world once its bricks are the walls.
+          const meshes = []
+          scene.traverse(o => { if (o.userData.cargoId === bricks.id) meshes.push(o) })
+          assert.equal(meshes.length, 1)
+          assert.equal(meshes[0].visible, false)
+        }
       }
       if (!state.guidance && !state.busy && !state.complete) assert.ok(frame - lastStage < 25 * 60, 'stuck waiting at stage ' + stage)
     },
