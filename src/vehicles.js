@@ -2094,21 +2094,35 @@ function crane(root, parts) {
   segment(hook, [0.038, 0.196, 0], [0.096, 0.115, 0], 0.016, colors.silver, 'metal', 6)
   const attachment = group(hook, 'deck attachment', 0, -1.63, 0)
   parts.cargoMount = attachment
-  const sling = group(attachment, 'four lifting slings')
-  const masterLink = part(sling, new THREE.TorusGeometry(0.081, 0.023, 6, 14), colors.yellowDark, 0, 1.597, 0, 'metal')
-  masterLink.scale.y = 1.32
-  for (const x of [-1.65, 1.65])
-    for (const z of [-0.82, 0.82]) {
-      segment(sling, [0, 1.51, 0], [x, 0.31, z], 0.03, '#48605c', 'metal', 8)
-      segment(sling, [x * 0.76, 0.598, z * 0.76], [x * 0.94, 0.382, z * 0.94], 0.042, '#47877c', 'rubber', 8)
-      axle(sling, x, 0.31, z, 0.046, 0.139, colors.yellowDark, 'metal', 8)
-    }
+  // One sling set per load: the bridge span's deck lugs, or the eyes at a
+  // roof's eaves. Drop is the hook's height above the load's underside.
+  const rigging = {
+    span: { drop: 1.63, link: 1.597, lugs: { x: 1.65, y: 0.31, z: 0.82 } },
+    roof: { drop: 2.05, link: 2.0, lugs: { x: 2.2, y: 0.22, z: 1.7 } },
+  }
+  const slings = {}
+  for (const [kind, { link, lugs }] of Object.entries(rigging)) {
+    const sling = slings[kind] = group(attachment, kind === 'span' ? 'four lifting slings' : 'four roof slings')
+    const masterLink = part(sling, new THREE.TorusGeometry(0.081, 0.023, 6, 14), colors.yellowDark, 0, link, 0, 'metal')
+    masterLink.scale.y = 1.32
+    const top = link - 0.087
+    const along = (x, z, f) => [x * f, top + (lugs.y - top) * f, z * f]
+    for (const x of [-lugs.x, lugs.x])
+      for (const z of [-lugs.z, lugs.z]) {
+        segment(sling, [0, top, 0], [x, lugs.y, z], 0.03, '#48605c', 'metal', 8)
+        segment(sling, along(x, z, 0.76), along(x, z, 0.94), 0.042, '#47877c', 'rubber', 8)
+        axle(sling, x, lugs.y, z, 0.046, 0.139, colors.yellowDark, 'metal', 8)
+      }
+  }
   const left = -Math.PI / 4,
     right = Math.PI / 4,
     carried = 3.55,
     empty = 1.86
-  return ({ time, motion, turnRate = 0, phase, progress: t, loaded, yaw = 0, baseY = 0, toolReach, toolYaw }) => {
+  return ({ time, motion, turnRate = 0, phase, progress: t, loaded, yaw = 0, baseY = 0, toolReach, toolYaw, rigKind }) => {
     roll(time, motion, turnRate)
+    const kind = rigging[rigKind] ? rigKind : 'span'
+    const { drop } = rigging[kind]
+    attachment.position.y = -drop
     let loadY = loaded ? carried : empty
     let slew = left
     let reach = loaded ? 1 : 0
@@ -2122,9 +2136,12 @@ function crane(root, parts) {
       lifted = 1 - smooth(0.43, 0.67, t)
       const swing = smooth(0.03, 0.46, t) * (1 - smooth(0.79, 1, t))
       slew = mix(left, right, swing)
+      // After setting a load down high up (a roof on its walls), lift the
+      // empty hook clear of it before the boom swings away.
+      const clear = Math.max(empty, baseY + 1.4)
       loadY =
         mix(carried + 0.28 * pulse(t, 0, 0.18, 0.38, 0.55), baseY, smooth(0.43, 0.68, t)) +
-        (empty - baseY) * smooth(0.68, 0.85, t)
+        (clear - baseY) * smooth(0.68, 0.85, t) + (empty - clear) * smooth(0.88, 1, t)
     }
     const aim = phase === 'hoist' ? pulse(t, 0, 0.30, 0.48, 1) : 0
     if (toolYaw !== undefined) slew += Math.atan2(Math.sin(toolYaw - left), Math.cos(toolYaw - left)) * aim
@@ -2143,7 +2160,7 @@ function crane(root, parts) {
     boomRope.scale.y = Math.hypot(ropeRun, ropeRise)
     piston()
     hook.position.z = tipZ
-    hook.position.y = loadY + 1.63 - pivotY
+    hook.position.y = loadY + drop - pivotY
     // The hoist swivel lets the suspended road deck keep its world alignment.
     attachment.rotation.y = -yaw - slew
     for (const line of lines) {
@@ -2154,7 +2171,8 @@ function crane(root, parts) {
     // Two falls pay out twice the hook travel, plus the changing run along the jib.
     drum.rotation.x = -(2 * lines[0].scale.y + length) / 0.202
     parts.cargo.visible = !!loaded
-    sling.visible = !!loaded || (phase === 'hoist' && t >= 0.21) || (phase === 'install' && t <= 0.73)
+    const rigged = !!loaded || (phase === 'hoist' && t >= 0.21) || (phase === 'install' && t <= 0.73)
+    for (const [name, sling] of Object.entries(slings)) sling.visible = rigged && name === kind
     const working = phase === 'hoist' || phase === 'install'
     const deploy = working ? pulse(t, 0, 0.115, 0.925, 1) : 0
     const plant = working ? pulse(t, 0.10, 0.19, 0.85, 0.93) : 0
