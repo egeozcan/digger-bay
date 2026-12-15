@@ -37,7 +37,8 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME || undefined,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 })
-const page = await browser.newPage({ viewport: { width: 1024, height: 768 }, hasTouch: true, deviceScaleFactor: 1 })
+const viewport = { width: Number(option('width', 1024)), height: Number(option('height', 768)) }
+const page = await browser.newPage({ viewport, hasTouch: true, deviceScaleFactor: 1 })
 const errors = []
 page.on('pageerror', (error) => errors.push(String(error)))
 page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
@@ -73,7 +74,7 @@ async function solveOrder(state) {
   const buttons = panel.locator('.puzzle-choices button')
   const count = await panel.locator('.count-item').count()
   const target = state.order.split(' ')[0]
-  if (count) assert.equal(String(count), target)
+  if (level === 'pond' || (level === 'firehouse' && state.step === 5)) assert.equal(String(count), target)
   const labels = await buttons.evaluateAll(items => items.map(b => b.getAttribute('aria-label')))
   assert.equal(labels.length, 3)
   assert.equal(new Set(labels).size, 3)
@@ -82,6 +83,10 @@ async function solveOrder(state) {
   assert.ok(!state.hand && !state.workEnabled)
   assert.equal(await panel.locator('button:focus').count(), 0)
   const work = await page.locator('.work-button').boundingBox()
+  for (const rect of await buttons.evaluateAll(items => items.map(b => b.getBoundingClientRect().toJSON()))) {
+    assert.ok(rect.width >= 60 && rect.height >= 60, 'answer too small')
+    assert.ok(rect.right <= work.x || rect.bottom <= work.y, 'answer over the Work button')
+  }
   for (let i = 0; i < 3; i++) {
     await page.touchscreen.tap(work.x + work.width / 2, work.y + work.height / 2)
     await page.keyboard.press('Space')

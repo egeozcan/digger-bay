@@ -78,6 +78,8 @@ npm run preview
 
 Start the dev server and point `PW` at a `playwright-core` install (separate from the game). For example, run `PW=/path/to/playwright-core node scripts/hand-only.mjs --level firehouse`. Add `--misbehave` to also tap random machines and hold the arrow keys, or `--shots dir` to save a picture of every step and puzzle.
 
+Use `--width 390 --height 240` to try a short landscape window. The walkthrough checks that the picture choices stay large enough to tap and clear of the yellow button's location.
+
 The production build lives in `dist/`. Models, scenery, lighting, and sound are generated locally. The interface fonts are bundled with their licenses. The build generates a versioned offline cache list in `sw.js`.
 
 Pushing to `main` runs the tests, builds the game, and publishes it to GitHub Pages.

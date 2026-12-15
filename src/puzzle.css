@@ -57,7 +57,7 @@
 }
 .puzzle-choices button {
   position: relative;
-  height: 23cqw;
+  height: max(60px, 23cqw);
   display: grid;
   place-items: center;
   padding: 1cqw;
@@ -131,4 +131,19 @@
 }
 @media (max-width: 585px) and (max-height: 580px) {
   #puzzle-title { font-size: 5.5cqw; padding-right: 7cqw; }
+}
+/* With very little height, leave the Work circle to the right instead.
+   In a tiny window only the illustration can safely use that corner. */
+@media (max-height: 319px) {
+  .site-puzzle { padding-bottom: var(--bottom); }
+  .puzzle-board { width: min(100cqw, 123cqh); }
+  #puzzle-title { padding-right: 0; }
+}
+@media (max-height: 319px) and (min-width: 375px) and (max-width: 585px) {
+  .site-puzzle { padding-right: calc(var(--right) + 1.5 * var(--button) + var(--gap) + var(--disc) / 2); }
+}
+@media (max-height: 319px) and (max-width: 374px) {
+  .puzzle-board { display: grid; }
+  .puzzle-sample { grid-row: 3; }
+  #puzzle-title { background: var(--cream); padding-right: 10cqw; }
 }
