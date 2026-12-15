@@ -111,7 +111,8 @@ async function solveOrder(state) {
 
 while (seconds() < limit) {
   const state = await read()
-  if (state.step !== step) {
+  // Don't try to capture a frame while the WebGL yard is still loading.
+  if (state.total && state.step !== step) {
     step = state.step
     lastProgress = Date.now()
     console.log(`${seconds().toFixed(1)} s  step ${step} of ${state.total}`)

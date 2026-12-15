@@ -83,6 +83,11 @@ for (const [level, jobs] of Object.entries(builds)) {
         game.action()
         game.tick(0.5)
       }
+      game.resetVehicles()
+      game.startOuting()
+      assert.equal(game.outing, null)
+      assert.equal(game.getState().puzzle, puzzle)
+      assert.equal(game.getState().stage, stage)
       assert.equal(game.answerPuzzle(puzzle, 'invalid'), undefined)
       assert.equal(puzzle.missed, null)
       assert.equal(game.answerPuzzle(puzzle, miss), false)

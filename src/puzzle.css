@@ -142,7 +142,7 @@
 @media (max-height: 319px) and (min-width: 375px) and (max-width: 585px) {
   .site-puzzle { padding-right: calc(var(--right) + 1.5 * var(--button) + var(--gap) + var(--disc) / 2); }
 }
-@media (max-height: 319px) and (max-width: 374px) {
+@media (max-height: 319px) and (width < 375px) {
   .puzzle-board { display: grid; }
   .puzzle-sample { grid-row: 3; }
   #puzzle-title { background: var(--cream); padding-right: 10cqw; }
