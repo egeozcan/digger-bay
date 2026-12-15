@@ -1,6 +1,6 @@
 .game-menu {
-  --columns: 3;
-  --picker: min(86vw, 111dvh, 1010px);
+  --columns: 4;
+  --picker: min(94vw, 150dvh, 1180px);
   --tile-gap: clamp(14px, 2.8vmin, 30px);
   --border: clamp(4px, .7vmin, 8px);
   --curve: clamp(20px, 3.6vmin, 36px);
@@ -58,10 +58,15 @@
 }
 .game-brand svg { height: auto; }
 .level-picker {
-  display: grid;
-  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   width: 100%;
   gap: var(--tile-gap);
+}
+/* Seven levels: full rows, with the last row centred. */
+.level-picker > .level-choice {
+  width: calc((100% - (var(--columns) - 1) * var(--tile-gap)) / var(--columns));
 }
 .level-choice {
   position: relative;
@@ -80,6 +85,11 @@
   background-size: 202% 303%;
   background-position: calc(0.5% + var(--column) * 99%) calc(.38% + var(--row) * 49.62%);
   box-shadow: inset 0 1px 5px #204a6738;
+}
+.level-choice[data-level="firehouse"] .level-picture {
+  background-image: url('./levels/firehouse.webp');
+  background-size: 101% 101%;
+  background-position: center;
 }
 .level-footer {
   display: flex;
@@ -118,7 +128,7 @@
 .start-screen :is(.pause-actions, .outing-picker),
 .game-menu:not(.start-screen) .game-brand { display: none; }
 .game-menu:not(.start-screen) {
-  --picker: min(84vw, 95dvh, 870px);
+  --picker: min(90vw, 128dvh, 1010px);
   --label: clamp(16px, 2.4vmin, 23px);
   backdrop-filter: blur(7px);
   -webkit-backdrop-filter: blur(7px);
@@ -147,9 +157,9 @@
 .dialog-play svg { width: 59%; height: 59%; }
 .outing-picker {
   display: grid;
-  grid-template-columns: repeat(6,minmax(0,1fr));
+  grid-template-columns: repeat(7,minmax(0,1fr));
   justify-items: center;
-  width: min(100%, 560px);
+  width: min(100%, 640px);
   gap: var(--gap);
 }
 .outing-picker button {
@@ -193,6 +203,13 @@
   }
   .outing-picker { gap: clamp(4px, 1.4vw, 12px); }
 }
+@media (max-aspect-ratio: 9/10) and (min-width: 600px) {
+  .game-menu {
+    --columns: 3;
+    --picker: min(94vw, 80dvh, 740px);
+  }
+  .game-menu:not(.start-screen) { --picker: min(92vw, 70dvh, 680px); }
+}
 @media (max-width: 650px) {
   .game-menu { --label: clamp(15px, 4vw, 19px); }
   .level-footer { padding-inline: .27em; }
@@ -203,7 +220,7 @@
 }
 @media (max-height: 540px), (min-aspect-ratio: 9/10) and (max-width: 720px) {
   .game-menu, .game-menu:not(.start-screen) {
-    --picker: min(94vw, 113dvh);
+    --picker: min(94vw, 140dvh);
     --label: clamp(13px, 3.5vmin, 17px);
     --curve: 17px;
     --tile-gap: 13px;
@@ -212,7 +229,7 @@
   .level-picture { aspect-ratio: 1.62; }
   .game-brand { width: min(58%, 63dvh); }
   .game-menu:not(.start-screen) .level-footer { display: none; }
-  .outing-picker { width: min(100%, 360px); }
+  .outing-picker { width: min(100%, 410px); }
   .outing-picker button { max-width: 44px; }
   .dialog-play { height: 50px; width: 80px; }
   .pause-actions { gap: var(--gap); }

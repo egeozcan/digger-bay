@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeParts, roundedRock } from './batch-geometry.js'
-import { fabric, finishPart, metal, mineral, propMaterial, timber } from './prop-material.js'
+import { brick, fabric, finishPart, metal, mineral, propMaterial, timber } from './prop-material.js'
 import { spanHalfLength, spanDeckHeight } from './worksite-geometry.js'
 
 export { spanHalfLength, spanDeckHeight }
@@ -315,7 +315,78 @@ function timberPallet() {
   })
 }
 
-const cargoModels = { pallet, span: bridgeSpan, pipes: pipePallet, timber: timberPallet }
+// Fire Station: a pallet of honey-yellow bricks, strapped in two bands.
+function brickPallet() {
+  return createPaintedProp('Brick pallet', ({ box }) => {
+    palletBase(box)
+    const tints = ['#e3b35e', '#d9a24f', '#ecc272', '#cf9645']
+    for (let course = 0; course < 8; course++) {
+      const y = 0.228 + 0.0675 + course * 0.135
+      const offset = course % 2 ? 0.115 : 0
+      for (let i = 0; i < 6; i++) {
+        const x = -0.575 + i * 0.23 + offset
+        const width = i === 5 && offset ? 0.105 : 0.22
+        for (const z of [-0.29, 0.29]) {
+          box(brick(tints[(i + course * 3 + (z > 0 ? 1 : 0)) % 4]), x - (width < 0.2 ? 0.0575 : 0), y, z, width, 0.125, 0.55)
+        }
+      }
+      if (offset) for (const z of [-0.29, 0.29]) box(brick(tints[course % 4]), -0.6325, y, z, 0.105, 0.125, 0.55)
+    }
+    // Mortar-grey shrink wrap at the top and two red bands keep the stack together.
+    box(fabric('#d8d1c2'), 0, 1.31, 0, 1.4, 0.02, 1.14)
+    for (const x of [-0.42, 0.42]) {
+      box(fabric('#c4513d'), x, 1.325, 0, 0.08, 0.02, 1.16)
+      for (const z of [-0.585, 0.585]) box(fabric('#c4513d'), x, 0.77, z, 0.08, 1.1, 0.02)
+    }
+  })
+}
+
+// Fire Station roof: a red hip roof with a cream fascia and four lifting eyes
+// at the eaves. The origin is its underside, so it sits on the wall tops.
+export const roofSize = { halfWidth: 2.3, halfDepth: 1.8, fascia: 0.15, ridgeHeight: 1.1, ridgeHalf: 0.7 }
+function hipRoof() {
+  return createPaintedProp('Fire station roof', ({ box, tube, hoop, shape }) => {
+    const { halfWidth, halfDepth, fascia, ridgeHeight, ridgeHalf } = roofSize
+    box(timber('#f1e3c2'), 0, fascia / 2, 0, halfWidth * 2, fascia, halfDepth * 2)
+    box(timber('#7e3d2c'), 0, 0.006, 0, halfWidth * 2 - 0.1, 0.012, halfDepth * 2 - 0.1)
+    const w = halfWidth - 0.04, d = halfDepth - 0.04, y = fascia
+    const a = [-w, y, -d], b = [w, y, -d], c = [w, y, d], e = [-w, y, d]
+    const p = [-ridgeHalf, ridgeHeight, 0], q = [ridgeHalf, ridgeHeight, 0]
+    const triangles = [[a, b, q], [a, q, p], [c, e, p], [c, p, q], [b, c, q], [e, a, p]]
+    const centre = [0, y + 0.3, 0]
+    const vertices = []
+    for (const [u, v, t] of triangles) {
+      const ab = u.map((n, i) => v[i] - n), at = u.map((n, i) => t[i] - n)
+      const normal = [ab[1] * at[2] - ab[2] * at[1], ab[2] * at[0] - ab[0] * at[2], ab[0] * at[1] - ab[1] * at[0]]
+      const out = [0, 1, 2].map(i => (u[i] + v[i] + t[i]) / 3 - centre[i])
+      const outward = normal[0] * out[0] + normal[1] * out[1] + normal[2] * out[2] > 0
+      vertices.push(...(outward ? [u, v, t] : [u, t, v]).flat())
+    }
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+    geometry.computeVertexNormals()
+    shape(geometry, '#c4513d', 0, 0, 0)
+    geometry.dispose()
+    // Dark ridge and hip caps read as tiles from the play camera.
+    tube('#8f3328', 0, ridgeHeight, 0, 0.05, 0.05, ridgeHalf * 2, 0, 0, Math.PI / 2, 8)
+    for (const end of [p, q]) {
+      const sx = Math.sign(end[0])
+      for (const sz of [-1, 1]) {
+        const corner = [sx * w, y, sz * d]
+        const dx = corner[0] - end[0], dy = corner[1] - end[1], dz = corner[2] - end[2]
+        const length = Math.hypot(dx, dy, dz)
+        const dir = new THREE.Vector3(dx, dy, dz).normalize()
+        const rotation = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir))
+        tube('#8f3328', (end[0] + corner[0]) / 2, (end[1] + corner[1]) / 2 + 0.02, (end[2] + corner[2]) / 2, 0.04, 0.04, length, rotation.x, rotation.y, rotation.z, 6)
+      }
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      hoop(metal('#e9c34b'), sx * 2.2, 0.22, sz * 1.7, 0.07, 0.016, 0, Math.PI / 4)
+    }
+  })
+}
+
+const cargoModels = { pallet, span: bridgeSpan, pipes: pipePallet, timber: timberPallet, bricks: brickPallet, roof: hipRoof }
 const templates = new Map()
 // Both the yard and a machine clone the same painted mesh. Its origin is the
 // center of the resting underside, so attaching or releasing keeps the pose.

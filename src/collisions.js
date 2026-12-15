@@ -3,10 +3,11 @@ import {
 } from './worksite-geometry.js'
 import { destinations } from './destinations.js'
 import { outings } from './outings.js'
+import { mixer } from './crew-site.js'
 
 // Upright prisms. The horizontal bound cheaply rejects most pairs before SAT.
 // Heights are in world coordinates, including the slope at each tool mount.
-function box(x, z, c, s, w, l, bottom, top, owner, part) {
+export function box(x, z, c, s, w, l, bottom, top, owner, part) {
   return { x, z, c, s, w, l, bound: Math.hypot(w, l), bottom, top, owner, part }
 }
 
@@ -31,6 +32,10 @@ export function siteBodies(id, props, sites) {
     const end = sites.road.at(-1)
     bodies.push(post(end.x + 1.99, end.z + 0.76, 0.13, 1.8))
   }
+  if (id === 'firehouse') {
+    // The concrete mixer is scenery: a fixed body beside the pad.
+    bodies.push(box(mixer.x, mixer.z, Math.cos(mixer.yaw), Math.sin(mixer.yaw), mixer.halfWidth, mixer.halfLength, 0, mixer.height))
+  }
   if (id === 'bridge') {
     for (const [x, z, yaw] of destinations.bridge.chalets)
       bodies.push(box(x, z, Math.cos(yaw), Math.sin(yaw), 2.95, 1.88, 0, 4.5))
@@ -52,7 +57,7 @@ export function pitBody(hole) {
   return { ...post(hole.x, hole.z, 2.22, Infinity), bottom: -Infinity, part: 'pit' }
 }
 
-const loadHeights = { pallet: 1.35, pipes: 1.05, timber: 1.02, span: 0.65 }
+export const loadHeights = { pallet: 1.35, pipes: 1.05, timber: 1.02, span: 0.65, bricks: 1.35, roof: 1.45 }
 const roofHeights = { truck: 3, forklift: 3.15, excavator: 3.2, crane: 3.15, dozer: 3.2 }
 export function cargoBody(item) {
   const y = item.y ?? 0

@@ -56,6 +56,21 @@ export const outings = {
     directions: ['Drive to the timber loading gantry.'],
     fixtures: [[-8.5, 20.7, 0.65], [8.5, 20.7, 0.65], [-5, -20.5, 1.1]],
   },
+  firehouse: {
+    name: 'Fire drill', icon: 'fire', color: '#c4513d',
+    // The first rectangle holds the whole construction yard, so every machine
+    // can leave its bay; the drill streets lie inside it too.
+    roads: [
+      [-30, 30, -14, 36],
+    ],
+    stops: [
+      { ...point(15.5, 2, Math.PI / 2), basket: point(18.1, 2) },
+      { ...point(10, 27.5, 0), basket: point(10, 30.1) },
+      { ...point(-19.5, 26, -Math.PI / 2), basket: point(-22.1, 26) },
+    ],
+    directions: ['Find the smoking basket by the gate.', 'Find the smoking basket by the pond.', 'Find the last smoking basket by the hill.'],
+    fixtures: [],
+  },
   free: {
     name: 'Dockside football', icon: 'ball', color: '#277d77',
     roads: [
@@ -73,6 +88,9 @@ export const outings = {
 export function inDistrict(id, x, z) {
   return outings[id].roads.some(([left, right, near, far]) => x >= left && x <= right && z >= near && z <= far)
 }
+
+// Each smoking basket stands beside its stop, a solid post for every machine.
+for (const { basket } of outings.firehouse.stops) outings.firehouse.fixtures.push([basket.x, basket.z, 0.9])
 
 // The gates leave a wide turning lane between their signal posts.
 for (const [i, p] of outings.road.stops.slice(0, -1).entries()) {
@@ -402,6 +420,10 @@ export function playOuting(run, v, ball, signal) {
       nextStop(run, v)
       signal(duck ? 'quack' : 'hitch')
     } else finish(run, run.elapsed, duck ? 'Family home!' : 'Bags delivered!', signal)
+  } else if (id === 'firehouse') {
+    signal('spray')
+    if (run.step < run.site.stops.length - 1) nextStop(run, v)
+    else finish(run, run.elapsed, 'Fires out!', signal)
   } else if (id === 'free') {
     run.queuedKick = false
     run.shot = { age: 0, aim: run.aim, hit: false, x: ball.x, z: ball.z }
@@ -428,6 +450,7 @@ export function outingCue(run) {
   }
   if (id === 'sandpit') return { text: 'Tap when it glows!', button: 'Strike' }
   if (id === 'bridge') return { text: 'Tap the star to drop!', button: 'Drop' }
+  if (id === 'firehouse') return { text: 'Spray the fire!', button: 'Spray', icon: 'water' }
   if (id === 'pond') return step === 3
     ? { text: 'Bring them home!', button: 'Nest' }
     : { text: 'Tap the duckling!', button: 'Whistle' }

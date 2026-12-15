@@ -38,13 +38,17 @@ function logo() {
   </h1>`
 }
 
+// Each level's cell in levels.webp. The Fire Station has its own picture.
+export const pictureCells = { sandpit: [0, 0], pond: [1, 0], road: [0, 1], depot: [1, 1], bridge: [0, 2], free: [1, 2] }
+
 function levelPicker() {
-  const titles = { ...levelNames, depot: 'Airport', bridge: 'Bridge' }
-  return Object.entries(titles).map(([id, title], index) => {
+  const titles = { ...levelNames, depot: 'Airport', bridge: 'Bridge', firehouse: 'Fire Station' }
+  return Object.entries(titles).map(([id, title]) => {
     const label = destinations[id] ? levelNames[id] + ' at ' + destinations[id].name : title
+    const [column, row] = pictureCells[id] ?? [0, 0]
     return `
       <button type="button" class="level-choice" data-level="${id}" aria-label="${label}">
-        <span class="level-picture" style="--column:${index % 2};--row:${Math.floor(index / 2)}"></span>
+        <span class="level-picture" style="--column:${column};--row:${row}"></span>
         <span class="level-footer">${title}<span class="level-play">${icons.play}</span></span>
       </button>`
   }).join('')

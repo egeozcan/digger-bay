@@ -154,6 +154,25 @@ export const worldConfigs = {
       { id: 'snowman', kind: 'snowman', x: -5, z: -20.5, radius: 4.8, label: 'Jolly Snowman' },
     ],
   },
+  // Maple Hill's toys sit around the village streets, never in the building yard.
+  firehouse: {
+    washes: [],
+    scales: [],
+    xylophones: [{ id: 'fence-xylo', x: 16.5, z: 11.5, yaw: 0, keys: 7, label: 'Picket Fence Xylophone' }],
+    gates: [],
+    puddles: [{ id: 'puddle-lane', x: 21, z: 26, radius: 2.2, label: 'Leafy Splash Puddle' }],
+    arches: [{ id: 'maple-arch', x: -1, z: 29, yaw: Math.PI / 2, kind: 'boost', label: 'Maple Boost Arch' }],
+    knockables: [
+      ...bowlingTriangle('maple-cones', 17.5, -7.5, -Math.PI / 2, 'cone', 1.05),
+    ],
+    toys: [
+      { id: 'hay-maple', kind: 'hay', x: 26.5, z: 6, radius: 0.74, label: 'Rolling Hay Bale' },
+    ],
+    landmarks: [
+      { id: 'fountain', kind: 'fountain', x: -8, z: 31.5, radius: 5.8, label: 'Village Green Fountain' },
+      { id: 'pigeons', kind: 'pigeons', x: -14, z: 32, radius: 6.5, label: 'Village Pigeons' },
+    ],
+  },
 }
 
 const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz)

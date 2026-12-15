@@ -5,7 +5,8 @@ import {
 import { createWorldInteractions } from './interactions.js'
 import { createBeachBall, rollBeachBall } from './beach-ball.js'
 import { bladeSteps, createSandboxSand, insideSand, pitFloor } from './sandbox-sand.js'
-import { cargoBody, circleContact, clearBucket, contact, pitBody, siteBodies, vehicleBodies } from './collisions.js'
+import { box, cargoBody, circleContact, clearBucket, contact, pitBody, siteBodies, vehicleBodies } from './collisions.js'
+import * as crew from './crew-site.js'
 import { alignedWithDeck, angleTo as delta, clearSweep, drive, obstruction, travelRadius } from './driving.js'
 import { createRoutePlanner } from './navigation.js'
 import { createWalker, dismountSpot, nearestMachine, stepWalker, walkerRadius } from './walking.js'
@@ -93,10 +94,25 @@ const levels = {
   bridge: {
     title: 'Bridge Build',
     number: 5,
-    next: 'free',
+    next: 'firehouse',
     finish: 'Bridge ready!',
     focus: sites.bridge.destination,
     jobs: [hoist, install],
+  },
+  firehouse: {
+    title: 'Fire Station',
+    number: 6,
+    next: 'free',
+    finish: 'Station ready!',
+    focus: crew.doorFocus,
+    startFocus: crew.startFocus,
+    // The same job objects as the other levels, so every identity check
+    // holds; only the card labels differ.
+    jobs: [scoop, load, tip, finishGrade, pickup, place, hoist, install],
+    labels: [
+      'Dig the footing', 'Load the truck', 'Tip the dirt', 'Make the driveway',
+      'Lift the bricks', 'Set down the bricks', 'Lift the roof', 'Lower the roof',
+    ],
   },
   free: { title: 'Free Play', number: 0, jobs: [] },
 }
@@ -139,6 +155,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
     work = null
   let resultFocus = null
   let walker = null, lastBoard
+  // Fire Station: one game clock for its camera shot, finale and animations.
+  let levelClock = 0, lookUntil = 0, show = 0, makeWayTrips = 0, levelingLeft = 0, blockedTrips = 0, stuckStrikes = 0
+  let crewTimes = { pourAt: null, wallsAt: null, finaleAt: null }
+  const firehouse = () => levelId === 'firehouse'
 
   let station, direction, lastGuidePosition
   let guidance, bestDistance, idleTime, previewTime, reminding
@@ -175,12 +195,17 @@ export function createGame(events, initialLevelId = 'sandpit') {
         Object.assign(fleet.forklift, { x: 7.8, z: -4.8, yaw: -0.7 })
       } else Object.assign(fleet.forklift, { x: 2.4, z: -4.8, yaw: -0.4 })
     }
+    if (id === 'firehouse') for (const type of vehicles) Object.assign(fleet[type], crew.homes[type])
     cargo = []
     const stock = (kind, source, destination, y = 0) => {
       cargo.push({ id: kind + cargo.length, kind, ...source, source, destination, y, yaw: 0, carried: false })
     }
     if (id === 'depot') sites.depot.sources.forEach((p, i) => stock('pallet', p, sites.depot.destinations[i]))
     if (id === 'bridge') stock('span', sites.bridge.source, sites.bridge.destination, 0.18)
+    if (id === 'firehouse') {
+      stock('bricks', crew.brickStock, { ...crew.brickBay })
+      stock('roof', crew.roofStock, { ...crew.pad, y: crew.wallTop }, crew.roofStock.y)
+    }
     if (id === 'free') {
       Object.assign(fleet.crane, { x: -10, z: -6.9, yaw: 0.2 })
       Object.assign(fleet.dozer, { x: -7, z: 10, yaw: 2.92 })
@@ -194,14 +219,14 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (id === 'bridge') span.halfWidth = deckHalfWidth
     fleet.excavator.bucketLift = 0
     parkingSpots = Object.fromEntries(vehicles.map(type => {
-      const { x, z, yaw } = fleet[type]
+      const { x, z, yaw } = id === 'firehouse' ? crew.resetSpots[type] : fleet[type]
       return [type, { x, z, yaw }]
     }))
     holes.length = 0
     bucketVolume = truckVolume = 0
     soilTime = 0
     free = id === 'free'
-    sand = free || id === 'sandpit' || id === 'pond' ? createSandboxSand({ stockpiles: free }) : null
+    sand = free || id === 'sandpit' || id === 'pond' || id === 'firehouse' ? createSandboxSand({ stockpiles: free }) : null
     ball = free ? createBeachBall() : null
     resultFocus = null
     trip = work = null
@@ -209,6 +234,9 @@ export function createGame(events, initialLevelId = 'sandpit') {
     stick = { x: 0, z: 0 }
     paused = false
     cycles = stage = 0
+    levelClock = lookUntil = show = levelingLeft = 0
+    makeWayTrips = blockedTrips = stuckStrikes = 0
+    crewTimes = { pourAt: null, wallsAt: null, finaleAt: null }
     active = id !== 'free' && level.jobs[0].type === 'excavator' ? 'truck' : 'excavator'
     events.levelStart?.(id)
     interactions = createWorldInteractions(id, (effect) => {
@@ -224,6 +252,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (sand) events.sand?.(sand)
     events.cargo?.(cargo)
     beginTask()
+    // Open on the whole staked site, not the back of the waiting truck.
+    if (id === 'firehouse') resultFocus = level.startFocus
     notify()
   }
 
@@ -233,6 +263,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function groundHeight(x, z) {
     const ramp = interactions.groundHeight(x, z)
+    if (levelId === 'firehouse') {
+      const top = crew.slabTop(x, z, stage)
+      if (top !== undefined) return top
+    }
     if (sand) return sandboxHeight(x, z, sand, ramp, span)
     if (levelId === 'road') {
       const paved = stage + Number(Boolean(work?.contact))
@@ -245,13 +279,24 @@ export function createGame(events, initialLevelId = 'sandpit') {
   function obstacles(type, parked = machines) {
     const bodies = fixed.slice()
     for (const hole of holes) bodies.push(pitBody(hole))
+    bodies.push(...stationBodies())
     for (const other of parked) {
       if (other.type !== type) bodies.push(...vehicleBodies(other, groundHeight))
     }
     for (const item of cargo) {
-      if (!item.carried && !(item.kind === 'span' && (free || bridgeOpen()))) bodies.push(cargoBody(item))
+      if (!item.carried && !item.consumed && !(item.kind === 'span' && (free || bridgeOpen()))) bodies.push(cargoBody(item))
     }
     return { id: levelId, bodies, heightAt: groundHeight, bridge: bridgeOpen() && sites.bridge.destination }
+  }
+
+  // While the footing is open its formwork is a pit: machine bodies keep
+  // out, buckets and blades may reach over. From the walls on, the station.
+  function stationBodies() {
+    if (levelId !== 'firehouse') return []
+    const { x, z } = crew.pad
+    if (stage >= 1 && stage <= 3) return [box(x, z, 1, 0, 1.9, 1.55, -Infinity, Infinity, null, 'pit')]
+    if (stage >= 6) return [box(x, z, 1, 0, 2.25, 1.75, -Infinity, crew.wallTop, null, 'fixed')]
+    return []
   }
 
   function route(from, to) {
@@ -264,13 +309,14 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function cargoItem(type) {
     if (levelId === 'depot') return cargo[Math.floor(stage / 2)]
+    if (levelId === 'firehouse') return cargo.find(item => item.kind === (type === 'forklift' ? 'bricks' : 'roof'))
     return cargo.find(item => item.kind === (type === 'forklift' ? 'pallet' : 'span'))
   }
 
   function cargoTarget(job) {
     const item = cargoItem(job.type)
     if (job === pickup || job === hoist) return { x: item.x, z: item.z, y: item.y }
-    return { ...item.destination, y: levelId === 'bridge' ? bearingHeight : 0 }
+    return { ...item.destination, y: item.destination.y ?? (levelId === 'bridge' ? bearingHeight : 0) }
   }
 
   function openGround(point, margin = 0.4) {
@@ -313,7 +359,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function cargoTool(v) {
     const fork = active === 'forklift'
-    const compatible = item => fork ? item.kind !== 'span' : item.kind === 'span'
+    const crane = ['span', 'roof']
+    const compatible = item => !item.consumed && (fork ? !crane.includes(item.kind) : crane.includes(item.kind))
     if (v.loaded) {
       const item = cargo.find(item => item.carried && compatible(item))
       const target = fork ? localPoint(v, 0, 2.1) : localPoint(v, craneReachOffset, craneReachOffset)
@@ -380,7 +427,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const job = complete
       ? { action: 'next', job: level.finish }
       : work?.label || work?.job || trip?.job || (free ? freeJob() : level.jobs[stage])
-    const busy = Boolean(work || trip?.job)
+    const busy = Boolean(work || trip?.job || show)
     return {
       active,
       outing,
@@ -392,14 +439,16 @@ export function createGame(events, initialLevelId = 'sandpit') {
       action: undefined,
       job: undefined,
       ...job,
+      ...(!free && !complete && level.labels?.[stage] && { job: level.labels[stage] }),
       canEmpty: free && !busy && canEmptyBucket(job?.action),
-      builtSteps: stage + Number(levelId === 'road' && Boolean(work?.contact)),
+      builtSteps: stage + Number((levelId === 'road' || levelId === 'firehouse') && Boolean(work?.contact)),
       levelId,
       levelTitle: level.title,
       levelNumber: level.number,
       nextLevelId: level.next,
       busy,
-      canResetVehicles: !paused && (free || !work),
+      canResetVehicles: !paused && (free || !work) && !show,
+      look: Boolean(lookUntil && resultFocus === crew.padFocus),
       canAct: !!job && !paused && !busy && (free || complete || guidance === 'ready'),
       step: stage,
       total: level.jobs.length,
@@ -496,6 +545,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (trip) fleet[trip.type].speed = 0
     trip = null
     fleet[active].speed = 0
+    if (lookUntil) endLook()
     resultFocus = null
     active = type
     stick = { x: 0, z: 0 }
@@ -519,6 +569,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     }
     stick = { x: clamp(x, -1, 1), z: clamp(z, -1, 1), view }
     if (!paused && !work && Math.hypot(x, z) > 0.08) {
+      if (lookUntil) endLook()
       resultFocus = null
       if (outing) {
         const betweenStops = !trip && outing.guided
@@ -610,8 +661,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
         break
       }
       case 'dig':
-        target = levelId === 'pond' ? sites.pond : sites.sandSource
-        options = poses(target, 0, 4.6, v.yaw, active)
+        target = firehouse() ? crew.jobTarget('dig') : levelId === 'pond' ? sites.pond : sites.sandSource
+        options = poses(target, 0, 4.6, firehouse() ? crew.baseYaw.dig : v.yaw, active)
         break
       case 'bank':
       case 'load':
@@ -619,8 +670,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
         options = poses(target, 4.1, 1.5, v.yaw, active)
         break
       case 'tip':
-        target = sites.sandpit
-        options = poses(target, 0, -3.1, fleet.truck.yaw, active)
+        target = firehouse() ? crew.jobTarget('tip') : sites.sandpit
+        options = poses(target, 0, -3.1, firehouse() ? crew.baseYaw.tip : fleet.truck.yaw, active)
         // Pull forward as the bed comes down, leaving the pile in view.
         options.forEach((p) => {
           p.pullAway = [2.8, 1.8, 0.9].find((d) => straight(p, localPoint(p, 0, d), active)) || 0
@@ -628,12 +679,21 @@ export function createGame(events, initialLevelId = 'sandpit') {
         options.sort((a, b) => b.pullAway - a.pullAway)
         break
       case 'grade':
-        target = levelId === 'road' ? sites.road[stage] : sites.sandpit
-        options = poses(target, 0, 3.75, levelId === 'road' ? 0 : v.yaw, active).filter((p) => {
+        target = levelId === 'road' ? sites.road[stage] : firehouse() ? crew.jobTarget('grade') : sites.sandpit
+        options = poses(target, 0, 3.75, levelId === 'road' ? 0 : firehouse() ? crew.baseYaw.grade : v.yaw, active).filter((p) => {
           const end = localPoint(p, 0, 2.55)
           return straight(p, end, active)
         })
         break
+    }
+    // Fire Station offers only the headings that keep later jobs and the
+    // finish view clear, unless none of them can be reached right now.
+    if (firehouse()) {
+      const planner = createRoutePlanner(obstacles(active), v)
+      options = crew.filterPoses(job.action, options, (p) => {
+        const parking = approachTo(job, p)
+        return Boolean(parking) && (dist(v, parking) < 0.05 || planner.route(parking).length > 0)
+      })
     }
     return { target, options }
   }
@@ -658,8 +718,22 @@ export function createGame(events, initialLevelId = 'sandpit') {
     bestDistance = Infinity
     const job = level.jobs[stage]
     if (levelId === 'free' || !job || active !== job.type) return
+    if (firehouse() && job === load && makeWayTrips < 3 && truckBack()) {
+      makeWayTrips++
+      return
+    }
+    if (firehouse() && makeWayTrips < 3) {
+      const target = crew.jobTarget(job.action) ?? cargoTarget(job)
+      // Prefer a berth off the active machine's way; a big machine with no
+      // such berth may stop anywhere that keeps the remaining jobs clear.
+      if (clearWorksite(job, target, 0, { blocker: inJobZone, berth: berthClear }) ||
+          clearWorksite(job, target, 0, { blocker: inJobZone, berth: (parked, pose) => berthClear(parked, pose) })) {
+        makeWayTrips++
+        return
+      }
+    }
     const { target, options } = workOptions(job)
-    if ((job.type === 'forklift' || job.type === 'crane') && clearWorksite(job, target, 1.9)) return
+    if (!firehouse() && (job.type === 'forklift' || job.type === 'crane') && clearWorksite(job, target, 1.9)) return
     // Keep the parking ring still while the child drives, even if they turn around.
     const planner = createRoutePlanner(obstacles(active), fleet[active])
     let fallback
@@ -669,6 +743,16 @@ export function createGame(events, initialLevelId = 'sandpit') {
       fallback ??= { pose, target, parking }
       if (planner.route(parking).length) {
         station = { pose, target, parking }
+        return
+      }
+    }
+    // Fire Station: a machine parked across the way to the job drives aside.
+    if (firehouse() && fallback && makeWayTrips < 4) {
+      const path = lane(fleet[active], fallback.parking)
+      const across = (other) => inLane(other, path)
+      const aside = (parked, pose) => !inLane({ ...parked, ...pose }, path) && berthClear(parked, pose)
+      if (clearWorksite(job, fallback.parking, 0, { blocker: across, berth: aside })) {
+        makeWayTrips++
         return
       }
     }
@@ -720,22 +804,77 @@ export function createGame(events, initialLevelId = 'sandpit') {
     return previous !== guidance || wasVisible !== previewTime > 0 || wasReminding !== reminding
   }
 
-  function clearWorksite(job, target, clearance) {
+  // Drive a parked machine out of the way. By default anything within
+  // `clearance` of the target is in the way; a level can pass its own test
+  // and keep the berths out of the room later jobs need.
+  function clearWorksite(job, target, clearance, { blocker, berth: berthOk } = {}) {
     const blockers = Object.values(fleet)
-      .filter((other) => other.type !== active && dist(other, target) < clearance)
+      .filter((other) => other.type !== active && (blocker ? blocker(other, job) : dist(other, target) < clearance))
       .filter((other) => job.action !== 'load' || other.type !== 'truck')
       .sort((a, b) => dist(a, target) - dist(b, target))
     for (const parked of blockers) {
       const v = fleet[active]
       const outward = Math.atan2(target.x - v.x, target.z - v.z)
-      for (const berth of poses(target, 0, -6.2, outward, parked.type)) {
-        const path = route(parked, berth)
-        if (!path.length) continue
-        trip = { type: parked.type, path, pose: berth, retry: true, job, target }
-        return true
+      for (const radius of berthOk ? [6.2, 9, 12] : [6.2]) {
+        for (const berth of poses(target, 0, -radius, outward, parked.type)) {
+          if (berthOk && !berthOk(parked, berth, target)) continue
+          const path = route(parked, berth)
+          if (!path.length) continue
+          trip = { type: parked.type, path, pose: berth, retry: true, job, target }
+          return true
+        }
       }
     }
     return false
+  }
+
+  // The lane a machine drives along to reach its job, as wide as a cab with room.
+  function lane(from, to) {
+    const length = dist(from, to), yaw = Math.atan2(to.x - from.x, to.z - from.z)
+    return box((from.x + to.x) / 2, (from.z + to.z) / 2, Math.cos(yaw), Math.sin(yaw), 1.7, length / 2 + 1, -10, 10)
+  }
+  const inLane = (machine, path) => vehicleBodies(machine).some((b) => contact(b, path))
+  // Fire Station: a truck driven off before loading drives back to its
+  // loading spot beside the footing, so the excavator always has its truck.
+  function truckBack() {
+    const truck = fleet.truck, home = crew.homes.truck
+    if (dist(truck, home) < 0.3) return false
+    // Facing either way along the footing: the excavator can load from both sides.
+    for (const yaw of [home.yaw, home.yaw - Math.PI]) {
+      const pose = { ...home, yaw }
+      const path = route(truck, pose)
+      if (!path.length) continue
+      trip = { type: 'truck', path, pose, retry: true, job: load, target: home }
+      return true
+    }
+    // Something stands on the loading spot: it drives aside first.
+    const spot = vehicleBodies({ ...truck, ...home })
+    const onSpot = (other) => other.type !== 'truck' && vehicleBodies(other).some((b) => spot.some((r) => contact(b, grown(r, 0.3))))
+    return clearWorksite(load, home, 0, { blocker: onSpot, berth: (parked, pose) => !onSpot({ ...parked, ...pose }) && berthClear(parked, pose, home) })
+  }
+  const grown = (body, m) => ({ ...body, w: body.w + m, l: body.l + m, bound: body.bound + m })
+  function touchesPoses(bodies, list, margin) {
+    return list.some((pose) => {
+      const room = vehicleBodies(pose).map((b) => grown(b, margin))
+      return bodies.some((b) => room.some((r) => contact(b, r)))
+    })
+  }
+  // Fire Station: a machine is in the way if it stands on the ground the
+  // remaining jobs need, or on the current job's offered poses.
+  function inJobZone(other, job) {
+    if (walker && other === walker) return false
+    const bodies = vehicleBodies(other)
+    if (crew.zoneRects(stage).some((r) => bodies.some((b) => contact(b, crew.rectBody(r))))) return true
+    return touchesPoses(bodies, crew.candidatePoses(job.action), 0.3)
+  }
+  function berthClear(parked, pose, target) {
+    // Never park a machine across the active machine's way to the job.
+    if (target && inLane({ ...parked, ...pose }, lane(fleet[active], target))) return false
+    const bodies = vehicleBodies({ ...parked, ...pose })
+    for (let later = stage; later < level.jobs.length; later++) {
+      if (crew.zoneRects(later).some((r) => bodies.some((b) => contact(b, crew.rectBody(r))))) return false
+    }
+    return !touchesPoses(bodies, crew.laterPoses(stage), 0.3)
   }
 
   function useFreeTool(tool) {
@@ -793,6 +932,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const path = station.parking === station.pose ? [station.entry] : [station.entry, station.pose]
     trip = { type: active, path, ...station, job: level.jobs[stage] }
     guidance = null
+    if (lookUntil) endLook()
     notify()
   }
 
@@ -802,8 +942,18 @@ export function createGame(events, initialLevelId = 'sandpit') {
     trip = work = null
     walker = null
     stick = { x: 0, z: 0 }
+    makeWayTrips = blockedTrips = 0
+    parkAll(vehicles)
+    fleet.excavator.bucketLift = 0
+    interactions?.resetProps({ keepToys: true })
+    resultFocus = null
+    if (!free) beginTask()
+    notify()
+  }
+  // Puts machines back on their parking spots, or the nearest free ground.
+  function parkAll(types) {
     // A player may have dug up a parking space or left cargo on it.
-    const parked = []
+    const parked = vehicles.filter((type) => !types.includes(type)).map((type) => fleet[type])
     function available(pose, type) {
       if (sand && Math.abs(sand.heightAt(pose.x, pose.z)) > 0.2) return false
       return !obstruction(obstacles(type, parked), { ...fleet[type], ...pose })
@@ -821,14 +971,37 @@ export function createGame(events, initialLevelId = 'sandpit') {
       }
       return home
     }
-    for (const type of vehicles) {
+    for (const type of types) {
       Object.assign(fleet[type], findBerth(type), { speed: 0 })
       parked.push(fleet[type])
     }
-    fleet.excavator.bucketLift = 0
-    interactions?.resetProps({ keepToys: true })
-    resultFocus = null
-    if (!free) beginTask()
+  }
+  // Fire Station's last resort: if the active machine has had no reachable
+  // ring for a few seconds, the idle machines go back to their parking spots.
+  // Trips that stopped on their first steps; the planner may still call the ring reachable.
+  let stuckFor = 0, stuckCheck = 0
+  function watchStuck(dt) {
+    // Driving with no way to the ring, or tapping a Work button whose trip keeps stalling.
+    const waiting = guidance === 'drive' || (guidance === 'ready' && blockedTrips >= 2)
+    if (!firehouse() || work || trip || show || walker || paused || !waiting) {
+      stuckFor = stuckCheck = 0
+      return
+    }
+    stuckCheck += dt
+    if (stuckCheck < 0.5) return
+    stuckCheck = 0
+    const v = fleet[active]
+    // Near the ring, a tap lines the machine up; farther away it needs a route.
+    const reachable = station && blockedTrips < 2 && (dist(v, station.parking) <= parkingRadius ||
+      createRoutePlanner(obstacles(active), v).route(station.parking).length > 0)
+    stuckFor = reachable ? 0 : stuckFor + 0.5
+    if (reachable) stuckStrikes = 0
+    if (stuckFor < 4) return
+    stuckFor = blockedTrips = makeWayTrips = 0
+    // First the idle machines go home; if that was not enough, the active one too.
+    parkAll(stuckStrikes++ ? [active] : vehicles.filter((type) => type !== active))
+    planStation()
+    updateGuidance(0)
     notify()
   }
 
@@ -885,6 +1058,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (walker) return walkTo({ x, z })
     if (outing?.done || outing?.shot || outing?.hold) return
     if (paused || work || (levelId !== 'free' && trip?.job)) return
+    if (lookUntil) endLook()
     const v = fleet[active]
     const atRing = !outing && station && dist(station.parking, { x, z }) < 0.01
     const target = { x, z, yaw: yaw ?? (atRing ? station.parking.yaw : undefined) }
@@ -904,7 +1078,17 @@ export function createGame(events, initialLevelId = 'sandpit') {
       planStation()
       updateGuidance(0)
       notify()
+    } else if (atRing && firehouse() && makeWayTrips < 4 && !trip) {
+      // Fire Station: no room to turn onto the ring; a machine close by drives aside.
+      const ring = station.parking
+      const near = (other) => dist(other, ring) < 5.5
+      if (clearWorksite(level.jobs[stage], ring, 0, { blocker: near, berth: (parked, pose) => !near({ ...parked, ...pose }) && berthClear(parked, pose) })) {
+        makeWayTrips++
+        notify()
+      }
     }
+    // A tap on the ring that goes nowhere counts toward the stuck watchdog.
+    if (atRing && firehouse() && !trip) blockedTrips++
     return false
   }
 
@@ -919,7 +1103,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     // Keep a finished machine where the player left it until another cab
     // needs the same pitch or lane. Only return an untouched finisher and
     // only if its own bay is still clear.
-    if (lastOuting?.finisher && ['free', 'road', 'depot'].includes(levelId)) {
+    if (lastOuting?.finisher && ['free', 'road', 'depot', 'firehouse'].includes(levelId)) {
       const finish = lastOuting.finisher
       const previous = fleet[finish.type]
       const bay = parkingSpots[finish.type]
@@ -1028,7 +1212,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
   function applyWork() {
     const action = work.job.action
     if (action === 'dig') {
-      if (!free) {
+      // Fire Station's footing is plain dug sand behind its formwork.
+      if (!free && !firehouse()) {
         let hole = holes.find(h => dist(h, work.target) < 0.5)
         if (!hole) {
           hole = { ...work.target, depth: 0 }
@@ -1066,6 +1251,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
       cycles++
       if (levelId === 'road') notify()
     }
+    // Each Fire Station part appears at the moment of contact.
+    if (firehouse()) notify()
     events.contact?.(action, work.target)
   }
 
@@ -1083,7 +1270,22 @@ export function createGame(events, initialLevelId = 'sandpit') {
   function update(dt) {
     const v = fleet[active]
     const { x, z, yaw } = v
+    if (firehouse()) {
+      levelClock += dt
+      if (lookUntil && levelClock >= lookUntil) endLook()
+      if (show && levelClock >= show) {
+        show = 0
+        notify()
+      }
+      if (levelingLeft > 0) {
+        const step = Math.min(dt, levelingLeft)
+        sand.level(crew.driveway, step / levelingLeft)
+        levelingLeft -= step
+        events.sand?.(sand)
+      }
+    }
     advance(dt)
+    watchStuck(dt)
     const soilMoved = sand?.tick(dt)
     if (soilMoved) events.sand?.(sand)
     const movingBodies = []
@@ -1187,7 +1389,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
         const pass = Math.min(1, work.progress / (work.job.retreat ? 0.53 : 1))
         const step = Math.floor(pass * pass * (3 - 2 * pass) * bladeSteps)
         if (step > work.soilStep) {
-          sand.grade(work.target, work.pose.yaw, work.soilStep, step, work.bladeHeight)
+          ;(firehouse() ? sand.spread : sand.grade)(work.target, work.pose.yaw, work.soilStep, step, work.bladeHeight)
           work.soilStep = step
           events.sand?.(sand, work.target)
         }
@@ -1206,8 +1408,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
         }
         if (!free) {
           stage++
+          makeWayTrips = blockedTrips = stuckStrikes = 0
+          if (firehouse()) stageFinished()
           if (stage === level.jobs.length) {
-            resultFocus = level.focus
+            resultFocus = firehouse() ? finishFocus() : level.focus
             events.finish?.(levelId)
           }
           beginTask()
@@ -1259,11 +1463,14 @@ export function createGame(events, initialLevelId = 'sandpit') {
       const docking = trip.job === pickup && !trip.retry ? trip.item ?? cargoItem(active) : undefined
       const site = obstacles(moving.type)
       const clear = to?.pivot ? !obstruction(site, next, moving) : clearSweep(site, moving, next, docking)
-      if (clear) Object.assign(moving, next)
-      else {
+      if (clear) {
+        Object.assign(moving, next)
+        if (moving === fleet[active]) blockedTrips = stuckStrikes = 0
+      } else {
         // A newly occupied route should never leave the Work button locked.
         moving.speed = 0
         trip = null
+        if (firehouse()) blockedTrips++
         if (outing) {
           outing.guided = false
           outing.blocked = true
@@ -1286,6 +1493,65 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (turn || v.speed) drive(obstacles(active), v, turn, dt)
   }
 
+  // Fire Station's moments at the end of a job, all on the level clock.
+  function stageFinished() {
+    if (stage === 4) {
+      // The driveway is packed flat and the mixer pours the slab.
+      levelingLeft = 0.8
+      crewTimes.pourAt = levelClock
+      resultFocus = crew.padFocus
+      lookUntil = levelClock + 1.8
+    } else if (stage === 6) {
+      const bricks = cargo.find(item => item.kind === 'bricks')
+      if (bricks) bricks.consumed = true
+      crewTimes.wallsAt = levelClock
+      events.cargo?.(cargo)
+      // Nobody stands where the walls rise.
+      parkOff([crew.footprint])
+      if (walker && crew.onSlab(walker.x, walker.z, 0.5)) {
+        walker.x = crew.pad.x
+        walker.z = crew.footprint.minZ - 1.2
+        walker.target = null
+      }
+    } else if (stage === level.jobs.length) {
+      show = levelClock + 5
+      crewTimes.finaleAt = levelClock
+      // The engine's way out of the door stays clear.
+      parkOff([crew.footprint, { ...crew.apron, minZ: crew.apron.minZ - 1.5 }])
+      for (const machine of machines) machine.beaconOn = true
+    }
+  }
+  // Any machine left standing in these rectangles goes back to its parking spot.
+  function parkOff(rects) {
+    const zones = rects.map(r => crew.rectBody(r))
+    const types = vehicles.filter(type => vehicleBodies(fleet[type]).some(b => zones.some(z => contact(b, z))))
+    if (types.length) parkAll(types)
+  }
+  function endLook() {
+    lookUntil = 0
+    if (resultFocus === crew.padFocus) resultFocus = null
+    notify()
+  }
+  // Face the door from the south, or 30° to either side if a machine stands
+  // in the line of sight.
+  function finishFocus() {
+    const bodies = machines.flatMap(m => vehicleBodies(m))
+    const target = crew.doorFocus
+    const candidates = [0, 0.52, -0.52]
+    const clear = (heading) => {
+      for (let d = 1.5; d <= 10; d += 0.5) {
+        const x = target.x - Math.sin(heading) * d, z = target.z - Math.cos(heading) * d
+        if (bodies.some(b => circleContact(x, z, 1, b))) return false
+      }
+      return true
+    }
+    const heading = candidates.find(clear)
+    return heading === undefined ? { ...target, heading: 0, pitch: 0.62 } : { ...target, heading }
+  }
+  function crewClock() {
+    return { clock: levelClock, ...crewTimes }
+  }
+
   function marker() {
     if (outing) {
       if (outing.done || outing.ready || outing.hold || outing.shot) return null
@@ -1297,17 +1563,20 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
 
   function onSand(x, z) {
+    if (firehouse() && (!crew.inYard(x, z) || (stage >= 4 && crew.onSlab(x, z)))) return false
     if (sand) return Math.abs(sand.heightAt(x, z)) < 0.015
     return holes.every((h) => Math.hypot(h.x - x, h.z - z) > 2.12)
   }
 
   startLevel(Object.hasOwn(levels, initialLevelId) ? initialLevelId : 'sandpit')
+  // During the Fire Station finale the crew celebrates on its own.
+  const locked = (fn, fallback) => (...args) => (firehouse() && show ? fallback : fn(...args))
   return {
     fleet,
     get levelId() { return levelId },
     startLevel,
-    resetVehicles,
-    startOuting,
+    resetVehicles: locked(resetVehicles),
+    startOuting: locked(startOuting, null),
     endOuting,
     get outing() { return outing },
     get outingScene() { return outing || lastOuting },
@@ -1315,17 +1584,18 @@ export function createGame(events, initialLevelId = 'sandpit') {
     resetWorld: () => startLevel(levelId),
     getState,
     tick,
-    action,
-    select,
-    steering,
+    action: locked(action),
+    select: locked(select),
+    steering: locked(steering),
     setPaused,
     toggleBeacon,
     honk,
     interactLandmark,
-    goTo,
-    hopOff,
-    hopOn,
-    walkTo,
+    goTo: locked(goTo),
+    hopOff: locked(hopOff),
+    hopOn: locked(hopOn),
+    walkTo: locked(walkTo),
+    crew: crewClock,
     get walker() {
       return walker
     },

@@ -1,5 +1,6 @@
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import { sites } from './game.js'
+import { yard } from './crew-site.js'
 
 // Draw in world coordinates so the paving, loading bays and dirt trails meet the job sites.
 export function paintLevelGround(id, uvSize) {
@@ -181,6 +182,42 @@ export function paintLevelGround(id, uvSize) {
       ctx.fillText(x < 0 ? '09' : '27', 0, 0.7)
       ctx.restore()
     }
+  } else if (id === 'firehouse') {
+    rect('#a3a96a', -90, -90, size, size)
+    for (let i = 0; i < 1500; i++) {
+      const tint = ['#d9823a', '#c8573a', '#e7b04a', '#b39a57'][i % 4]
+      oval(tint, random() * 172 - 86, random() * 172 - 86, 0.1 + random() * 0.26, 0.07 + random() * 0.1, random() * 3)
+    }
+    // Village green, the hill lawn and the duck pond beside the drill baskets.
+    oval('#98ab66', -8, 32, 16, 6.8)
+    oval('#a6b672', -8, 32, 13, 5.2)
+    oval('#8e9e5c', -40, 26, 12, 9.5, 0.3)
+    oval('#9bad67', -40, 26, 8.5, 6.5, 0.3)
+    for (const [scale, color] of [[1.12, '#b9a678'], [1.05, '#7f9a66'], [1, '#6fb2ae'], [0.78, '#62a8a5']]) {
+      oval(color, 11, 39.5, 6.5 * scale, 2.9 * scale, 0.05)
+    }
+    oval('#9ad8d1', 9.6, 39, 2.2, 0.6, 0.1)
+    // Warm tarmac streets with pale curbs and a dashed centre line.
+    const streets = [
+      [[14, -13], [14, 25]],
+      [[-16, 25], [30, 25]],
+      [[-16, 18], [-16, 25]],
+      [[2, 18], [2, 25]],
+      [[8, 2], [14, 2]],
+    ]
+    for (const line of streets) path('#ddd2bd', 7.2, line)
+    for (const line of streets) path('#7f7a73', 6.2, line)
+    for (let z = -11; z < 16; z += 3) rect('#f1d38b', 13.93, z, 0.14, 1.5)
+    for (let x = -12; x < 29; x += 3) if (Math.abs(x - 14) > 4) rect('#f1d38b', x, 24.93, 1.5, 0.14)
+    for (let x = 11.4; x < 16.8; x += 0.9) rect('#f2e7d0', x, 17.6, 0.45, 2)
+    // The construction yard is packed earth, edged with a gravel strip.
+    const { minX, maxX, minZ, maxZ } = yard
+    cover.fillRect(minX, minZ, maxX - minX, maxZ - minZ)
+    rect('#a99173', minX - 0.6, minZ - 0.6, maxX - minX + 1.2, maxZ - minZ + 1.2)
+    rect('#b99b74', minX, minZ, maxX - minX, maxZ - minZ)
+    for (let i = 0; i < 260; i++) {
+      oval(i % 2 ? '#a88a66' : '#c7ab83', minX + random() * (maxX - minX), minZ + random() * (maxZ - minZ), 0.2 + random() * 0.9, 0.1 + random() * 0.4, random() * 3)
+    }
   } else {
     rect('#91a184', -90, -90, size, size)
     const { destination } = sites.bridge
@@ -227,6 +264,7 @@ export function paintLevelGround(id, uvSize) {
     road: ['M-15 -8 Q-9 -6 -5 -5 L-5 -2', 'M8 13 Q2 9 -3 9'],
     depot: ['M-13 9 Q-6 7 -6 3 Q-6 -4 1 -4 L12 -4'],
     bridge: ['M-21 -10 Q-14 -7 -10 -3 T-2 3.7 L10 3.7 Q17 4 22 12'],
+    firehouse: ['M5.5 5.5 Q0 4 -3 3 T-9 2', 'M0.5 15 Q-1 12 -4 10 T-7 8', 'M-18.5 14 Q-15 11 -12 9', 'M-1 1 Q4 -2 9 2'],
   }
   ctx.lineCap = 'round'
   for (const route of routes[id]) {

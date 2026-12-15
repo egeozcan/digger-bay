@@ -296,6 +296,23 @@ export function createSound() {
         metal(name === 'bell' ? 1260 : 513, 0, 0.135)
         tone(name === 'bell' ? 940 : 323, name === 'bell' ? 939 : 305, 0.035, 0.82, 0.09)
         break
+      case 'siren':
+        // Two-tone wail, three cycles.
+        for (let i = 0; i < 3; i++) {
+          tone(660, 880, i * 0.47, 0.23, 0.07, 'triangle', 0.02)
+          tone(880, 660, i * 0.47 + 0.23, 0.23, 0.07, 'triangle', 0.02)
+        }
+        break
+      case 'spray':
+      case 'hiss':
+        brush(2400, 1500, 0, 0.5, 0.16, 0.02)
+        if (name === 'spray') brush(900, 500, 0.05, 0.3, 0.08, 0.01)
+        break
+      case 'pour':
+        // The mixer's drum rumbles and the chute hisses.
+        tone(70, 62, 0, 0.8, 0.08, 'sawtooth', 0.05, 0.4)
+        brush(700, 420, 0.1, 0.7, 0.1, 0.05)
+        break
       case 'splash':
         brush(1650, 520, 0, 0.28, 0.18, 0.012)
         tone(340, 620, 0.02, 0.11, 0.065, 'sine', 0.008)
