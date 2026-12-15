@@ -6,8 +6,8 @@
 //
 // Playwright is not a dependency of the game. Point PW at any playwright-core
 // install (and CHROME at a Chromium binary if Playwright has none of its own).
-// Exits non-zero if the level is not finished within 300 s, if 60 s pass with
-// no progress, or if the page logs an error.
+// Exits non-zero if the level is not finished within 300 s (--limit), if 60 s
+// (--stall) pass with no progress, or if the page logs an error.
 import { mkdirSync } from 'node:fs'
 
 const args = process.argv.slice(2)
@@ -19,6 +19,9 @@ const level = option('level', 'firehouse')
 const url = option('url', 'http://localhost:5173/')
 const shots = option('shots', null)
 const misbehave = args.includes('--misbehave')
+// Software rendering can run far below real time: allow more with --limit.
+const limit = Number(option('limit', 300))
+const stall = Number(option('stall', 60))
 
 let chromium
 try {
@@ -60,7 +63,7 @@ const read = () => page.evaluate(() => {
   }
 })
 
-while (seconds() < 300) {
+while (seconds() < limit) {
   const state = await read()
   if (state.step !== step) {
     step = state.step
@@ -87,7 +90,7 @@ while (seconds() < 300) {
     }
     break
   }
-  if (Date.now() - lastProgress > 60000) break
+  if (Date.now() - lastProgress > stall * 1000) break
   if (misbehave && seconds() - lastMischief > 3) {
     lastMischief = seconds()
     const roll = Math.random()
