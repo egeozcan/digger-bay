@@ -44,6 +44,20 @@ const levelArt = {
     '<path d="M3 43q7-4 15 0t15 0 15 0q7-3 13-1v6q-8 6-16 3-7-2-15 1t-17-1l-10 1Z" fill="#64c3c6" stroke="none"/><path d="M10 47q4-1 7 0m18 2q4-2 8-1" stroke="#c6f0e2" stroke-width="2"/><g stroke-width="2"><path fill="#b9bb9e" stroke="#879180" d="M6 32h8v13l-9-1Zm44 0h8l1 11-9 1Z"/><path fill="#f3ae64" stroke="#a95e3b" d="M4 31h56v5H4Z"/><path d="M7 30 18 14h28l11 16M17 29l1-15 14 16 14-16 1 16" stroke="#a94e37" stroke-width="4"/><path d="m7 29 11-15h28l11 15m-38-1V16l13 13 13-13v12" stroke="#e78352" stroke-width="2.4"/></g>',
     '0 0 64 58',
   ),
+  // The Fire Station card grows with the building: stakes, slab, walls, roof.
+  firehouse: (stage = 0) => {
+    const ground = '<ellipse cx="32" cy="51" rx="28" ry="5" fill="#d9bf8f" stroke="none"/>'
+    const stakes = '<g stroke="#a7743f" stroke-width="2.4"><path d="M12 50V40m40 10V40"/></g><path d="M12 42h40" stroke="#f07c2c" stroke-width="1.8"/><path d="M16 50h32" stroke="#f07c2c" stroke-width="1.4" stroke-dasharray="3 2"/>'
+    const slab = '<path fill="#cfd1cc" stroke="#9a9d97" stroke-width="2" d="M10 44h44v6H10Z"/>'
+    const walls = '<path fill="#e1b25c" stroke="#a87730" stroke-width="2" d="M13 44V24h38v20Z"/><path d="M17 30h6m4 0h6m4 0h6m-20 5h6m10 0h6" stroke="#c48b3a" stroke-width="1.6"/><path fill="#c4513d" stroke="#8f3328" stroke-width="2" d="M25 44V31h14v13Z"/><path d="M25 35h14m-14 4h14" stroke="#e57a5e" stroke-width="1.4"/>'
+    const roof = '<path fill="#c4513d" stroke="#8f3328" stroke-width="2.2" d="M9 25 20 13h24l11 12Z"/><path fill="#fff0d0" stroke="#b39463" stroke-width="1.6" d="M29 13V7h6v6"/><path fill="#c4513d" stroke="#8f3328" stroke-width="1.6" d="m28 7 4-4 4 4Z"/><circle cx="32" cy="10.5" r="1.6" fill="#f3bd56" stroke="none"/>'
+    const parts = [ground]
+    if (stage < 4) parts.push(stakes)
+    if (stage >= 4) parts.push(slab)
+    if (stage >= 6) parts.push(walls)
+    if (stage >= 8) parts.push(roof)
+    return icon(parts.join(''), '0 0 64 58')
+  },
   free: icon(
     '<ellipse cx="32" cy="49" rx="26" ry="5.5" stroke="none" fill="#d3bd96"/><g stroke-width="1.8"><path d="m9 32 10-5 11 5v15l-11 5-10-6Z" fill="#69b7ab" stroke="#438d81"/><path d="m9 32 10 5 11-5m-11 5v15" stroke="#438d81"/><path d="m25 33 12-6 13 6v14l-13 6-12-6Z" fill="#ef9867" stroke="#b96c4b"/><path d="m25 33 12 6 13-6m-13 6v14" stroke="#b96c4b"/><path d="m24 17 10-5 11 5v13l-11 5-10-5Z" fill="#ffcc5e" stroke="#c2933a"/><path d="m24 17 10 5 11-5m-11 5v13" stroke="#c2933a"/></g><path d="m52 15 .5-4m3 7 4-1m-8 5-1 2" stroke="#db9b47" stroke-width="2" />',
     '0 0 64 58',
@@ -285,11 +299,12 @@ export function createHUD({ onAction, onWalk, onSelect, menu, onHorn, onBeacon, 
     state = { ...old, ...next }
     const { active, action, job, step, total, paused, busy, suggested, levelId, complete,
       nextLevelId, guidance, drivingToRing, outing } = state
-    if (levelId !== old.levelId || complete !== old.complete) {
+    if (levelId !== old.levelId || complete !== old.complete || (levelId === 'firehouse' && state.stage !== old.stage)) {
       const card = find('job-card')
       card.classList.toggle('project-complete', complete)
       jobProgress.hidden = !total
-      find('project-art').innerHTML = levelArt[levelId]
+      const art = levelArt[levelId]
+      find('project-art').innerHTML = typeof art === 'function' ? art(state.stage) : art
       if (complete && !old.complete) celebrate()
     }
     if (job !== old.job || levelId !== old.levelId) {
@@ -301,10 +316,14 @@ export function createHUD({ onAction, onWalk, onSelect, menu, onHorn, onBeacon, 
     const driving = guidance === 'drive'
     const drivingNow = driving && drivingToRing
     if (!outing && action && (action !== old.action || guidance !== old.guidance || state.boardType !== old.boardType ||
-        old.outing || suggested !== old.suggested || nextLevelId !== old.nextLevelId)) {
+        old.outing || suggested !== old.suggested || nextLevelId !== old.nextLevelId || busy !== old.busy)) {
       let name = actionNames[action]
       let art = icons[action]
-      if (choosing) {
+      if (complete && busy) {
+        // The finale plays on its own; the button rings the station bell.
+        name = 'Ring the bell'
+        art = icons.bell
+      } else if (choosing) {
         name = 'Choose the ' + machines.find(m => m.id === suggested).name.toLowerCase()
         art = `<img alt="" src="${portrait(suggested)}">`
       } else if (driving) {
@@ -332,9 +351,9 @@ export function createHUD({ onAction, onWalk, onSelect, menu, onHorn, onBeacon, 
       button.setAttribute('aria-pressed', String(active === id))
       button.classList.toggle('suggested', choosing && suggested === id)
     }
-    const showWorkHint = driving || guidance === 'ready' || complete
+    const showWorkHint = driving || guidance === 'ready' || (complete && !busy)
     const target = choosing ? find('suggested') : showWorkHint ? workButton : null
-    if (!target || paused || outing || drivingNow) hand.remove()
+    if (!target || paused || outing || drivingNow || state.look) hand.remove()
     else if (hand.parentNode !== target) target.append(hand)
 
     preview.hidden = !state.preview || Boolean(outing)
@@ -343,7 +362,7 @@ export function createHUD({ onAction, onWalk, onSelect, menu, onHorn, onBeacon, 
       const url = new URL(`./previews/${film}.webp`, import.meta.url)
       find('preview-film').style.backgroundImage = `url("${url.href}")`
     }
-    workButton.disabled = drivingNow || !(state.canAct || choosing || driving)
+    workButton.disabled = drivingNow || !(state.canAct || choosing || driving || (complete && busy))
     if (state.onFoot !== old.onFoot || state.canHop !== old.canHop) {
       walk.setAttribute('aria-pressed', String(Boolean(state.onFoot)))
       const label = state.onFoot ? 'Go back to the machine' : 'Hop off and walk'
@@ -358,7 +377,7 @@ export function createHUD({ onAction, onWalk, onSelect, menu, onHorn, onBeacon, 
       beacon.title = state.beaconOn ? 'Turn beacon off' : 'Turn beacon on'
     }
     workButton.classList.toggle('working', busy || drivingNow)
-    workButton.classList.toggle('ready', guidance === 'ready' || complete)
+    workButton.classList.toggle('ready', guidance === 'ready' || (complete && !busy))
     if (paused || guidance !== 'drive') arrow.hidden = true
     if (state.explorerItems) explorerItems = state.explorerItems
     if (levelId !== old.levelId) setExplorerOpen(false)

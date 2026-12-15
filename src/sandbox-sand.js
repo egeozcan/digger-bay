@@ -13,6 +13,7 @@ const neighbours = [
   [-1, -1], [1, -1], [-1, 1], [1, 1],
 ].map(([x, z]) => ({ x, z, offset: z * columns + x, run: spacing * Math.hypot(x, z) }))
 export const pitFloor = -1.68
+const clamp01 = n => Math.max(0, Math.min(1, n))
 const smooth = n => {
   const t = Math.min(1, Math.max(0, n))
   return t * t * (3 - 2 * t)
@@ -234,30 +235,84 @@ export function createSandboxSand({ stockpiles = true } = {}) {
     }
   }
 
+  // One blade stride: cut everything above the blade and report where it goes.
+  function bladeStep(point, s, c, stride, step, bladeHeight) {
+    const reach = -1.35 + (step + 1) * stride
+    const blade = { x: point.x + reach * s, z: point.z + reach * c }
+    const pushed = []
+    visit(blade, 1.8, (i, dx, dz) => {
+      const across = c * dx - s * dz, along = s * dx + c * dz
+      if (along < -stride - 0.18 || along > 0.19) return
+      const edge = smooth((1.62 - Math.abs(across)) / 0.28)
+      if (!edge) return
+      worked[i] = Math.max(worked[i], 0.8 * edge)
+      markChanged(i)
+      const removed = Math.max(0, heights[i] - bladeHeight) * edge
+      if (!removed) return
+      heights[i] -= removed
+      bed[i] = Math.min(bed[i], heights[i])
+      wake(i % columns, Math.floor(i / columns))
+      // Push along the blade's travel, allowing a little spill at either corner.
+      const side = across * (1 + 0.09 * (Math.abs(across) / 1.62) ** 2)
+      pushed.push({ x: blade.x + c * side + s * 0.56, z: blade.z - s * side + c * 0.56, volume: removed * cellArea })
+    })
+    return { blade, pushed }
+  }
+
   function grade(point, yaw, from = 0, to = bladeSteps, bladeHeight = 0) {
     const s = Math.sin(yaw), c = Math.cos(yaw)
     const stride = 2.55 / bladeSteps
     for (let step = from; step < to; step++) {
-      const reach = -1.35 + (step + 1) * stride
-      const blade = { x: point.x + reach * s, z: point.z + reach * c }
-      const pushed = []
+      const { pushed } = bladeStep(point, s, c, stride, step, bladeHeight)
+      for (const soil of pushed) pile(soil, soil.volume, 0.36)
+    }
+  }
+
+  // Like grade, but the blade carries what it cuts and lays an even share of
+  // it in the band it has just cleared, so a heap becomes a flat layer
+  // instead of a ridge in front of the blade.
+  let carried = 0
+  function spread(point, yaw, from = 0, to = bladeSteps, bladeHeight = 0) {
+    const s = Math.sin(yaw), c = Math.cos(yaw)
+    const stride = 2.55 / bladeSteps
+    if (from === 0) carried = 0
+    for (let step = from; step < to; step++) {
+      const { blade, pushed } = bladeStep(point, s, c, stride, step, bladeHeight)
+      for (const soil of pushed) carried += soil.volume
+      const share = step === bladeSteps - 1 ? carried : carried / (bladeSteps - step)
+      const band = []
       visit(blade, 1.8, (i, dx, dz) => {
         const across = c * dx - s * dz, along = s * dx + c * dz
-        if (along < -stride - 0.18 || along > 0.19) return
-        const edge = smooth((1.62 - Math.abs(across)) / 0.28)
-        if (!edge) return
-        worked[i] = Math.max(worked[i], 0.8 * edge)
-        markChanged(i)
-        const removed = Math.max(0, heights[i] - bladeHeight) * edge
-        if (!removed) return
-        heights[i] -= removed
-        bed[i] = Math.min(bed[i], heights[i])
-        wake(i % columns, Math.floor(i / columns))
-        // Push along the blade's travel, allowing a little spill at either corner.
-        const side = across * (1 + 0.09 * (Math.abs(across) / 1.62) ** 2)
-        pushed.push({ x: blade.x + c * side + s * 0.56, z: blade.z - s * side + c * 0.56, volume: removed * cellArea })
+        if (along < -stride - 0.18 || along > -0.18 || Math.abs(across) > 1.55) return
+        band.push(i)
       })
-      for (const soil of pushed) pile(soil, soil.volume, 0.36)
+      if (!band.length || !share) continue
+      for (const i of band) {
+        heights[i] += share / (band.length * cellArea)
+        markChanged(i)
+        wake(i % columns, Math.floor(i / columns))
+      }
+      carried -= share
+    }
+  }
+
+  // Move every cell inside the rectangles a fraction of the way to their
+  // mean height. Repeated calls pack loose soil flat without losing any.
+  function level(rects, amount = 1) {
+    const cells = []
+    for (let row = 1; row < rows - 1; row++) {
+      for (let col = 1; col < columns - 1; col++) {
+        const x = minX + col * spacing, z = minZ + row * spacing
+        if (rects.some(r => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ)) cells.push(row * columns + col)
+      }
+    }
+    if (!cells.length) return
+    const mean = cells.reduce((sum, i) => sum + heights[i], 0) / cells.length
+    const t = clamp01(amount)
+    for (const i of cells) {
+      heights[i] += (mean - heights[i]) * t
+      bed[i] = Math.min(bed[i], heights[i])
+      markChanged(i)
     }
   }
 
@@ -277,5 +332,5 @@ export function createSandboxSand({ stockpiles = true } = {}) {
     pile({ x: 7.5, z: 6.4 }, 2.4, 1.3)
     while (active) settleStep()
   }
-  return { heights, worked, columns, rows, dig, pile, grade, discharge, grains, tick, heightAt, takeChanges }
+  return { heights, worked, columns, rows, dig, pile, grade, spread, level, discharge, grains, tick, heightAt, takeChanges }
 }

@@ -360,17 +360,22 @@ test('every project previews its jobs and requires the player to choose and driv
     ['pond', ['dig', 'bank'], 'road'],
     ['road', ['grade', 'grade', 'grade'], 'depot'],
     ['depot', ['pickup', 'place', 'pickup', 'place'], 'bridge'],
-    ['bridge', ['hoist', 'install'], 'free'],
+    ['bridge', ['hoist', 'install'], 'firehouse'],
+    ['firehouse', ['dig', 'load', 'tip', 'grade', 'pickup', 'place', 'hoist', 'install'], 'free'],
   ]) {
     assert.equal(game.getState().levelId, id)
     jobs.length = 0
     for (const action of actions) {
+      // The Fire Station's pour shot and make-way trips may still be running.
+      for (let frame = 0; frame < 600 && game.getState().busy; frame++) game.tick(1 / 60)
       assert.equal(game.getState().action, action)
       assert.equal(game.getState().preview, true)
       game.select(game.getState().suggested)
-      assert.equal(game.getState().guidance, 'drive')
-      game.action()
-      assert.equal(game.getState().busy, false)
+      if (id !== 'firehouse') {
+        assert.equal(game.getState().guidance, 'drive')
+        game.action()
+        assert.equal(game.getState().busy, false)
+      }
       finishStep(game)
     }
     assert.deepEqual(
@@ -387,7 +392,8 @@ test('every project previews its jobs and requires the player to choose and driv
         jobs.map((entry) => entry.spot),
         sites.road,
       )
-    for (let frame = 0; frame < 180; frame++) game.tick(1 / 60)
+    // The Fire Station's finale holds the crew for 5 s before Next.
+    for (let frame = 0; frame < (id === 'firehouse' ? 360 : 180); frame++) game.tick(1 / 60)
     assert.equal(game.getState().complete, true)
     assert.equal(game.marker(), null)
     assert.ok(game.resultFocus)
@@ -402,7 +408,7 @@ test('every project previews its jobs and requires the player to choose and driv
     assert.equal(game.getState().levelId, next)
     assert.equal(game.getState().stage, 0)
   }
-  assert.deepEqual(completed, ['sandpit', 'pond', 'road', 'depot', 'bridge'])
+  assert.deepEqual(completed, ['sandpit', 'pond', 'road', 'depot', 'bridge', 'firehouse'])
 })
 
 test('pallets and the bridge change hands once, stay aboard between turns, and reset on replay', () => {

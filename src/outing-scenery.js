@@ -47,7 +47,7 @@ export function createOutingScenery(id) {
     face.rotation.y = yaw
     root.add(face)
   }
-  const builders = { sandpit: pierBell, pond: nestingGround, road: sprint, depot: apron, bridge: skyhook, free: pitch }
+  const builders = { sandpit: pierBell, pond: nestingGround, road: sprint, depot: apron, bridge: skyhook, firehouse: fireDrill, free: pitch }
   const update = builders[id](prop, sign, outings[id].stops)
   // Large ground meshes remain ordinary tap-to-drive surfaces.
   const touchables = root.children.filter(node =>
@@ -544,6 +544,68 @@ function skyhook(prop, sign) {
     star.rotation.y = Math.PI + Math.sin(t * 2.4) * 0.45
     star.visible = star.visible && !run?.hold
   }
+}
+
+function fireDrill(prop, sign, stops) {
+  const iron = metal('#4d5457')
+  const fires = stops.map(({ basket: b }, i) => {
+    prop('Fire basket', b.x, b.z, ({ tube, hoop, beam, box }) => {
+      for (let k = 0; k < 3; k++) {
+        const a = k * tau / 3
+        beam(iron, [0.62 * Math.cos(a), 0, 0.62 * Math.sin(a)], [0.42 * Math.cos(a), 0.62, 0.42 * Math.sin(a)], 0.05)
+      }
+      tube(iron, 0, 0.78, 0, 0.62, 0.38, 0.36, 0, 0, 0, 14)
+      hoop(iron, 0, 0.96, 0, 0.62, 0.05, Math.PI / 2)
+      for (let k = 0; k < 8; k++) {
+        const a = k * tau / 8
+        box(iron, 0.62 * Math.cos(a), 1.12, 0.62 * Math.sin(a), 0.05, 0.32, 0.05)
+      }
+      hoop(iron, 0, 1.28, 0, 0.62, 0.035, Math.PI / 2)
+      for (const yaw of [0.3, 1.9]) box(timber('#3b2f2a'), 0, 1.0, 0, 0.95, 0.16, 0.18, 0, yaw)
+    }, i * 0.7)
+    const flames = prop('Basket flames', b.x, b.z, ({ tube }) => {
+      tube('#ff7a2c', 0, 0.55, 0, 0, 0.42, 1.1, 0, 0, 0, 7)
+      for (const [x, z, h] of [[0.2, 0.1, 0.8], [-0.18, 0.14, 0.7], [0.02, -0.2, 0.75]]) tube('#ff4f2a', x, 0.4, z, 0, 0.2, h, 0, 0, 0, 6)
+      tube('#ffd34a', 0, 0.4, 0, 0, 0.24, 0.72, 0, 0, 0, 6)
+    })
+    flames.position.y = 0.98
+    const smoke = [0, 1, 2].map(k => prop('Smoke puff', b.x, b.z, ({ globe }) => {
+      globe(k % 2 ? '#bdb7b0' : '#cfcac3', 0, 0, 0, 0.4, 0.32, 0.4)
+      globe('#c6c1ba', 0.3, 0.1, 0.08, 0.3, 0.26, 0.3)
+      globe('#d9d5cf', -0.26, 0.14, -0.1, 0.27, 0.24, 0.27)
+    }))
+    const embers = prop('Doused embers', b.x, b.z, ({ globe }) => {
+      for (let k = 0; k < 5; k++) globe(k % 2 ? '#e2532f' : '#ff8a3c', 0.3 * Math.cos(k * 1.3), 1.1, 0.3 * Math.sin(k * 1.3), 0.08, 0.05, 0.08)
+    })
+    const steam = [0, 1].map(() => prop('Steam wisp', b.x, b.z, ({ globe }) => globe('#f3f6f4', 0, 0, 0, 0.26, 0.22, 0.26)))
+    return { b, flames, smoke, embers, steam }
+  })
+  const first = stops[0].basket
+  sign('HYDRANT', first.x + 1.7, 1.95, first.z - 3.3, 2.3, '#c4513d', -Math.PI / 2)
+  prop('Sign hydrant', first.x + 1.7, first.z - 4.7, ({ tube, globe }) => {
+    tube(red, 0, 0.42, 0, 0.15, 0.18, 0.84)
+    globe(red, 0, 0.9, 0, 0.16, 0.14, 0.16)
+    for (const s of [-1, 1]) tube(brass, s * 0.22, 0.55, 0, 0.07, 0.07, 0.14, 0, 0, Math.PI / 2)
+  })
+  return (run, t) => fires.forEach(({ b, flames, smoke, embers, steam }, i) => {
+    const out = Boolean(run && (run.step > i || run.done))
+    flames.visible = !out
+    embers.visible = out
+    flames.scale.set(1 + 0.08 * Math.sin(t * 13 + i), 0.85 + 0.25 * Math.abs(Math.sin(t * 9.5 + i * 2)), 1)
+    flames.rotation.y = t * 1.7 + i
+    smoke.forEach((puff, k) => {
+      const age = (t * 0.45 + k / 3 + i * 0.21) % 1
+      puff.visible = !out
+      puff.position.set(b.x + 0.5 * age * Math.sin(t * 0.7 + k), 2 + 3.4 * age, b.z + 0.3 * age)
+      puff.scale.setScalar(0.6 + 1.3 * age * (1 - 0.45 * age))
+    })
+    steam.forEach((wisp, k) => {
+      const age = (t * 0.35 + k / 2 + i * 0.3) % 1
+      wisp.visible = out
+      wisp.position.set(b.x + 0.2 * Math.sin(t + k * 2), 1.3 + 1.6 * age, b.z)
+      wisp.scale.setScalar((0.6 + age) * (1 - age))
+    })
+  })
 }
 
 function pitch(prop, sign) {

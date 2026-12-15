@@ -44,6 +44,8 @@ export const cargoFootprints = {
   pipes: [0.8, 0.76],
   timber: [0.8, 0.98],
   span: [spanHalfLength, 1],
+  bricks: [0.8, 0.7],
+  roof: [2.3, 1.8],
 }
 export const craneReachOffset = 3.7
 

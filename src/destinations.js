@@ -13,4 +13,6 @@ export const destinations = {
     edges: [[-24, 14], [24, -14], [2, -13]],
     chalets: [[-38, 29, 2.6], [38, 29, -2.7], [-46, -24, 1.2]],
   },
+  // Each edge stands at least 12 m from the Fire Station's homes, stock and crane berths.
+  firehouse: { name: 'Maple Hill', edges: [[-24, -8], [22, 18], [24, -12]] },
 }

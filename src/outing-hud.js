@@ -13,6 +13,8 @@ const pictures = {
   flag: '<path d="M6 29V5"/><path fill="#fff3d2" d="M6 5c8-5 12 5 21 0v15c-9 5-13-5-21 0Z"/><path stroke="none" fill="#386570" d="m8 6 5 0v5l-5-1zm5 5 6 1v5l-6-2zm6-4 6 0v5l-6 0z"/>',
   case: '<rect fill="#e9b360" x="3" y="10" width="26" height="17" rx="3"/><path d="M11 10V7q0-2 2-2h6q2 0 2 2v3M9 11v15m14-15v15"/>',
   hook: '<path d="M17 2v9"/><rect fill="#edb34f" x="10" y="7" width="14" height="7" rx="2"/><path d="M17 14v4c0 3 6 2 5 6-1 6-10 5-11-2"/><path d="m7 8-3 3m2 3-3 3"/>',
+  fire: '<path fill="#ff8a3c" d="M16 30c-7 0-10-5-9-10 1-4 4-6 4-11 4 2 6 6 5 10 2-1 3-3 3-5 3 3 6 6 6 10 0 4-3 6-9 6Z"/><path fill="#ffd34a" stroke="none" d="M16 28c-3 0-4-2-4-4 0-2 2-3 2-6 2 2 4 3 4 6 1-1 1-2 1-3 1 1 2 3 1 4 0 2-1 3-4 3Z"/>',
+  water: '<path fill="#7cc8ea" d="M16 3c5 7 10 12 10 18a10 10 0 0 1-20 0c0-6 5-11 10-18Z"/><path stroke="#fff" opacity=".7" d="M11 21q0 4 4 5"/>',
   ball: '<circle fill="#fff1d2" cx="16" cy="16" r="13"/><path fill="#488b82" d="m16 9 6 5-3 7h-7l-2-7zm-9-3 3 1-3 6-4 1m21-8-2 2 4 6 3 1M9 26l3-4 6 1 2 5"/>',
 }
 const picture = key => '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + pictures[key] + '</svg>'
@@ -24,6 +26,7 @@ const mapDetails = {
   road: '<rect x="-36" y="-38" width="72" height="17" rx="2" fill="#d5cbb6"/><g fill="none" stroke="#9ca9a5" stroke-width="4"><path d="M-42-48v69m21-69v69m41-69v69m26-69v69M-48-42h100M-48-17h100M-48 18.6h100M-5-17v36"/></g><circle cx="0" cy="-25.5" r="3" fill="#6ab5b8" stroke="#fff3d2" stroke-width=".6"/><g fill="#b7ba9d"><rect x="-37" y="-11" width="12" height="24" rx="1"/><rect x="24" y="-12" width="18" height="28" rx="1"/></g>',
   depot: '<path d="M-14-13q-4 6-2 19t8 12l18 3" fill="none" stroke="#b6a36a" stroke-width="1.3"/><path d="M-44 18v-56.5H44v56.5" fill="none" stroke="#d8b65c" stroke-width="1.1"/><path d="M-52 25h104" stroke="#80969b" stroke-width="4"/><g fill="#93a6a4"><rect x="12" y="19" width="3.5" height="3.5"/><rect x="-32" y="9" width="5" height="5"/></g>',
   bridge: '<path d="m-48-22 29 12 10 5 5 8h13l18 14 25 6" fill="none" stroke="#b2a68c" stroke-width="3.2"/><ellipse cx="2" cy="-26" rx="26" ry="12" fill="#e6ede8"/><path d="M-9 20.6H9" stroke="#957858" stroke-width="2.4"/><circle cx="-5" cy="-20.5" r="1.8" fill="#fffdf6" stroke="#537880" stroke-width=".5"/><g fill="#648e77"><path d="m-42 20 2 4h-4zm82-28 2 4h-4z"/></g>',
+  firehouse: '<path d="M14-13v41M-16 25h46M-16 18v7M2 18v7M8 2h6" fill="none" stroke="#9c958b" stroke-width="5"/><rect x="-22" y="-8" width="30" height="26" rx="1" fill="#c9ad86"/><ellipse cx="-8" cy="32" rx="16" ry="6.8" fill="#a6b672"/><ellipse cx="11" cy="39.5" rx="6.5" ry="2.9" fill="#73b6af"/><circle cx="-8" cy="31.5" r="2.6" fill="#6ab5b8" stroke="#fff3d2" stroke-width=".6"/><rect x="-9.25" y="4.25" width="4.5" height="3.5" fill="#c4513d"/>',
   free: '<path d="M-7.8-32H7.8v21H-7.8ZM20-12h32v20H20ZM-52-13h32v21h-32Z" fill="#caa77f"/><path d="M-7-31H7v12H-7ZM-7-24H7" fill="none" stroke="#fff1d2" stroke-width=".5"/><path d="M-3.5-30h7" stroke="#457d74" stroke-width="1"/>',
 }
 
@@ -34,6 +37,7 @@ export function outingPicker() {
 }
 
 function tapPoint(run, ball) {
+  if (run.id === 'firehouse') return { ...run.target.basket, y: 1.0 }
   if (run.id === 'free') return { x: ball.x, z: ball.z, y: 0.75 }
   if (run.id === 'sandpit') return { ...bellPad, y: 1.26 }
   if (run.id === 'bridge') return { x: (0.5 - run.landingMarks[run.round]) * 13.5, y: 1, z: 19.32 }

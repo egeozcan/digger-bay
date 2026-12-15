@@ -39,7 +39,7 @@ On touch devices, the game uses lighter shadows and adjusts the resolution of th
 - **Tap Horn** for a short honk. **Tap Beacon** to switch the rotating amber roof light on or off. Each machine keeps its own beacon setting when you switch vehicles.
 - **Follow the pointing hand.** Tap the gold vehicle picture. A blue check marks the one you're driving. Tap the big yellow button with the arrow to drive to the parking ring, tap the ring itself, or steer there.
 - **Work** when the tool appears on the yellow button. Tap to line up and do the job. Space also operates the yellow button. If you get stuck, the little demonstration plays again.
-- **Build a project.** Build a sandcastle beside the Ferris wheel at Sunwheel Pier, dig a duck pond at Willow Marsh, or pave a street in Tramway City. Deliver two pallets at Skylark Airport to send a plane on its way, then hoist a bridge beneath the cable cars at Summit Pass. The yellow button becomes a Next arrow when the project is ready.
+- **Build a project.** Build a sandcastle beside the Ferris wheel at Sunwheel Pier, dig a duck pond at Willow Marsh, or pave a street in Tramway City. Deliver two pallets at Skylark Airport to send a plane on its way, then hoist a bridge beneath the cable cars at Summit Pass. At Maple Hill the whole crew builds a **Fire Station**: the excavator digs the footing and loads the truck, the truck tips the dirt on the driveway, the dozer spreads it and the mixer pours the slab, the forklift brings the bricks for the walls and the crane lowers the roof. Then the door rolls up and the fire engine drives out. The yellow button becomes a Next arrow when the project is ready.
 - **Pick or replay a level** using its picture in the pause menu. Reopening or replaying starts that project from its first task. The large play button resumes your current game.
 - **Explore** with the star button. Tap an attraction picture to visit it. A horn badge means you can make it react from where you are.
 - **Free Play** gives you the whole yard. Scoop wherever the bucket reaches, join cuts into trenches, and empty the bucket to build mounds. Beside an empty truck, the excavator offers **Load**. Drive the truck to your own dump site and spread the sand with the dozer.
@@ -50,7 +50,7 @@ On touch devices, the game uses lighter shadows and adjusts the resolution of th
 
 ## Site outings
 
-Tap the picture beside the pause button or its sign in the world. **Pause** also has a row of pictures for all six mini-games. Choosing a different site starts that project from the beginning. On the current site, **×** returns you to the same construction step with your cargo intact.
+Tap the picture beside the pause button or its sign in the world. **Pause** also has a row of pictures for all seven mini-games. Choosing a different site starts that project from the beginning. On the current site, **×** returns you to the same construction step with your cargo intact.
 
 Pick any machine before you start. It drives to the action for you. Tap where the little hand points, press the big yellow button, or use Space. You can **Beep** along the way, take over with the joystick or keys, and tap **Drive** to get back on route. Collect stars and tap **Again** for another round. Each outing remembers your personal best on this browser.
 
@@ -61,6 +61,7 @@ Pick any machine before you start. It drives to the action for you. Tap where th
 | Tramway City | Race through the stars in **Signal sprint**. Tap **Turbo** or drive over gold arrows to leave a rainbow trail. |
 | Skylark Airport | Hitch two carts in **Baggage express** and tow them to the sorting shed. Listen for a note as each of the six suitcases lands on the belt. |
 | Summit Pass | In **Skyhook drop**, tap the star to deliver a present. Use the arrows or joystick to line up the hook for extra points. Tap the animals when all three boxes pop open. |
+| Maple Hill | In **Fire drill**, drive to each smoking basket and tap **Spray** to put the fire out. Three baskets, against the clock. |
 | Free Play | In **Dockside football**, tap the ball for an assisted kick or tap the net to aim. The excavator swings its bucket and the other machines roll into the ball. Score three goals to finish. **Re-serve ball** resets the shot. |
 
 ## Verify and build
@@ -70,6 +71,8 @@ npm test
 npm run build
 npm run preview
 ```
+
+`scripts/hand-only.mjs` plays a level in a real browser using only the pointing hand and the big button, and fails if the level cannot be finished that way. Start the dev server, then run it with `PW` pointing at a `playwright-core` install (it is not a dependency of the game): `PW=/path/to/playwright-core node scripts/hand-only.mjs --level firehouse`. Add `--misbehave` to also tap random machines and hold the arrow keys, or `--shots dir` to save a picture of every step.
 
 The production build lives in `dist/`. Models, scenery, lighting, and sound are generated locally. The interface fonts are bundled with their licenses. The build generates a versioned offline cache list in `sw.js`.
 

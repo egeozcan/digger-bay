@@ -9,7 +9,8 @@ import { createWorld } from './world.js'
 import { createHUD } from './hud.js'
 import { createRenderQuality, createYardRenderer } from './render.js'
 import { outingPose, outingView } from './outing-motion.js'
-import { bagInterval, dropDuration, goalLine, kickContact, strikeContact, timedOuting } from './outings.js'
+import { bagInterval, dropDuration, goalLine, kickContact, outings, strikeContact, timedOuting } from './outings.js'
+import { doorFocus, pad } from './crew-site.js'
 import { createGame, sites, vehicles } from './game.js'
 import { contactShadow, createMarker, createParticles, createPlayTrail, createTrackMarks, lightScene } from './presentation.js'
 
@@ -45,7 +46,7 @@ export function start(initialLevel, sound, menu) {
   const chase = createChaseCamera(camera, world.cameraObstacles, rigs.crane.parts.boomTip)
   const bests = {}
   try {
-    for (const id of ['sandpit','pond','road','depot','bridge','free']) {
+    for (const id of ['sandpit','pond','road','depot','bridge','firehouse','free']) {
       const value = localStorage.getItem('digger-bay-best-' + id)
       if (value !== null && Number.isFinite(+value) && +value >= 0) bests[id] = +value
     }
@@ -96,7 +97,7 @@ export function start(initialLevel, sound, menu) {
           gamePaused = state.paused
           syncPlayback()
         }
-        world.setProject(state.levelId, state.builtSteps, state.complete, sites)
+        world.setProject(state.levelId, state.builtSteps, state.complete, sites, { stage: state.stage })
         hud?.setState({ ...state, outingBest: bests[state.levelId] })
       },
       outingEffect(name, run) {
@@ -123,6 +124,10 @@ export function start(initialLevel, sound, menu) {
         if (name === 'place') particles.celebrate({ x: (0.5 - run.lastSwing) * 13.5, z: 20.7, y: 1.2 })
         if (name === 'bell') particles.celebrate({ x: -26, y: 5.2, z: 3.5 }, 52)
         if (name === 'checkpoint') particles.celebrate({ ...cab, y: 2.8 }, 42)
+        if (name === 'spray') {
+          const basket = (run.done ? run.target : run.previousTarget)?.basket
+          if (basket) particles.splash({ ...basket, y: 1.1 }, '#8fd8ff', 24, 1.1)
+        }
         if (name === 'goal' || name === 'finish') {
           const focus = {
             pond: { x: 5, z: 21.7, y: 1.35 },
@@ -131,6 +136,7 @@ export function start(initialLevel, sound, menu) {
             depot: { x: 11, z: 17.3, y: 1.3 },
             road: { x: 0, z: -17, y: 2.55 },
             free: { x: 0, z: goalLine, y: 1.75 },
+            firehouse: { ...outings.firehouse.stops.at(-1).basket, y: 1.2 },
           }[run.id]
           for (const sign of [-1, 1]) particles.celebrate({ ...focus, x: focus.x + sign * 2.2 }, 55)
         }
@@ -172,7 +178,8 @@ export function start(initialLevel, sound, menu) {
         if (action === 'bank' || action === 'tip') tracks.clearHole(spot)
         if (action === 'grade') {
           particles.celebrate(spot)
-          if (game.levelId !== 'free') hud.celebrate()
+          // The Fire Station's driveway is only the halfway point.
+          if (game.levelId !== 'free' && game.levelId !== 'firehouse') hud.celebrate()
         }
       },
       finish(id) {
@@ -191,6 +198,7 @@ export function start(initialLevel, sound, menu) {
     const state = game.getState()
     if (state.onFoot) { game.hopOn(); return }
     if (state.outing) { game.action(which); return }
+    if (state.complete && state.busy) { sound.effect('bell'); return }
     if (state.guidance === 'choose') return select(state.suggested)
     if (state.guidance === 'drive') {
       const ring = game.marker()
@@ -211,6 +219,27 @@ export function start(initialLevel, sound, menu) {
   function select(type) {
     sound.wake()
     game.select(type)
+  }
+  // Fire Station moments, fired on the game's own clock as it crosses each mark.
+  let crewClock = 0
+  function crewCues(crew) {
+    const cue = (at, mark, fire) => {
+      if (at != null && crewClock < at + mark && crew.clock >= at + mark) fire()
+    }
+    cue(crew.pourAt, 0, () => sound.effect('pour'))
+    cue(crew.wallsAt, 0.05, () => {
+      sound.effect('place')
+      particles.splash({ x: pad.x, y: 0.4, z: pad.z }, '#e3cfa4', 30, 1.2)
+    })
+    cue(crew.finaleAt, 0, () => sound.effect('bell'))
+    cue(crew.finaleAt, 0.6, () => sound.effect('bell'))
+    cue(crew.finaleAt, 1.5, () => sound.effect('siren'))
+    cue(crew.finaleAt, 3.2, () => {
+      for (const sign of [-1, 1]) particles.celebrate({ ...doorFocus, x: doorFocus.x + sign * 2.2, y: 2.4 }, 55)
+      hud.celebrate()
+    })
+    vehicles.forEach((type, i) => cue(crew.finaleAt, 3.6 + i * 0.28, () => sound.horn(type)))
+    crewClock = crew.clock
   }
   function pause() {
     sound.wake()
@@ -617,9 +646,12 @@ export function start(initialLevel, sound, menu) {
         digDepth: work?.digDepth || 0,
         ...playPose,
         yaw: v.yaw,
-        baseY: (work?.target.y ?? 0) - (levelId === 'free' ? rig.root.position.y : 0),
+        baseY: (work?.target.y ?? 0) - (levelId === 'free' || levelId === 'firehouse' ? rig.root.position.y : 0),
       })
     }
+    const crew = game.crew()
+    world.setCrew(crew)
+    crewCues(crew)
     world.update(dt, time, game.ball, game.outingScene)
     placeFigure(dt)
     const focus = game.walker ?? game.fleet[game.active]

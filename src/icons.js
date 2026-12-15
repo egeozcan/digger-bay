@@ -4,6 +4,7 @@ export const levelNames = {
   road: 'City Road',
   depot: 'Supply Depot',
   bridge: 'Bridge Build',
+  firehouse: 'Fire Station',
   free: 'Free Play',
 }
 

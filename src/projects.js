@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { metal, mineral, timber } from './prop-material.js'
 import { createPaintedProp as model } from './cargo.js'
+import { createFireStation } from './fire-station.js'
 import {
   crossingHeight, deckGrade, deckHalfWidth, depotShelter, onRoadSection,
   pavementHeight, rampRun, roadWidth, sectionLength, spanHalfLength,
@@ -330,7 +331,14 @@ export function createProjects(scene) {
     }
   })
   bridge.add(sleepers)
+  const firehouse = createFireStation()
+  scenery.add(firehouse.root)
   let spanInstalled = false
+  // The Fire Station's slab stands on the level's sand, so the world asks
+  // for it before the sand surface.
+  function slabHeight(x, z) {
+    return firehouse.groundHeight(x, z)
+  }
   function groundHeight(x, z) {
     if (road.visible) {
       for (const { asphalt, segment } of sections) {
@@ -341,7 +349,8 @@ export function createProjects(scene) {
     return crossingHeight(x, z, crossing.position, spanInstalled)
   }
 
-  function setProject(levelId, stage = 0, complete = false, sites) {
+  function setProject(levelId, stage = 0, complete = false, sites, progress) {
+    firehouse.setProject(levelId === 'firehouse', progress?.stage ?? stage, stage, complete)
     sandpit.visible = levelId === 'sandpit'
     pond.visible = levelId === 'pond'
     road.visible = levelId === 'road'
@@ -377,7 +386,8 @@ export function createProjects(scene) {
       crossing.position.set(destination.x, 0, destination.z)
     }
   }
-  function update(time) {
+  function update(time, crew, heightAt) {
+    firehouse.update(time, crew, heightAt)
     if (!pond.visible || !duck.visible) return
     duck.position.set(
       -0.42 + Math.sin(time * 0.49) * 0.3,
@@ -390,5 +400,5 @@ export function createProjects(scene) {
       Math.sin(time * 1.62) * 0.055,
     )
   }
-  return { setProject, update, groundHeight }
+  return { setProject, update, groundHeight, slabHeight }
 }

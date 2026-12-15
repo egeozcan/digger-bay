@@ -1139,6 +1139,8 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
 
   function groundHeight(x, z) {
     const rampY = activeInteractions ? activeInteractions.groundHeight(x, z) : 0
+    const slab = projects?.slabHeight(x, z)
+    if (slab !== undefined) return slab
     if (sandbox) return sandboxHeight(x, z, sandbox, rampY, looseSpan)
     const projectSurface = projects.groundHeight(x, z)
     if (projectSurface !== undefined) return projectSurface
@@ -1233,6 +1235,8 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
   }
 
   const fixtureObstacles = id => outings[id].fixtures.map(([x, z, radius]) => ({ x, z, radius, height: 4.8 }))
+  // Created after the first destination; the ground asks it for the slab.
+  let projects = null
   const skies = {
     free: ['#d0e7f2', '#91caf0', '#4a95dc', '#c0dcec'],
     sandpit: ['#ffdcba', '#eebcc0', '#8bb8e2', '#f1d6c6'],
@@ -1240,6 +1244,7 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
     road: ['#f4d6b7', '#bed2de', '#90b3d4', '#d8cec5'],
     depot: ['#d3e2ef', '#96c8ea', '#5697d1', '#c4d7e2'],
     bridge: ['#ece8ee', '#b9c9e2', '#879cca', '#c8cbd7'],
+    firehouse: ['#fbe1bf', '#f0c9a0', '#9fbfdc', '#e9d3bb'],
   }
   let levelId, coast, scenery, sideSite, localTime = 0, finishedAt = null
   let activeInteractions = null, interactiveProps = null
@@ -1301,9 +1306,15 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
   }
 
   enterDestination(initialLevel)
-  const projects = createProjects(scene)
-  function setProject(id, stage, complete, sites) {
-    projects.setProject(id, stage, complete, sites)
+  projects = createProjects(scene)
+  let crew = null
+  function setProject(id, stage, complete, sites, progress) {
+    projects.setProject(id, stage, complete, sites, progress)
+    // The finished building keeps the camera out of its walls.
+    const building = cameraObstacles.find(o => o.building)
+    const standing = id === 'firehouse' && (progress?.stage ?? stage) >= 6
+    if (standing && !building) cameraObstacles.push({ building: true, x: -7, z: 6, radius: 2.2, height: 3.6 })
+    else if (!standing && building) cameraObstacles.splice(cameraObstacles.indexOf(building), 1)
     if (!complete) finishedAt = null
     else if (finishedAt === null) finishedAt = localTime
   }
@@ -1368,7 +1379,7 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
       beachBall.position.set(ball.x, groundHeight(ball.x, ball.z) + ballRadius + ball.height, ball.z)
       beachBall.rotation.set(ball.rollX, 0, ball.rollZ)
     }
-    projects.update(time)
+    projects.update(time, crew, groundHeight)
     if (scenery) {
       localTime += dt
       scenery.update(localTime, finishedAt, activeInteractions)
@@ -1383,6 +1394,9 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
     groundHeight,
     resetWorksite,
     setProject,
+    setCrew(value) {
+      crew = value
+    },
     cameraObstacles,
     hitOuting(ray) {
       return ray.intersectObjects(sideSite.touchables, true).find(({ object }) => {

@@ -160,6 +160,10 @@ export function createInteractiveProps(levelId, interactions) {
       ['COWBELL PASS →', 16.8, -3.5, -Math.PI / 2, '#7d5f82'],
       ['SNOWMAN CLEARING →', -8.8, -14.2, 0.28, '#467482'],
     ],
+    firehouse: [
+      ['FIRE DRILL →', 9.4, 16.2, Math.PI / 4, '#c4513d'],
+      ['← VILLAGE GREEN', 9.3, 20.2, Math.PI / 4, '#5d7f4a'],
+    ],
   }
   for (const [words, sx, sz, yaw, tint] of signpostsByWorld[levelId] || []) {
     trailSign(words, sx, sz, yaw, tint)
