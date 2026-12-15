@@ -234,6 +234,27 @@ test('a tap trip that stalls on its first step does not leave the hand pointing 
   play(game, { seconds: 200 })
 })
 
+test('tapping Work never stalls for ever after the make-way trips are used up', () => {
+  for (const reset of [true, false]) {
+    const { game } = firehouse()
+    play(game, { until: s => s.stage === 1 && !s.busy })
+    // The child keeps driving the truck off; each time it comes back by itself.
+    for (let k = 0; k < 3; k++) {
+      game.select('truck')
+      game.goTo(4, -4)
+      for (let f = 0; f < 240; f++) game.tick(dt)
+      game.select('excavator')
+      for (let f = 0; f < 900 && game.getState().busy; f++) game.tick(dt)
+    }
+    if (reset) game.resetVehicles()
+    else Object.assign(game.fleet.truck, { x: -1.5, z: -5, yaw: Math.PI, speed: 0 })
+    for (let f = 0; f < 600 && game.getState().busy; f++) game.tick(dt)
+    // Found by a reviewer: from here the excavator's last turn onto the ring clipped the truck.
+    Object.assign(game.fleet.excavator, { x: 4.54, z: 5.5, yaw: -Math.PI / 2, speed: 0 })
+    play(game, { seconds: 200 })
+  }
+})
+
 test('a machine waiting next to its ring is not sent home', () => {
   for (const stage of [4, 6, 7]) {
     const { game } = firehouse()
