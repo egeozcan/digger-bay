@@ -14,10 +14,11 @@ import { createWorldInteractions } from '../src/interactions.js'
 
 const dt = 1 / 60
 
-// Plays like `main.js` `work()`: a tap every quarter second, nothing else.
+// Follow the hand, answering the two picture orders along the way.
 function tap(game) {
   const state = game.getState()
-  if (state.guidance === 'choose') game.select(state.suggested)
+  if (state.puzzle) game.answerPuzzle(state.puzzle, state.puzzle.target)
+  else if (state.guidance === 'choose') game.select(state.suggested)
   else if (state.guidance === 'drive') {
     const ring = game.marker()
     if (ring && !state.drivingToRing) game.goTo(ring.x, ring.z)

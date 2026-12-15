@@ -31,8 +31,8 @@ function sandChecksum(sand) {
   return { sum, weighted }
 }
 
-// Plays a level the way the big button does (`main.js` `work()`), tapping at
-// most four times a second, until the level is complete.
+// Follow the usual guidance and answer each work order. The recorded
+// construction steps, cargo and terrain should be unchanged.
 export function recordLevel(id) {
   let sand = null, cargo = null
   const contacts = [], finishes = []
@@ -57,7 +57,8 @@ export function recordLevel(id) {
     }
     if (state.complete) break
     if (frame % 15 === 0) {
-      if (state.guidance === 'choose') game.select(state.suggested)
+      if (state.puzzle) game.answerPuzzle(state.puzzle, state.puzzle.target)
+      else if (state.guidance === 'choose') game.select(state.suggested)
       else if (state.guidance === 'drive') {
         const ring = game.marker()
         if (ring && !state.drivingToRing) game.goTo(ring.x, ring.z)

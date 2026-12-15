@@ -16,7 +16,11 @@ function operate(game, tick) {
   assert.equal(game.getState().canAct, true)
   game.action()
   assert.equal(game.getState().busy, true)
-  for (let i = 0; i < 1500 && game.getState().busy; i++) tick()
+  for (let i = 0; i < 1500 && game.getState().busy; i++) {
+    const { puzzle } = game.getState()
+    if (puzzle && !puzzle.solved) game.answerPuzzle(puzzle, puzzle.target)
+    tick()
+  }
   assert.equal(game.getState().busy, false)
 }
 
