@@ -56,8 +56,7 @@ test('the whole crew builds the Fire Station with taps alone, and each job chang
   const { game, world, log } = firehouse()
   const used = new Set()
   const labels = new Set()
-  const art = []
-  let stage = 0, readyGap = 0, lastStage = 0
+  let stage = 0, lastStage = 0
   const time = play(game, {
     onFrame(state, frame) {
       used.add(state.active)
@@ -73,7 +72,6 @@ test('the whole crew builds the Fire Station with taps alone, and each job chang
         }
         if (stage === 6) assert.ok(log.cargo.find(item => item.kind === 'bricks').consumed)
       }
-      if (state.guidance === 'ready' || state.guidance === 'choose' || state.guidance === 'drive') readyGap = Math.max(readyGap, 0)
       if (!state.guidance && !state.busy && !state.complete) assert.ok(frame - lastStage < 25 * 60, 'stuck waiting at stage ' + stage)
     },
   })
@@ -90,7 +88,6 @@ test('the whole crew builds the Fire Station with taps alone, and each job chang
   assert.equal(state.busy, true)
   for (const type of vehicles) assert.equal(game.fleet[type].beaconOn, true)
   assert.equal(game.resultFocus.heading !== undefined, true)
-  void art
 })
 
 test('the finale cannot be interrupted and Next goes to Free Play once it is over', () => {
@@ -187,6 +184,35 @@ test('machines parked in the way are moved aside so every job can still be done'
       throw error
     }
   }
+})
+
+const onSite = (game, rect) => vehicles.filter(type => vehicleBodies(game.fleet[type]).some(b => contact(b, rect)))
+const rectBox = (r) => crew.rectBody(r)
+
+test('the walls never rise around a machine left on the slab', () => {
+  const { game } = firehouse()
+  play(game, { until: s => s.stage === 5 && !s.busy })
+  // A child keeps parking the excavator on the slab, more times than make-way trips allow.
+  for (let k = 0; k < 4; k++) {
+    game.select('excavator')
+    Object.assign(game.fleet.excavator, { x: crew.pad.x, z: crew.pad.z, yaw: 0, speed: 0 })
+    game.select('forklift')
+    for (let f = 0; f < 600 && game.getState().busy; f++) game.tick(dt)
+  }
+  play(game, { until: s => s.stage === 6 })
+  assert.deepEqual(onSite(game, rectBox(crew.footprint)), [])
+  play(game)
+})
+
+test('the fire engine drives out on a clear driveway', () => {
+  const { game } = firehouse()
+  play(game, { until: s => s.stage === 7 && !s.busy })
+  game.select('truck')
+  Object.assign(game.fleet.truck, { x: crew.pad.x + 0.8, z: crew.apron.minZ + 1.2, yaw: Math.PI / 2, speed: 0 })
+  play(game)
+  const way = rectBox({ ...crew.apron, minZ: crew.apron.minZ - 2 })
+  assert.deepEqual(onSite(game, way), [])
+  assert.equal(game.resultFocus.pitch, undefined)
 })
 
 test('the start spots do not overlap and keep clear of the mixer, the stock and the village edges', () => {

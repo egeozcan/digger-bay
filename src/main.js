@@ -638,7 +638,7 @@ export function start(initialLevel, sound, menu) {
         retreat: !!work?.job.retreat,
         loaded: v.loaded,
         cargoKind: v.cargoKind,
-        rigKind: work?.item?.kind ?? v.cargoKind,
+        rigKind: work?.item?.kind ?? v.cargoKind ?? (levelId === 'firehouse' ? 'roof' : undefined),
         spanHalfWidth: game.spanHalfWidth,
         bucketLift: playPose ? 0 : v.bucketLift,
         toolYaw: work?.toolYaw,

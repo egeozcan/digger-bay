@@ -1495,6 +1495,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
       crewTimes.wallsAt = levelClock
       events.cargo?.(cargo)
       // Nobody stands where the walls rise.
+      parkOff([crew.footprint])
       if (walker && crew.onSlab(walker.x, walker.z, 0.5)) {
         walker.x = crew.pad.x
         walker.z = crew.footprint.minZ - 1.2
@@ -1503,8 +1504,16 @@ export function createGame(events, initialLevelId = 'sandpit') {
     } else if (stage === level.jobs.length) {
       show = levelClock + 5
       crewTimes.finaleAt = levelClock
+      // The engine's way out of the door stays clear.
+      parkOff([crew.footprint, { ...crew.apron, minZ: crew.apron.minZ - 3 }])
       for (const machine of machines) machine.beaconOn = true
     }
+  }
+  // Any machine left standing in these rectangles goes back to its parking spot.
+  function parkOff(rects) {
+    const inside = (b, r) => b.x > r.minX - b.bound && b.x < r.maxX + b.bound && b.z > r.minZ - b.bound && b.z < r.maxZ + b.bound
+    const types = vehicles.filter(type => vehicleBodies(fleet[type]).some(b => rects.some(r => inside(b, r))))
+    if (types.length) parkAll(types)
   }
   function endLook() {
     lookUntil = 0

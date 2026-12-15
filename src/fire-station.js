@@ -262,6 +262,8 @@ export function createFireStation() {
   const lightbar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 0.16), new THREE.MeshBasicMaterial({ color: '#ff3b2f' }))
   lightbar.position.set(0, 1.33, 0.85)
   engine.add(lightbar)
+  // Built facing +z; it drives out of the south door cab first.
+  engine.rotation.y = Math.PI
 
   // A white cupola with a swinging bell crowns the finished roof.
   const ridge = wallTop + roofSize.ridgeHeight
