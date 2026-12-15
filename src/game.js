@@ -156,7 +156,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   let resultFocus = null
   let walker = null, lastBoard
   // Fire Station: one game clock for its camera shot, finale and animations.
-  let levelClock = 0, lookUntil = 0, show = 0, makeWayTrips = 0, levelingLeft = 0
+  let levelClock = 0, lookUntil = 0, show = 0, makeWayTrips = 0, levelingLeft = 0, blockedTrips = 0
   let crewTimes = { pourAt: null, wallsAt: null, finaleAt: null }
   const firehouse = () => levelId === 'firehouse'
 
@@ -235,7 +235,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     paused = false
     cycles = stage = 0
     levelClock = lookUntil = show = levelingLeft = 0
-    makeWayTrips = 0
+    makeWayTrips = blockedTrips = 0
     crewTimes = { pourAt: null, wallsAt: null, finaleAt: null }
     active = id !== 'free' && level.jobs[0].type === 'excavator' ? 'truck' : 'excavator'
     events.levelStart?.(id)
@@ -977,6 +977,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
   // Fire Station's last resort: if the active machine has had no reachable
   // ring for a few seconds, the idle machines go back to their parking spots.
+  // Trips that stopped on their first steps; the planner may still call the ring reachable.
   let stuckFor = 0, stuckCheck = 0, stuckStrikes = 0
   function watchStuck(dt) {
     if (!firehouse() || work || trip || show || walker || paused || guidance !== 'drive') {
@@ -987,12 +988,13 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (stuckCheck < 0.5) return
     stuckCheck = 0
     const v = fleet[active]
-    const reachable = station && dist(v, station.parking) > parkingRadius &&
-      createRoutePlanner(obstacles(active), v).route(station.parking).length > 0
+    // Near the ring, a tap lines the machine up; farther away it needs a route.
+    const reachable = station && blockedTrips < 2 && (dist(v, station.parking) <= parkingRadius ||
+      createRoutePlanner(obstacles(active), v).route(station.parking).length > 0)
     stuckFor = reachable ? 0 : stuckFor + 0.5
     if (reachable) stuckStrikes = 0
     if (stuckFor < 4) return
-    stuckFor = 0
+    stuckFor = blockedTrips = 0
     // First the idle machines go home; if that was not enough, the active one too.
     parkAll(stuckStrikes++ ? [active] : vehicles.filter((type) => type !== active))
     planStation()
@@ -1082,6 +1084,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
         notify()
       }
     }
+    // A tap on the ring that goes nowhere counts toward the stuck watchdog.
+    if (atRing && firehouse() && !trip) blockedTrips++
     return false
   }
 
@@ -1401,7 +1405,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
         }
         if (!free) {
           stage++
-          makeWayTrips = 0
+          makeWayTrips = blockedTrips = 0
           if (firehouse()) stageFinished()
           if (stage === level.jobs.length) {
             resultFocus = firehouse() ? finishFocus() : level.focus
@@ -1456,11 +1460,14 @@ export function createGame(events, initialLevelId = 'sandpit') {
       const docking = trip.job === pickup && !trip.retry ? trip.item ?? cargoItem(active) : undefined
       const site = obstacles(moving.type)
       const clear = to?.pivot ? !obstruction(site, next, moving) : clearSweep(site, moving, next, docking)
-      if (clear) Object.assign(moving, next)
-      else {
+      if (clear) {
+        Object.assign(moving, next)
+        blockedTrips = 0
+      } else {
         // A newly occupied route should never leave the Work button locked.
         moving.speed = 0
         trip = null
+        if (firehouse()) blockedTrips++
         if (outing) {
           outing.guided = false
           outing.blocked = true

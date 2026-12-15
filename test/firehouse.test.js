@@ -225,6 +225,32 @@ test('a machine boxed in behind the mixer is still brought to its job by taps', 
   play(game, { seconds: 200 })
 })
 
+test('a tap trip that stalls on its first step does not leave the hand pointing for ever', () => {
+  const { game } = firehouse()
+  play(game, { until: s => s.stage === 1 && !s.busy })
+  if (game.getState().active !== 'excavator') game.select('excavator')
+  // Found by random tapping: the planner finds a route here, but the first turn clips the brick pallet.
+  Object.assign(game.fleet.excavator, { x: -0.58, z: 8.75, yaw: 6.49, speed: 0 })
+  play(game, { seconds: 200 })
+})
+
+test('a machine waiting next to its ring is not sent home', () => {
+  for (const stage of [4, 6, 7]) {
+    const { game } = firehouse()
+    play(game, { until: s => s.stage === stage && !s.busy })
+    if (game.getState().guidance === 'choose') game.select(game.getState().suggested)
+    for (let f = 0; f < 600 && game.getState().busy; f++) game.tick(dt)
+    const ring = game.marker()
+    assert.ok(ring, 'a ring at stage ' + stage)
+    const v = game.fleet[game.getState().active]
+    Object.assign(v, { x: ring.x + 0.8, z: ring.z, yaw: v.yaw, speed: 0 })
+    for (let f = 0; f < 12 * 60; f++) {
+      game.tick(dt)
+      assert.ok(Math.hypot(v.x - ring.x - 0.8, v.z - ring.z) < 0.01, `${v.type} moved at stage ${stage}`)
+    }
+  }
+})
+
 test('machines out of the way stay put when the walls rise and the engine rolls out', () => {
   const { game } = firehouse()
   let last = Object.fromEntries(vehicles.map(type => [type, { ...game.fleet[type] }]))
