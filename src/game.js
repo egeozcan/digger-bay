@@ -234,7 +234,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     stick = { x: 0, z: 0 }
     paused = false
     cycles = stage = 0
-    levelClock = lookUntil = show = 0
+    levelClock = lookUntil = show = levelingLeft = 0
     makeWayTrips = 0
     crewTimes = { pourAt: null, wallsAt: null, finaleAt: null }
     active = id !== 'free' && level.jobs[0].type === 'excavator' ? 'truck' : 'excavator'
@@ -977,10 +977,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
   // Fire Station's last resort: if the active machine has had no reachable
   // ring for a few seconds, the idle machines go back to their parking spots.
-  let stuckFor = 0, stuckCheck = 0
+  let stuckFor = 0, stuckCheck = 0, stuckStrikes = 0
   function watchStuck(dt) {
     if (!firehouse() || work || trip || show || walker || paused || guidance !== 'drive') {
-      stuckFor = stuckCheck = 0
+      stuckFor = stuckCheck = stuckStrikes = 0
       return
     }
     stuckCheck += dt
@@ -990,9 +990,11 @@ export function createGame(events, initialLevelId = 'sandpit') {
     const reachable = station && dist(v, station.parking) > parkingRadius &&
       createRoutePlanner(obstacles(active), v).route(station.parking).length > 0
     stuckFor = reachable ? 0 : stuckFor + 0.5
+    if (reachable) stuckStrikes = 0
     if (stuckFor < 4) return
     stuckFor = 0
-    parkAll(vehicles.filter((type) => type !== active))
+    // First the idle machines go home; if that was not enough, the active one too.
+    parkAll(stuckStrikes++ ? [active] : vehicles.filter((type) => type !== active))
     planStation()
     updateGuidance(0)
     notify()
@@ -1505,14 +1507,14 @@ export function createGame(events, initialLevelId = 'sandpit') {
       show = levelClock + 5
       crewTimes.finaleAt = levelClock
       // The engine's way out of the door stays clear.
-      parkOff([crew.footprint, { ...crew.apron, minZ: crew.apron.minZ - 3 }])
+      parkOff([crew.footprint, { ...crew.apron, minZ: crew.apron.minZ - 1.5 }])
       for (const machine of machines) machine.beaconOn = true
     }
   }
   // Any machine left standing in these rectangles goes back to its parking spot.
   function parkOff(rects) {
-    const inside = (b, r) => b.x > r.minX - b.bound && b.x < r.maxX + b.bound && b.z > r.minZ - b.bound && b.z < r.maxZ + b.bound
-    const types = vehicles.filter(type => vehicleBodies(fleet[type]).some(b => rects.some(r => inside(b, r))))
+    const zones = rects.map(r => crew.rectBody(r))
+    const types = vehicles.filter(type => vehicleBodies(fleet[type]).some(b => zones.some(z => contact(b, z))))
     if (types.length) parkAll(types)
   }
   function endLook() {

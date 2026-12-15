@@ -215,6 +215,31 @@ test('the fire engine drives out on a clear driveway', () => {
   assert.equal(game.resultFocus.pitch, undefined)
 })
 
+test('a machine boxed in behind the mixer is still brought to its job by taps', () => {
+  const { game } = firehouse()
+  play(game, { until: s => s.stage === 2 && !s.busy })
+  // Found by fuzzing: the dozer left in the pocket north of the mixer, facing east.
+  const parked = { excavator: [-2.5, 5.85, 7.854], truck: [-1, 1, Math.PI], dozer: [-12.389, 9.127, 1.5676], forklift: [-5.924, 1.447, 0.756], crane: [0.299, 8.568, 2.592] }
+  for (const type of vehicles) Object.assign(game.fleet[type], { x: parked[type][0], z: parked[type][1], yaw: parked[type][2], speed: 0 })
+  game.select('excavator')
+  play(game, { seconds: 200 })
+})
+
+test('machines out of the way stay put when the walls rise and the engine rolls out', () => {
+  const { game } = firehouse()
+  let last = Object.fromEntries(vehicles.map(type => [type, { ...game.fleet[type] }]))
+  play(game, {
+    until: s => s.complete && !s.busy,
+    onFrame() {
+      for (const type of vehicles) {
+        const v = game.fleet[type], was = last[type]
+        assert.ok(Math.hypot(v.x - was.x, v.z - was.z) < 0.5, `${type} jumped at stage ${game.getState().stage}`)
+        last[type] = { ...v }
+      }
+    },
+  })
+})
+
 test('the start spots do not overlap and keep clear of the mixer, the stock and the village edges', () => {
   const { game } = firehouse()
   const bodies = Object.fromEntries(vehicles.map(type => [type, vehicleBodies(game.fleet[type])]))
