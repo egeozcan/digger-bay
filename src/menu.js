@@ -71,6 +71,7 @@ export function createMenu(sound) {
           <button type="button" class="ui-square reset-vehicles" title="Return vehicles to parking" aria-label="Reset vehicles">${icons.truck}${icons.replay}</button>
           <button type="button" class="dialog-play" aria-label="Resume game">${icons.play}</button>
           <button type="button" class="ui-square dialog-reset" aria-label="Reset world" title="Restart this world">${icons.replay}</button>
+          <button type="button" class="ui-square menu-night"></button>
         </div>
         <div class="level-picker" role="group" aria-label="Choose a level">${levelPicker()}</div>
         <div class="outing-picker" role="group" aria-label="Mini-games"></div>

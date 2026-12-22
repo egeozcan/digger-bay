@@ -2,6 +2,7 @@ import { icons, icon, levelNames } from './icons.js'
 import { explorerIcon } from './explorer-icons.js'
 import { createOutingHUD, outingPicker } from './outing-hud.js'
 import { createPuzzleHUD } from './puzzle-hud.js'
+import { dinoCard } from './dino-card.js'
 const machines = [
   { id: 'excavator', name: 'Digger', label: 'Excavator' },
   { id: 'truck', name: 'Truck', label: 'Dump truck' },
@@ -22,7 +23,9 @@ const actionNames = {
   install: 'Lower',
   next: 'Next',
   board: 'Get in',
+  bone: 'Dig up the bone',
 }
+const surpriseNames = { dino: 'Dinosaur bones', night: 'Sleepy lanterns', mole: 'Digby the mole' }
 // The job card illustrates the project. The chooser shows the place where it happens.
 const levelArt = {
   sandpit: icon(
@@ -77,7 +80,7 @@ const glove = `<svg viewBox="0 0 52 56" fill="none" stroke="#294248" stroke-widt
 
 const portrait = (type) => new URL(`./portraits/${type}.webp`, import.meta.url).href
 const stepLabel = (index, total) => `Step ${Math.min(index + 1, total)} of ${total}`
-export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld, onOuting, onEndOuting, onWinch, onVisitAttraction }) {
+export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld, onOuting, onEndOuting, onWinch, onVisitAttraction, onNight, onVisitSurprise }) {
   const root = document.createElement('div')
   root.className = 'game-ui'
   root.innerHTML = `
@@ -109,11 +112,14 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
       <button class="ui-square outing-launch" type="button"></button>
       <button class="ui-square pause-toggle" type="button" aria-label="Pause game" title="Pause game (Esc)">${icons.pause}</button>
     </div>
+    <button class="ui-square night-toggle" type="button" aria-pressed="false" aria-label="Night time" title="Night time"></button>
+    <div class="eyelid" aria-hidden="true"></div>
     <section class="explorer-guide" hidden aria-label="World Explorer Guide">
       <div class="explorer-head">
         <strong>Explore</strong>
         <button type="button" class="explorer-close" aria-label="Close explorer guide">×</button>
       </div>
+      <div class="surprise-list"></div>
       <div class="explorer-list"></div>
     </section>
     <div class="drive-control">
@@ -197,6 +203,7 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
   let explorerItems = []
   function setExplorerOpen(open) {
     explorerGuide.hidden = !open
+    root.classList.toggle('exploring', open)
     discoveryCounter.setAttribute('aria-expanded', String(open))
     if (open) renderExplorer()
   }
@@ -220,6 +227,45 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
     setExplorerOpen(false)
     onVisitAttraction?.(item)
   })
+
+  const surpriseList = find('surprise-list')
+  let shownTiles = ''
+  function renderSurprises(tiles) {
+    const key = tiles.map(t => t.id + t.met + t.found).join()
+    if (key === shownTiles) return
+    shownTiles = key
+    surpriseList.innerHTML = tiles.map(({ id, met, found, total }) => `<button type="button" class="surprise-item${met ? ' met' : ''}${found >= total ? ' found' : ''}" data-surprise="${id}"
+      aria-label="${met ? `${surpriseNames[id]}, ${found} of ${total}` : 'A surprise'}">
+      <span class="surprise-picture" aria-hidden="true">${met ? icons[id] : icons.mystery}</span>
+      <span class="surprise-pips" aria-hidden="true">${met ? Array.from({ length: total }, (_, i) => `<i class="${i < found ? 'done' : ''}"></i>`).join('') : ''}</span>
+    </button>`).join('')
+  }
+  surpriseList.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-surprise]')
+    if (!button) return
+    setExplorerOpen(false)
+    onVisitSurprise?.(button.dataset.surprise)
+  })
+  const nightButtons = [find('night-toggle'), menu.querySelector('.menu-night')]
+  let shownNight
+  function showNight({ on, badge }) {
+    const key = `${on}${badge}`
+    if (key === shownNight) return
+    shownNight = key
+    for (const button of nightButtons) {
+      button.innerHTML = on ? icons.sunrise : badge ? icons.starryMoon : icons.moon
+      button.setAttribute('aria-pressed', String(on))
+      button.setAttribute('aria-label', on ? 'Day time' : 'Night time')
+      button.title = on ? 'Day time' : 'Night time'
+    }
+  }
+  for (const button of nightButtons) button.addEventListener('click', () => onNight?.())
+  const eyelid = find('eyelid')
+  function blink() {
+    eyelid.classList.remove('closing')
+    void eyelid.offsetWidth
+    eyelid.classList.add('closing')
+  }
 
   function release() {
     if (pointer === null) return
@@ -296,9 +342,23 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
   walk.addEventListener('click', () => onWalk?.())
   for (const button of levelChoices) button.onclick = () => onLevel(button.dataset.level)
 
+  let shownCard = null
+  // Free Play's card shows the skeleton filling in. While two mounds wait it
+  // grows and shows only the missing piece.
+  function showCard(card) {
+    const key = card && JSON.stringify(card)
+    if (key === shownCard) return
+    shownCard = key
+    const box = find('job-card')
+    box.classList.toggle('dino-card', Boolean(card))
+    box.classList.toggle('dino-choice', Boolean(card?.choice))
+    if (card) find('project-art').innerHTML = dinoCard(card)
+  }
+
   function setState(next) {
     const old = state
-    state = { ...old, ...next }
+    state = { offered: undefined, ...old, ...next }
+    if (!next.offered) state.offered = undefined
     const { active, action, job, step, total, paused, busy, suggested, levelId, complete,
       nextLevelId, guidance, drivingToRing, outing } = state
     if (levelId !== old.levelId || complete !== old.complete || (levelId === 'firehouse' && state.stage !== old.stage)) {
@@ -307,7 +367,18 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
       jobProgress.hidden = !total
       const art = levelArt[levelId]
       find('project-art').innerHTML = typeof art === 'function' ? art(state.stage) : art
+      shownCard = null
       if (complete && !old.complete) celebrate()
+    }
+    if (state.surprise) {
+      const { surprise } = state
+      showCard(outing ? null : surprise.card)
+      showNight(surprise.night)
+      renderSurprises(surprise.tiles)
+      find('night-toggle').hidden = Boolean(outing)
+      root.classList.toggle('night', surprise.night.on)
+      root.classList.toggle('showtime', surprise.showtime)
+      root.classList.toggle('stage-taken', surprise.hush)
     }
     if (job !== old.job || levelId !== old.levelId) {
       find('job-title').textContent = [levelNames[levelId], job].filter(Boolean).join(' · ')
@@ -354,8 +425,8 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
       button.classList.toggle('suggested', choosing && suggested === id)
     }
     const showWorkHint = driving || guidance === 'ready' || (complete && !busy)
-    const target = choosing ? find('suggested') : showWorkHint ? workButton : null
-    if (!target || paused || outing || drivingNow || state.look) hand.remove()
+    const target = choosing ? find('suggested') : showWorkHint || state.offered ? workButton : null
+    if (!target || paused || outing || drivingNow || state.look || state.surprise?.hush) hand.remove()
     else if (hand.parentNode !== target) target.append(hand)
 
     preview.hidden = !state.preview || Boolean(outing)
@@ -379,8 +450,8 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
       beacon.title = state.beaconOn ? 'Turn beacon off' : 'Turn beacon on'
     }
     workButton.classList.toggle('working', busy || drivingNow)
-    workButton.classList.toggle('ready', guidance === 'ready' || (complete && !busy))
-    if (paused || guidance !== 'drive') arrow.hidden = true
+    workButton.classList.toggle('ready', guidance === 'ready' || (complete && !busy) || Boolean(state.offered))
+    if (paused || guidance !== 'drive' || state.surprise?.hush) arrow.hidden = true
     if (state.explorerItems) explorerItems = state.explorerItems
     if (levelId !== old.levelId) setExplorerOpen(false)
     if (state.discoveries) {
@@ -473,5 +544,5 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
     arrow.hidden = false
     arrow.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${angle}rad)`
   }
-  return { setState, release, celebrate, showDiscovery, pointArrow, updateOuting: sideTrip.update }
+  return { setState, release, celebrate, blink, showDiscovery, pointArrow, updateOuting: sideTrip.update }
 }

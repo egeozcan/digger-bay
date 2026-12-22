@@ -33,7 +33,7 @@ function sandChecksum(sand) {
 
 // Follow the usual guidance and answer each work order. The recorded
 // construction steps, cargo and terrain should be unchanged.
-export function recordLevel(id) {
+export function recordLevel(id, options) {
   let sand = null, cargo = null
   const contacts = [], finishes = []
   const game = createGame({
@@ -41,7 +41,7 @@ export function recordLevel(id) {
     cargo: (c) => { cargo = c },
     contact: (action) => contacts.push(action),
     finish: (level) => finishes.push(level),
-  }, id)
+  }, id, options)
   const stages = []
   let guidance = [], last, stage = game.getState().stage, tripsStarted = 0, wasBusy = false
   for (let frame = 0; frame < 60 * 600; frame++) {
@@ -78,9 +78,9 @@ export function recordLevel(id) {
 
 // Free Play: drive each machine to two fixed points and use its tool where
 // the big button allows it.
-export function recordFree() {
+export function recordFree(options) {
   let sand = null, cargo = null
-  const game = createGame({ sand: (s) => { sand = s }, cargo: (c) => { cargo = c } }, 'free')
+  const game = createGame({ sand: (s) => { sand = s }, cargo: (c) => { cargo = c } }, 'free', options)
   const log = []
   for (const type of vehicles) {
     game.select(type)

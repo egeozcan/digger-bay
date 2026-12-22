@@ -10,6 +10,7 @@ import { box, cargoBody, circleContact, clearBucket, contact, pitBody, siteBodie
 import * as crew from './crew-site.js'
 import { alignedWithDeck, angleTo as delta, clearSweep, drive, obstruction, travelRadius } from './driving.js'
 import { createRoutePlanner } from './navigation.js'
+import { createSurprises } from './surprises.js'
 import { createWalker, dismountSpot, nearestMachine, stepWalker, walkerRadius } from './walking.js'
 import {
   bearingHeight, craneReachOffset, crossingHeight, deckHalfWidth, onRoadSection,
@@ -137,7 +138,9 @@ function localPoint(v, x, z) {
   return { x: v.x + c * x + s * z, z: v.z - s * x + c * z }
 }
 
-export function createGame(events, initialLevelId = 'sandpit') {
+// `surprises` turns on Dino Dig, Night Shift and Digby. They never touch a
+// machine or a job on their own, so the levels play exactly as without them.
+export function createGame(events, initialLevelId = 'sandpit', { surprises: alive = false, random = Math.random, memory = {} } = {}) {
   const fleet = Object.fromEntries(vehicles.map((type) => [type, { type }]))
   const machines = Object.values(fleet)
   let levelId, level, span
@@ -161,12 +164,75 @@ export function createGame(events, initialLevelId = 'sandpit') {
   let levelClock = 0, lookUntil = 0, show = 0, makeWayTrips = 0, levelingLeft = 0, blockedTrips = 0, stuckStrikes = 0
   let crewTimes = { pourAt: null, wallsAt: null, finaleAt: null }
   const firehouse = () => levelId === 'firehouse'
+  let exploreSpots = []
+  // The surprises hear what the child does, not what they started themselves.
+  let own = false
+  const quietly = (fn) => (...args) => {
+    const before = own
+    own = true
+    try { return fn(...args) } finally { own = before }
+  }
+  const noticed = (what) => { if (surprises && !own) surprises.noticed(what) }
+  const surprises = alive ? createSurprises(createYard()) : null
 
   let station, direction, lastGuidePosition
   let guidance, bestDistance, idleTime, previewTime, reminding
 
+  // What the surprises may see and do. Everything else stays the game's own.
+  function createYard() {
+    return {
+      random,
+      memory,
+      fleet,
+      sites,
+      get levelId() { return levelId },
+      get free() { return free },
+      get active() { return active },
+      get walker() { return walker },
+      // Whoever the child steers: the person on foot, or the active machine.
+      get body() { return walker ?? fleet[active] },
+      get complete() { return !free && stage === level.jobs.length },
+      get stage() { return stage },
+      get guidance() { return guidance },
+      get outing() { return outing },
+      // A stroke, a machine on its way to one, a puzzle or the crew's show.
+      get busy() { return Boolean(work || trip?.job || show) },
+      get film() { return Boolean(guidance && previewTime > 0) },
+      get driving() { return Boolean(trip) },
+      get resultFocus() { return resultFocus },
+      // Where the current job happens and where its ring lies.
+      get jobSpots() {
+        return station ? [station.parking, station.target] : []
+      },
+      heightAt: groundHeight,
+      // Flat, empty ground with `room` metres free around it.
+      open(x, z, room = 1.2) {
+        if (!inDistrict(levelId, x, z) || Math.abs(groundHeight(x, z)) > 0.08) return false
+        for (const [dx, dz] of [[room, 0], [-room, 0], [0, room], [0, -room]]) {
+          if (!inDistrict(levelId, x + dx, z + dz) || Math.abs(groundHeight(x + dx, z + dz)) > 0.12) return false
+        }
+        if (exploreSpots.some(p => Math.hypot(p.x - x, p.z - z) < room + 1.3)) return false
+        if (walker && dist(walker, { x, z }) < room + 0.6) return false
+        const site = obstacles(null)
+        return !site.bodies.some(body => circleContact(x, z, room, body)) &&
+          !cargo.some(item => !item.carried && !item.consumed && circleContact(x, z, room, cargoBody(item)))
+      },
+      reaches(x, z, type = active) {
+        const v = fleet[type]
+        if (walker && type === active) return true
+        return dist(v, { x, z }) < 0.05 || createRoutePlanner(obstacles(type), v).route({ x, z }).length > 0
+      },
+      goTo: quietly((x, z, yaw) => goTo(x, z, yaw)),
+      select: quietly((type) => select(type)),
+      digTreasure: quietly((spot) => digTreasure(spot)),
+      effect: (ev) => events.interactionEffect?.(ev),
+      notify,
+    }
+  }
+
   function startLevel(id) {
     if (!Object.hasOwn(levels, id)) return
+    const again = levelId === id
     levelId = id
     level = levels[id]
     outing = lastOuting = null
@@ -246,6 +312,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     })
     fixed = siteBodies(id, interactions.state, sites)
     events.interactions?.(interactions)
+    exploreSpots = surprises ? interactions.getExplorerItems().filter(item => Number.isFinite(item.x)) : []
     if (id === 'bridge') {
       const basin = { ...sites.bridge.destination, depth: 2 }
       holes.push(basin)
@@ -256,6 +323,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
     beginTask()
     // Open on the whole staked site, not the back of the waiting truck.
     if (id === 'firehouse') resultFocus = level.startFocus
+    if (surprises) {
+      surprises.start(id, again)
+      fixed.push(...surprises.bodies)
+    }
     notify()
   }
 
@@ -465,7 +536,14 @@ export function createGame(events, initialLevelId = 'sandpit') {
       onFoot: false,
       canHop: !paused && !outing && !busy,
       ...(walker && onFootState()),
+      ...(surprises && surpriseState(busy)),
     }
+  }
+  // Beside a machine the button still means Get in. Otherwise a nearby
+  // surprise may borrow it.
+  function surpriseState(busy) {
+    const offer = !busy && !paused && !outing && !boardable() ? surprises.offer() : null
+    return { surprise: surprises.getState(), ...(offer && { action: offer.action, job: offer.job, canAct: true, offered: offer.id }) }
   }
   // On foot the big button climbs into the machine beside the walker.
   function onFootState() {
@@ -519,6 +597,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   }
   function walkTo(target) {
     if (!walker || paused) return false
+    noticed('drive')
     walker.target = target.type
       ? { x: target.x, z: target.z, board: target.type }
       : { x: target.x, z: target.z }
@@ -550,6 +629,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     fleet[active].speed = 0
     if (lookUntil) endLook()
     resultFocus = null
+    noticed('select')
     active = type
     stick = { x: 0, z: 0 }
     if (levelId !== 'free' && stage < level.jobs.length) {
@@ -572,6 +652,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
     }
     stick = { x: clamp(x, -1, 1), z: clamp(z, -1, 1), view }
     if (!paused && !work && Math.hypot(x, z) > 0.08) {
+      if (surprises?.holding) return
+      noticed('steer')
       if (lookUntil) endLook()
       resultFocus = null
       if (outing) {
@@ -600,6 +682,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
   function honk() {
     if (paused) return
     interactions?.triggerHorn(walker ?? fleet[active], fleet)
+    surprises?.honk(walker ?? fleet[active])
   }
   function interactLandmark(id) {
     if (paused) return false
@@ -908,9 +991,34 @@ export function createGame(events, initialLevelId = 'sandpit') {
     } else startWork(tool.job, pose, tool.target, tool)
   }
 
+  // Drive to a spot and scoop there. The bucket is emptied first if there is
+  // room beside the machine; a full one still digs.
+  function digTreasure(spot) {
+    if (paused || work || trip?.job || outing || !free) return false
+    if (walker || active !== 'excavator') select('excavator')
+    const v = fleet.excavator
+    const dump = bucketDump()
+    if (dump && dist(dump.target, spot) > 2.6) {
+      useFreeTool({ ...dump, then: { treasure: true, target: spot } })
+      return true
+    }
+    const planner = createRoutePlanner(obstacles('excavator'), v)
+    for (const pose of poses(spot, 0, 4.6, Math.atan2(spot.x - v.x, spot.z - v.z), 'excavator')) {
+      const path = dist(v, pose) < 0.05 ? [] : planner.route(pose)
+      if (!path.length && dist(v, pose) >= 0.05) continue
+      stick = { x: 0, z: 0 }
+      trip = { type: 'excavator', path, pose, target: spot, job: scoop, treasure: true }
+      notify()
+      return true
+    }
+    return false
+  }
+
   function action(which) {
+    if (surprises && which === undefined && !paused && !work && !trip?.job && !outing && !boardable() && surprises.use()) return
     if (walker) return hopOn()
     if (paused || work || trip?.job) return
+    if (!outing) noticed(!free && stage === level.jobs.length ? 'next' : 'work')
     if (outing) {
       if (outing.hold || outing.shot) return
       if (outing.done && Number.isInteger(which?.playmate)) {
@@ -1074,6 +1182,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (lookUntil) endLook()
     const v = fleet[active]
     const atRing = !outing && station && dist(station.parking, { x, z }) < 0.01
+    if (!outing) noticed(atRing ? 'ring' : 'drive')
     const target = { x, z, yaw: yaw ?? (atRing ? station.parking.yaw : undefined) }
     const path = tapRoute(v, target)
     if (path.length) {
@@ -1224,6 +1333,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function applyWork() {
     const action = work.job.action
+    if (work.treasure) surprises.unearthed(work.target)
     if (action === 'dig') {
       // Fire Station's footing is plain dug sand behind its formwork.
       if (!free && !firehouse()) {
@@ -1329,6 +1439,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     if (free) rollBeachBall(ball, dt, groundHeight, solids, outing)
     // On foot the walker sets off puddles, planks, bells and toys himself.
     interactions.tick(dt, fleet, active, movingBodies, groundHeight, walker)
+    surprises?.tick(dt)
     if (!outing && lastOuting) advanceFinale(lastOuting, dt)
     if (outing) {
       if (advanceOuting(outing, dt, v, ball, outingSignal)) {
@@ -1361,6 +1472,12 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   function advance(dt) {
     const v = fleet[active]
+    // A payoff is on: whoever is driving or walking waits and carries on after.
+    if (surprises?.holding && !work) {
+      v.speed = 0
+      if (walker) walker.speed = 0
+      return
+    }
     if (walker) {
       v.speed = 0
       stepWalker(walkerSite(), walker, stick, dt)
@@ -1425,7 +1542,8 @@ export function createGame(events, initialLevelId = 'sandpit') {
         const next = work.then
         work = null
         if (next) {
-          useFreeTool(next)
+          if (!next.treasure) useFreeTool(next)
+          else if (!digTreasure(next.target)) notify()
           return
         }
         if (!free) {
@@ -1478,7 +1596,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
         if (trip.retry) {
           trip = null
           planStation()
-        } else if (trip.job) startWork(trip.job, trip.pose, trip.target, { item: trip.item })
+        } else if (trip.job) startWork(trip.job, trip.pose, trip.target, { item: trip.item, ...(trip.treasure && { treasure: true }) })
         else stopTrip()
         return
       }
@@ -1503,7 +1621,10 @@ export function createGame(events, initialLevelId = 'sandpit') {
     }
     const steer = Math.abs(stick.x) > 0.09 ? stick.x : 0
     const throttle = Math.abs(stick.z) > 0.09 ? stick.z : 0
-    if (steer || throttle) resultFocus = null
+    if (steer || throttle) {
+      resultFocus = null
+      if (surprises?.focus) noticed('steer')
+    }
     // Camera right is local -X, since the vehicle faces local +Z.
     const turn = -steer * 1.62 * dt
     const forwardSpeed = outing?.boost > 0 || interactions?.boostActive ? 9.5 : outing?.id === 'road' ? 6.6 : 5
@@ -1592,8 +1713,9 @@ export function createGame(events, initialLevelId = 'sandpit') {
 
   startLevel(Object.hasOwn(levels, initialLevelId) ? initialLevelId : 'sandpit')
   // During the Fire Station finale the crew celebrates on its own.
-  const locked = (fn, fallback) => (...args) => (firehouse() && show ? fallback : fn(...args))
+  const locked = (fn, fallback) => (...args) => ((firehouse() && show) || surprises?.holding ? fallback : fn(...args))
   return {
+    surprises,
     fleet,
     get levelId() { return levelId },
     startLevel,
@@ -1606,10 +1728,15 @@ export function createGame(events, initialLevelId = 'sandpit') {
     resetWorld: () => startLevel(levelId),
     getState,
     tick,
-    action: locked(action),
+    // Next always works, even in the middle of Digby's game.
+    action: (which) => {
+      const next = !free && !show && !walker && !outing && stage === level.jobs.length
+      return next ? action(which) : locked(action)(which)
+    },
     answerPuzzle,
     select: locked(select),
-    steering: locked(steering),
+    // While a payoff holds the machine still the stick is remembered, not lost.
+    steering: (...args) => (firehouse() && show ? undefined : steering(...args)),
     setPaused,
     toggleBeacon,
     honk,
@@ -1628,6 +1755,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
     },
     get direction() {
       if (outing) return !paused && !outing.ready && !outing.done && !outing.shot && !outing.hold ? (outing.approach?.stop === outing.target ? outing.approach : outing.target) : null
+      if (surprises?.features.night.leading) return null
       return guidance === 'drive' && !paused && !walker ? direction : null
     },
     onSand,
@@ -1643,7 +1771,7 @@ export function createGame(events, initialLevelId = 'sandpit') {
       return work?.puzzle ? null : work
     },
     get resultFocus() {
-      return resultFocus
+      return surprises?.focus ?? resultFocus
     },
     get active() {
       return active

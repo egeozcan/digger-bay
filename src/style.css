@@ -695,3 +695,57 @@ svg { display: block; width: 100%; height: 100%; overflow: visible; }
   .control-disc { border-width: 3px; }
   .discovery-toast { font-size: 12px; }
 }
+
+
+/* Night Shift, Dino Dig and Digby. */
+.night-toggle, .menu-night { padding: 0; }
+.night-toggle {
+  position: absolute;
+  top: calc(var(--top) + var(--button) + var(--gap));
+  right: var(--right);
+  pointer-events: auto;
+}
+.night-toggle svg { width: 74%; height: 74%; }
+.menu-night svg { width: 70%; height: 70%; }
+.night .night-toggle { background: #fff2bd; }
+.exploring .night-toggle { visibility: hidden; }
+.eyelid { position: absolute; inset: 0; z-index: 20; background: #101a45; opacity: 0; pointer-events: none; }
+.eyelid.closing { animation: eyelid .5s ease-in-out; }
+@keyframes eyelid { 40%, 60% { opacity: 1; } }
+
+/* During a sky shot only Pause stays, so nothing covers the stars. */
+.game-ui > :not(.game-options, .eyelid), .game-options > * { transition: opacity .3s; }
+.showtime > :not(.game-options, .eyelid), .showtime .game-options > :not(.pause-toggle) { opacity: 0; pointer-events: none; }
+.showtime > :not(.game-options, .eyelid) *, .showtime .game-options > :not(.pause-toggle) { pointer-events: none !important; }
+
+.surprise-list { display: flex; gap: 10px; }
+.surprise-item {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  height: clamp(74px, 11vmin, 92px);
+  border: 2px dashed #a994cf;
+  border-radius: 20px;
+  background: #ece4fb;
+  box-shadow: 0 3px #c6b7e2;
+  color: #7a5fae;
+}
+.surprise-item.met { border-style: solid; background: #fff3d4; border-color: #e8dfc7; box-shadow: 0 3px #d6cdb4; color: var(--ink); }
+.surprise-item.found { background: #e2f9de; border-color: #9adebd; box-shadow: 0 3px #78c4a6; }
+.surprise-picture { width: clamp(38px, 6vmin, 52px); aspect-ratio: 1; }
+.surprise-pips { display: flex; gap: 3px; min-height: 8px; }
+.surprise-pips i { width: 8px; height: 8px; border-radius: 50%; background: #d8ceb6; }
+.surprise-pips .done { background: #21b498; }
+
+/* Free Play's card carries the skeleton. While two mounds wait it grows. */
+.dino-card .project-picture { width: calc(var(--button) * 1.6); transition: width .3s; }
+.dino-choice .project-picture { width: clamp(108px, 20vmin, 165px); }
+
+@media (max-width: 950px) {
+  .discovery-toast { right: calc(var(--right) + var(--button) + var(--gap)); }
+}
+@media (max-height: 330px) {
+  .night-toggle { display: none; }
+}
