@@ -200,6 +200,9 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
       get film() { return Boolean(guidance && previewTime > 0) },
       get driving() { return Boolean(trip) },
       get resultFocus() { return resultFocus },
+      get interactions() { return interactions },
+      // Sheds, posts and parked scenery, for judging what the child can see.
+      get walls() { return fixed },
       // Where the current job happens and where its ring lies.
       get jobSpots() {
         return station ? [station.parking, station.target] : []

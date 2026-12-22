@@ -38,6 +38,8 @@ export function createSurprises(yard) {
     // Is this a moment for something new? Never during work, an outing or a payoff.
     get quiet() { return !yard.busy && !yard.outing && !yard.film && hold <= 0 },
     get holding() { return hold > 0 },
+    // What another feature shows right now, so Digby can point at it.
+    view: (id) => features[id].view,
     // The child answered: the invitation is not being ignored.
     touch(id) { if (holder === id) ignored = 0 },
     // The child chose this feature: it goes first, straight away.

@@ -449,6 +449,54 @@ export function createSound() {
         tone(349.23, 349.23, 0.6, 0.46, 0.057)
         tone(440, 440, 0.6, 0.43, 0.045)
         break
+      // Digby the mole: soft paws, little squeaks and one enormous sneeze.
+      case 'moleSqueak':
+        tone(1180, 1720, 0, 0.09, 0.06, 'sine', 0.012)
+        tone(1320, 1980, 0.13, 0.11, 0.055, 'sine', 0.012)
+        break
+      case 'moleGiggle':
+        for (const [i, hz] of [1240, 1400, 1180, 1480, 1300].entries()) tone(hz, hz * 1.16, i * 0.105, 0.07, 0.048, 'sine', 0.01)
+        break
+      case 'molePop':
+        tone(210, 760, 0, 0.13, 0.13, 'sine', 0.006)
+        brush(820, 420, 0.02, 0.17, 0.09, 0.01)
+        break
+      case 'moleDig':
+        for (const t of [0, 0.16, 0.32, 0.48]) brush(520, 300, t, 0.12, 0.085, 0.03)
+        break
+      case 'hatchRattle':
+        for (const [i, hz] of [520, 610, 540, 640, 560].entries()) metal(hz, i * 0.095, 0.032)
+        break
+      case 'moleGulp':
+        tone(330, 640, 0, 0.24, 0.07, 'sine', 0.05)
+        break
+      case 'moleDive':
+        tone(720, 190, 0, 0.17, 0.1, 'sine', 0.008)
+        brush(760, 330, 0.12, 0.2, 0.11, 0.015)
+        break
+      case 'moleSlide':
+        // Two hills trade places to a slow, sleepy scale.
+        for (const [i, hz] of [392, 440, 494, 523, 494, 440, 392].entries()) tone(hz, hz, i * 0.4, 0.3, 0.05, 'triangle', 0.04)
+        break
+      case 'moleAchoo':
+        tone(420, 980, 0, 0.24, 0.07, 'sine', 0.09)
+        brush(2100, 640, 0.3, 0.34, 0.16, 0.01)
+        tone(880, 260, 0.3, 0.2, 0.08, 'triangle', 0.01)
+        break
+      case 'moleLeap':
+        tone(300, 1060, 0, 0.3, 0.09, 'triangle', 0.02)
+        tone(1060, 760, 0.3, 0.28, 0.05, 'sine', 0.02)
+        break
+      case 'moleLand':
+        wood(172, 0, 0.12)
+        tone(250, 390, 0.05, 0.15, 0.08, 'triangle', 0.01)
+        break
+      case 'moleTada':
+        for (const [hz, t, d] of [[523.25, 0, 0.12], [659.25, 0.11, 0.12], [783.99, 0.22, 0.14], [1046.5, 0.36, 0.42]]) {
+          tone(hz, hz, t, d, 0.1, 'triangle', 0.008)
+          tone(hz * 2, hz * 2, t, d * 0.5, 0.022)
+        }
+        break
     }
   }
 
