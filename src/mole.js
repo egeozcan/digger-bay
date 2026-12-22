@@ -887,7 +887,9 @@ export function createMole(yard, stage) {
           game.left.unshift(game.round)
           view.hills[view.home].gone = true
           view.visible = false
-          nextRound()
+          // Asleep he goes home without a fuss and comes back another time.
+          if (game.sleepy) giveUp()
+          else nextRound()
         }
       }
       if (game && view.visible && view.act !== 'leap' && !view.roof) {

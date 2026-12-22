@@ -44,6 +44,8 @@ export function createSurprises(yard) {
     touch(id) { if (holder === id) ignored = 0 },
     // The child chose this feature: it goes first, straight away.
     favour(id) {
+      // One waiting for its turn hears that the child chose another.
+      if (favourite && favourite !== id && favourite !== holder) features[favourite].rested?.()
       favourite = id
       saved = 5
       tired[id] = 0
@@ -121,6 +123,9 @@ export function createSurprises(yard) {
     if (next) enter(next)
   }
 
+  // A puzzle stops the yard's clock, but dusk still falls when it is asked to.
+  const wait = (dt) => features.night.fade(dt)
+
   function start(level, again) {
     holder = favourite = last = focus = shot = null
     hold = calm = ignored = 0
@@ -148,6 +153,7 @@ export function createSurprises(yard) {
     stage,
     start,
     tick,
+    wait,
     offer,
     noticed,
     use() {

@@ -235,12 +235,22 @@ export function createNight(yard, stage) {
     yard.notify()
   }
 
+  function fade(dt) {
+    const step = dt / duskSeconds
+    view.level = Math.min(1, Math.max(0, view.level + (view.on ? step : -step)))
+  }
+
   function set(on) {
     if (view.on === on) return
     view.on = on
     view.met = true
     headed = false
-    if (view.show) endShow()
+    if (view.show) {
+      // Daylight in the middle of the first show: it is still to come.
+      const missed = !view.badge
+      endShow()
+      due = missed
+    }
     yard.effect({ type: 'sound', sound: on ? 'dusk' : 'dawn' })
     if (on && !yard.guidance) stage.favour('night')
     if (!on) {
@@ -335,8 +345,7 @@ export function createNight(yard, stage) {
     tick(dt) {
       view.clock += dt
       if (stage.holder !== 'night') inviting = false
-      const step = dt / duskSeconds
-      view.level = Math.min(1, Math.max(0, view.level + (view.on ? step : -step)))
+      fade(dt)
       finished = yard.complete ? finished + dt : 0
       if (view.show) {
         tickShow(dt)
@@ -369,11 +378,12 @@ export function createNight(yard, stage) {
       // The sky waits for a quiet moment, never inside a stroke or a show.
       if (due && stage.quiet && view.level === 1 && sinceWake > 1.4 && (!yard.complete || finished > 5)) beginShow()
     },
+    fade,
     toggle() { set(!view.on) },
     wants: ({ job }) => view.on && view.level > 0.9 && sleeping() && !due && (!job || led),
     invited() { inviting = true },
     rested() {
-      inviting = false
+      inviting = driveSoon = false
       if (led) {
         led = false
         yard.notify()
@@ -400,6 +410,7 @@ export function createNight(yard, stage) {
     noticed(what) {
       closeShow()
       wanted = null
+      driveSoon = false
       if (what === 'steer' || what === 'drive') {
         headed = false
         return

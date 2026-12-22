@@ -576,6 +576,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
     const v = fleet[active]
     const spot = dismountSpot(walkerSite(), v)
     if (!spot) return false
+    noticed('steer')
     if (trip) trip = null
     v.speed = 0
     stick = { x: 0, z: 0 }
@@ -1063,6 +1064,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
   function resetVehicles() {
     if (paused || (work && !free)) return
     if (outing) endOuting()
+    noticed('steer')
     trip = work = null
     walker = null
     stick = { x: 0, z: 0 }
@@ -1219,6 +1221,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
 
   function startOuting() {
     if (paused || work || trip?.job) return
+    noticed('steer')
     if (walker) {
       walker = null
       events.hop?.(true)
@@ -1397,6 +1400,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
     // Hold the aligned machine before its first stroke. The short check
     // mark uses game time too, so pausing can't resume work underneath it.
     if (work?.puzzle) {
+      surprises?.wait(dt)
       if (!work.puzzle.solved) return
       work.checkTime -= dt
       if (work.checkTime > 0) return
@@ -1483,6 +1487,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
     }
     if (walker) {
       v.speed = 0
+      if (surprises?.focus && (stick.x || stick.z)) noticed('steer')
       stepWalker(walkerSite(), walker, stick, dt)
       const near = boardable()
       if (walker.target?.board && near?.type === walker.target.board) return hopOn(near.type)

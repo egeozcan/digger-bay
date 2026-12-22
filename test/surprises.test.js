@@ -113,3 +113,94 @@ test('every building level can be finished at night with all three alive, and Di
     assert.ok(game.surprises.features.night.view.on, 'the night goes on')
   }
 })
+
+const run = (game, seconds, until = () => false) => {
+  for (let t = 0; t < seconds; t += 1 / 30) {
+    if (until()) return true
+    game.tick(1 / 30)
+  }
+  return until()
+}
+const playing = (level, seed) => createGame({}, level, { surprises: true, random: seeded(seed) })
+
+test('a newer choice wins over the lantern tile', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const game = playing('sandpit', seed)
+    run(game, 3)
+    game.select(game.getState().suggested)
+    run(game, 1)
+    const ring = game.marker()
+    game.surprises.visit('night')
+    run(game, 0.6)
+    assert.ok(game.goTo(ring.x, ring.z))
+    run(game, 12)
+    const v = game.fleet[game.active]
+    assert.ok(Math.hypot(v.x - ring.x, v.z - ring.z) < 1.5, seed + ': at the ring')
+
+    const free = playing('free', seed), { night, dino } = free.surprises.features
+    run(free, 20)
+    free.surprises.visit('night')
+    run(free, 1)
+    free.surprises.visit('dino')
+    run(free, 30, () => {
+      assert.ok(!(night.view.guide.on && free.surprises.stage.holder === 'dino'), seed + ': one guide at a time')
+      return dino.view.found === 1
+    })
+  }
+})
+
+test('the camera comes back for an outing, a walk and a reset', () => {
+  const leave = {
+    outing: (game) => game.startOuting(),
+    walk: (game) => game.hopOff(),
+    reset: (game) => game.resetVehicles(),
+  }
+  for (const [name, go] of Object.entries(leave)) {
+    const game = playing('free', 3)
+    run(game, 4)
+    game.surprises.stage.look({ x: 0, y: 1, z: 0, heading: 0, pitch: 0.5, width: 5, radius: 9, attraction: true })
+    go(game)
+    assert.equal(game.surprises.focus, null, name)
+  }
+  // A stick pushed all through a show lets go of it on foot, too.
+  const game = playing('free', 3)
+  run(game, 4)
+  game.hopOff()
+  game.surprises.stage.look({ x: 0, y: 1, z: 0, heading: 0, pitch: 0.5, width: 5, radius: 9, attraction: true })
+  game.surprises.stage.hold(1)
+  game.steering(0, 1)
+  run(game, 0.5)
+  assert.ok(game.surprises.focus)
+  run(game, 1)
+  assert.equal(game.surprises.focus, null)
+})
+
+test('daylight in the middle of the first star show only puts it off', () => {
+  const game = playing('free', 4), { view } = game.surprises.features.night
+  game.surprises.toggleNight()
+  assert.ok((tapAround(game, 400, () => {
+    if (view.show && !view.badge && view.on) game.surprises.toggleNight()
+  }), !view.on), 'the show was on')
+  assert.ok(!view.show && !view.badge)
+  game.surprises.toggleNight()
+  assert.ok(run(game, 90, () => view.badge), 'it comes back')
+})
+
+test('dusk falls while a puzzle waits', () => {
+  const game = playing('sandpit', 1)
+  assert.ok((tapAroundUntilPuzzle(game), game.getState().puzzle))
+  game.surprises.toggleNight()
+  run(game, 3)
+  assert.equal(game.surprises.features.night.view.level, 1)
+  assert.ok(game.getState().puzzle)
+})
+function tapAroundUntilPuzzle(game) {
+  for (let i = 0; i < 9000 && !game.getState().puzzle; i++) {
+    game.tick(1 / 30)
+    const state = game.getState()
+    if (i % 30 || state.busy) continue
+    if (state.guidance === 'choose') game.select(state.suggested)
+    else if (state.guidance === 'drive') game.goTo(game.marker().x, game.marker().z)
+    else if (state.guidance === 'ready') game.action()
+  }
+}

@@ -41,9 +41,11 @@ function play(level, seed = 1, { obstacles } = {}) {
     must(what, seconds, why) { assert.ok(child.until(what, seconds), `${level} ${seed}: ${why ?? what}, but ${view.act} in ${mole.round}`) },
     tap: (what) => surprises.tap('mole', what),
     // Finish the building jobs as fast as a child can tap.
-    build() {
+    // `pace` steps between two answers; stops early once `done` says so.
+    build(pace = 15, done = () => false) {
       for (let n = 0; !game.getState().complete && n < 40000; n++) {
-        if (n % 15 === 0) {
+        if (done()) return
+        if (n % pace === 0) {
           const s = game.getState()
           if (s.puzzle) game.answerPuzzle(s.puzzle, s.puzzle.target)
           else if (s.guidance === 'choose') game.select(s.suggested)
@@ -322,7 +324,9 @@ test('on every building level he comes after the work, inside the held picture',
 test('his first wave is in the picture on every screen', () => {
   for (const level of ['free', ...building]) for (const seed of [1, 2, 3]) {
     const child = play(level, seed, { obstacles: obstaclesOf(level) }), { view } = child
-    if (!child.until(() => view.act === 'wave', level === 'free' ? 110 : 45)) continue
+    // A first job near the crowd has no room for him: a slow child meets him later.
+    if (!child.until(() => view.act === 'wave', level === 'free' ? 110 : 45)) child.build(880, () => view.act === 'wave')
+    child.must(() => view.act === 'wave', 40)
     child.wait(0.3)
     for (const eye of child.eyes) {
       const hat = onScreen(eye, view.x, 1.5, view.z)
@@ -505,4 +509,21 @@ test('earth heaps up on soft ground and hatches open on hard ground', () => {
   assert.equal(groundKind('road', 0, 0), 'paving')
   assert.equal(groundKind('depot', 0, 0), 'paving')
   assert.equal(groundKind('firehouse', -7, 6), 'soil')
+})
+
+test('sand dug away under a sleeping Digby sends him home without a show', () => {
+  const child = play('free', 3), { view, mole, surprises } = child
+  child.find()
+  child.must(() => mole.round === 'bump' && view.bump.on, 12)
+  mole.rested()
+  child.must(() => view.act === 'nap' || view.act === 'tired', 25)
+  mole.rested()
+  const at = { x: view.x, z: view.z }, { heightAt } = surprises.yard
+  surprises.yard.heightAt = (x, z) => (dist(at, { x, z }) < 2 ? -0.6 : heightAt(x, z))
+  for (let t = 0; t < 10; t += 1 / 30) {
+    child.step()
+    assert.ok(!surprises.holding, 'nothing is held')
+  }
+  assert.equal(mole.round, null)
+  assert.deepEqual([...mole.played], ['peek'], 'and nothing is lost')
 })
