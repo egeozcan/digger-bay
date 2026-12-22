@@ -288,8 +288,24 @@ export function createSound() {
     brush(1450, 680, delay, 0.042, level * 0.55, 0.005)
   }
 
+  // A music box: a round note with a small bright edge and a long tail.
+  function chime(hz, delay, level, length = 0.9) {
+    tone(hz, hz, delay, length, level, 'sine', 0.006)
+    tone(hz * 2.01, hz * 2, delay, length * 0.45, level * 0.22, 'sine', 0.004)
+    tone(hz * 4.1, hz * 4.08, delay, 0.09, level * 0.12, 'sine', 0.003)
+  }
+  function giggle(delay, level) {
+    for (const [i, hz] of [720, 860, 790, 940].entries()) tone(hz, hz * 1.28, delay + i * 0.085, 0.07, level, 'sine', 0.012)
+  }
+
   function effect(name) {
     if (!audible()) return
+    // Sixteen little bells climb while the stars join up.
+    if (name.startsWith('starline')) {
+      const step = +name.slice(8)
+      chime(261.63 * 2 ** (Math.floor(step / 5) + [0, 2, 4, 7, 9][step % 5] / 12), 0, 0.07, 0.8)
+      return
+    }
     switch (name) {
       case 'bell':
       case 'clang':
@@ -560,6 +576,45 @@ export function createSound() {
       case 'dinoSettle':
         tone(784, 262, 0, 0.42, 0.07, 'triangle', 0.02)
         for (let i = 0; i < 5; i++) wood(420 - i * 45, 0.1 + i * 0.07, 0.06)
+        break
+      // Night Shift: everything is a music box, soft enough for bedtime.
+      case 'dusk':
+        for (const [i, hz] of [880, 783.99, 659.25, 523.25, 440].entries()) chime(hz, i * 0.24, 0.07, 1.1)
+        break
+      case 'dawn':
+        for (const [i, hz] of [440, 523.25, 659.25, 783.99, 880].entries()) chime(hz, i * 0.12, 0.075, 0.7)
+        break
+      case 'lantern1':
+      case 'lantern2':
+      case 'lantern3':
+      case 'lantern4':
+      case 'lantern5': {
+        // Each lantern brings the next bar of a lullaby, after a giggle.
+        giggle(0, 0.05)
+        const bar = [[523.25, 659.25, 783.99], [698.46, 659.25, 587.33], [659.25, 783.99, 880], [783.99, 698.46, 587.33], [659.25, 587.33, 523.25]][name[7] - 1]
+        for (const [i, hz] of bar.entries()) chime(hz, 0.26 + i * 0.25, 0.1, i === 2 ? 1.3 : 0.6)
+        tone(bar[2] / 2, bar[2] / 2, 0.76, 1, 0.045, 'sine', 0.05)
+        break
+      }
+      case 'giggle':
+        giggle(0, 0.07)
+        break
+      case 'tiptoe':
+        giggle(0, 0.055)
+        for (let i = 0; i < 6; i++) tone(i % 2 ? 587.33 : 493.88, i % 2 ? 560 : 470, 0.42 + i * 0.17, 0.08, 0.055, 'triangle', 0.006)
+        break
+      case 'constellation':
+        for (const [i, hz] of [523.25, 659.25, 783.99, 1046.5, 1318.5].entries()) chime(hz, i * 0.09, 0.1, 1.7)
+        for (const hz of [261.63, 329.63, 392]) tone(hz, hz, 0.1, 1.9, 0.045, 'sine', 0.12, 0.6)
+        break
+      case 'stardig':
+        // The digger in the sky hums as it scoops, then says good night.
+        tone(147, 196, 0, 0.55, 0.05, 'triangle', 0.08, 0.2)
+        tone(196, 139, 0.6, 0.5, 0.045, 'triangle', 0.08, 0.2)
+        for (const t of [1.25, 1.55]) {
+          tone(392, 388, t, 0.2, 0.055, 'triangle', 0.02, 0.09)
+          tone(493.88, 490, t, 0.2, 0.045, 'triangle', 0.02, 0.09)
+        }
         break
     }
   }

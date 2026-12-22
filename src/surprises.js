@@ -28,7 +28,7 @@ export const calmSeconds = 4
 
 export function createSurprises(yard) {
   let holder = null, favourite = null, last = null
-  let peace = peaceSeconds, ignored = 0, calm = 0
+  let peace = peaceSeconds, ignored = 0, calm = 0, saved = 0
   let hold = 0, focus = null, focusLeft = 0, shot = null
   const tired = {}
 
@@ -45,6 +45,7 @@ export function createSurprises(yard) {
     // The child chose this feature: it goes first, straight away.
     favour(id) {
       favourite = id
+      saved = 5
       tired[id] = 0
       if (holder && holder !== id) leave(true)
       if (!holder) peace = 0
@@ -109,6 +110,11 @@ export function createSurprises(yard) {
     }
     peace = Math.max(0, peace - dt)
     if (peace > 0 || (yard.complete && calm < calmSeconds)) return
+    // The stage is kept free for what the child chose: dusk takes a moment.
+    if (favourite && !features[favourite].wants(now)) {
+      if ((saved -= dt) > 0) return
+      favourite = null
+    }
     // Turns: whoever just had the stage goes to the back of the queue, so a
     // child who digs bone after bone still meets Digby.
     const next = [favourite, ...order.filter((id) => id !== last), last].find((id) => id && !(tired[id] > 0) && features[id].wants(now))

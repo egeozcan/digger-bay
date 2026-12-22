@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { unlit } from './night-light.js'
 import { fabric, metal, timber } from './prop-material.js'
 import { createPaintedProp } from './cargo.js'
 import { bagInterval, bellPad, dropContact, followerStart, strikeContact, boostStrips, goalLine, marshHides, outings } from './outings.js'
@@ -40,7 +41,7 @@ export function createOutingScenery(id) {
     ctx.fillText(words, 256, 79, 457)
     const map = new THREE.CanvasTexture(canvas)
     map.colorSpace = THREE.SRGBColorSpace
-    const material = new THREE.MeshBasicMaterial({ map })
+    const material = unlit(new THREE.MeshBasicMaterial({ map }))
     materials.push(map, material)
     const face = new THREE.Mesh(new THREE.PlaneGeometry(width, width * 0.34), material)
     face.position.set(x + 0.082 * Math.sin(yaw), y, z + 0.082 * Math.cos(yaw))

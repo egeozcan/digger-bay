@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { groundNight, groundTint } from './night-light.js'
 
 // One mipmapped tile holds independent scales of mineral grain and mottling.
 // Filtering the grain in the texture keeps it stable as the camera moves away.
@@ -50,6 +51,8 @@ export function soilMaterial(options = {}, cutSurface = false) {
   material.onBeforeCompile = shader => {
     shader.uniforms.soilGrain = { value: grain }
     shader.uniforms.windRipples = material.userData.windRipples
+    shader.uniforms.groundNight = groundNight
+    shader.uniforms.groundTint = groundTint
     shader.vertexShader = `
       varying vec3 soilPoint;
       varying vec3 soilNormal;
@@ -67,6 +70,8 @@ export function soilMaterial(options = {}, cutSurface = false) {
     shader.fragmentShader = `
       uniform sampler2D soilGrain;
       uniform float windRipples;
+      uniform float groundNight;
+      uniform vec3 groundTint;
       varying vec3 soilPoint;
       varying vec3 soilNormal;
       #ifdef CUT_SURFACE
@@ -100,6 +105,8 @@ export function soilMaterial(options = {}, cutSurface = false) {
       float flecks = (grains.r - 0.5) * 0.62 + (grains.g - 0.5) * 0.28;
       float mottling = (grains.b - 0.5) * 0.17 + (beds.g - 0.5) * 0.25 + (beds.b - 0.5) * 0.23;
       diffuseColor.rgb *= 1.0 + coverage * (flecks + mottling * vec3(0.80, 1.0, 1.18)) + 0.046 * ripple;
+      // Moonlight takes the orange out of the sand without turning it grey.
+      diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * groundTint, groundNight);
       float relief = coverage * dot(grains, vec3(0.004, 0.009, 0.018)) + 0.008 * ripple;
     `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);

@@ -238,6 +238,8 @@ function lamp(parent, x, y, z, w = 0.28) {
   box(parent, w * 0.83, 0.13, 0.035, x, y, z + 0.071, '#d3cab0', 0.022, 'lens')
   for (const side of [-1, 1])
     box(parent, w * 0.31, 0.086, 0.023, x + side * w * 0.188, y, z + 0.091, '#fff4cc', 0.012, 'lens')
+  // Night Shift hangs its light here, so it follows the cab and the turret.
+  group(parent, 'headlight', x, y, z + 0.11)
 }
 // A soft flare on the reflector face sweeps past the viewer once per revolution.
 const beaconFlare = new THREE.Mesh(
