@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createGame } from '../src/game.js'
+import { PerspectiveCamera } from 'three'
+import { createChaseCamera } from '../src/chase-camera.js'
+import { stand } from '../src/dino-dig.js'
 import { findPlace, findRow } from '../src/places.js'
 import { differences, pinnedLevels, recordLevel } from './pins/record.js'
 
@@ -204,3 +207,28 @@ function tapAroundUntilPuzzle(game) {
     else if (state.guidance === 'ready') game.action()
   }
 }
+
+test('the camera looks over the museum stand instead of down on the cab', () => {
+  const board = { x: stand.x, z: stand.z, radius: stand.radius, height: 4.2, over: true }
+  for (const aspect of [1180 / 760, 390 / 844, 844 / 390]) for (const type of ['excavator', 'truck', 'walker']) {
+    for (let turn = 0; turn < 24; turn++) for (const away of [4.5, 7, 10, 13]) {
+      const bearing = turn * Math.PI / 12, v = { type, yaw: bearing, speed: 0, x: stand.x + away * Math.sin(bearing), z: stand.z + away * Math.cos(bearing) }
+      const camera = new PerspectiveCamera(42, 1, 0.1, 400), chase = createChaseCamera(camera, [board])
+      chase.resize(aspect)
+      for (let i = 0; i < 90; i++) chase.update(v, 1 / 20, 0, { v }, null)
+      const back = Math.hypot(camera.position.x - v.x, camera.position.z - v.z), down = Math.atan2(camera.position.y - 1.6, back)
+      assert.ok(down < 0.75, `${type} ${away} m in front, ${aspect.toFixed(1)}: looks down ${(down * 57.3) | 0} degrees`)
+    }
+  }
+})
+
+test('the hand leaves a bone alone while Digby has the stage', () => {
+  const game = playing('free', 3), { surprises } = game
+  run(game, 9)
+  surprises.visit('dino')
+  assert.ok(run(game, 20, () => game.getState().offered === 'dino'))
+  assert.ok(game.getState().surprise.pointing)
+  surprises.visit('mole')
+  assert.ok(run(game, 20, () => surprises.stage.holder === 'mole'))
+  assert.ok(!game.getState().surprise.pointing)
+})

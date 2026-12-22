@@ -181,6 +181,9 @@ export function createSurprises(yard) {
         night: { on: night.view.on, badge: night.view.badge },
         // The job's hand and arrow step back while a feature leads.
         hush: Boolean(night.leading || mole.leading),
+        // Dino Dig may lend the big button while another one has the stage, but
+        // the hand points at one thing at a time.
+        pointing: !holder || holder === 'dino',
         showtime: Boolean(shot),
       }
     },

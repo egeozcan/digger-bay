@@ -867,7 +867,9 @@ export function createDinoScenery(context, view) {
     root.visible = levelId === 'free'
     if (!root.visible) return
     if (!ready) build()
-    world.cameraObstacles.push({ x: stand.x, z: stand.z, radius: stand.radius, height: 4.4 })
+    // The camera looks over the board. Moving in front of it would leave the
+    // child with the roof of the cab.
+    world.cameraObstacles.push({ x: stand.x, z: stand.z, radius: stand.radius, height: 4.2, over: true })
   }
 
   function update(dt, time) {

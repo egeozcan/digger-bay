@@ -425,7 +425,8 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
       button.classList.toggle('suggested', (choosing && suggested === id) || (!outing && state.surprise?.nudge === id))
     }
     const showWorkHint = driving || guidance === 'ready' || (complete && !busy)
-    const target = choosing ? find('suggested') : showWorkHint || state.offered ? workButton : null
+    const offered = state.offered && state.surprise.pointing
+    const target = choosing ? find('suggested') : showWorkHint || offered ? workButton : null
     if (!target || paused || outing || drivingNow || state.look || state.surprise?.hush) hand.remove()
     else if (hand.parentNode !== target) target.append(hand)
 
@@ -450,7 +451,7 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
       beacon.title = state.beaconOn ? 'Turn beacon off' : 'Turn beacon on'
     }
     workButton.classList.toggle('working', busy || drivingNow)
-    workButton.classList.toggle('ready', guidance === 'ready' || (complete && !busy) || Boolean(state.offered))
+    workButton.classList.toggle('ready', guidance === 'ready' || (complete && !busy) || Boolean(state.offered && state.surprise.pointing))
     if (paused || guidance !== 'drive' || state.surprise?.hush) arrow.hidden = true
     if (state.explorerItems) explorerItems = state.explorerItems
     if (levelId !== old.levelId) setExplorerOpen(false)

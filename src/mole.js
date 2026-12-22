@@ -1,5 +1,6 @@
 import { findPlace, findRow } from './places.js'
 import { yard as crewYard } from './crew-site.js'
+import { outings } from './outings.js'
 
 // Digby the mole: three rounds of hide-and-seek, then a friend on the cab roof.
 // Rules only. The picture reads `view` and poses him by `act` and `age`.
@@ -136,6 +137,14 @@ export function createMole(yard, stage) {
       for (let i = -steps; i <= steps; i++) {
         const along = half * i / steps
         list.push({ x: b.x + along * (long ? b.c : b.s), z: b.z + along * (long ? -b.s : b.c), radius, height: Math.min(b.top, 5) })
+      }
+    }
+    // The outings' sheds and gantries: only partly solid, but in full view.
+    for (const [x, z, toX, toZ, radius, height] of outings[view.level]?.tall ?? []) {
+      const n = Math.ceil(Math.hypot(toX - x, toZ - z) / (radius + 0.5))
+      for (let i = 0; i <= n; i++) {
+        const t = n ? i / n : 0
+        list.push({ x: x + (toX - x) * t, z: z + (toZ - z) * t, radius, height })
       }
     }
     // The finished project is the star of its own picture.
@@ -437,11 +446,13 @@ export function createMole(yard, stage) {
     }
     const b = view.bump, home = { x: view.x, z: view.z }
     const toys = clutter(0)
-    let yaw = bearing(yard.body, home), look = 0, dust = 0, aim = yaw
+    let yaw = clearWay(home, bearing(yard.body, home), home, toys), feel = 0, dust = 0, aim = yaw, follow = null
     play([{
       act: 'under', begin() {
         Object.assign(b, { on: true, x: home.x, z: home.z, yaw, kind: groundKind(view.level, home.x, home.z) })
         unlook()
+        // Out of the picture: the camera goes along until the child takes over.
+        if (!framed(b, sight())) look(follow = around(b, 9, 14))
         chasing = eager
         eager = false
         chaseWait = 1.2
@@ -451,8 +462,8 @@ export function createMole(yard, stage) {
       during(dt) {
         const early = stepAge < 1.1
         b.speed = early ? 4.4 : 2
-        if ((look -= dt) <= 0) {
-          look = 0.3
+        if ((feel -= dt) <= 0) {
+          feel = 0.3
           aim = clearWay(b, yaw, home, toys)
         }
         const wriggle = 0.5 * Math.sin(stepAge * 5)
@@ -463,6 +474,7 @@ export function createMole(yard, stage) {
         b.kind = groundKind(view.level, b.x, b.z)
         view.x = b.x
         view.z = b.z
+        if (follow) Object.assign(follow, { x: b.x, z: b.z })
         if ((dust -= dt) <= 0) {
           dust = 0.45
           spray(b, 2, 0.4)
@@ -471,9 +483,10 @@ export function createMole(yard, stage) {
         if (chasing && (chaseWait -= dt) <= 0) chase()
         const caught = !early && reached(b, 3.2)
         if (caught) foundBump()
-        else if (stepAge > 9 && (stepAge > 12 || (stepAge % 0.2 < dt && !hidden(b, sight().eyes, screens(), 0.6)))) {
+        else if (stepAge > 9 && (stepAge > 12 || (stepAge % 0.2 < dt && framed(b, sight()) && !hidden(b, sight().eyes, screens(), 0.6)))) {
           b.on = false
-          play([pop({ x: b.x, z: b.z }), waiting('tired', () => { if (reached()) foundBump() }, () => { if (chasing) chasing = false, coming = 1, approach(view) })])
+          const p = { x: b.x, z: b.z, aside: !framed(b, sight()) }
+          play([show(p), pop(p), waiting('tired', () => { if (reached()) foundBump() }, () => { if (chasing) chasing = false, coming = 1, approach(view) })])
         }
       },
     }])
@@ -482,7 +495,8 @@ export function createMole(yard, stage) {
   function framed(p, { axis, eyes, near }) {
     const dx = p.x - eyes[1].x, dz = p.z - eyes[1].z
     const depth = dx * Math.sin(axis) + dz * Math.cos(axis), side = dx * Math.cos(axis) - dz * Math.sin(axis)
-    return depth > near * 0.6 && Math.abs(side) < 0.2 * depth
+    // Not under the buttons at the bottom of a wide, low screen either.
+    return depth > near * 0.73 && Math.abs(side) < 0.2 * depth
   }
   // Feel ahead for open ground: away from the child, but not too far from home.
   function clearWay(b, yaw, home, toys) {
@@ -493,7 +507,7 @@ export function createMole(yard, stage) {
       const way = yaw + i * 0.4
       const at = (d) => ({ x: b.x + d * Math.sin(way), z: b.z + d * Math.cos(way) })
       const ahead = [1.4, 3].filter((d) => yard.open(at(d).x, at(d).z, 1.2) && toys.every((q) => dist(q, at(d)) > q.radius)).length
-      const price = (2 - ahead) * 6 + (hidden(at(3), eyes, list, 0.6) ? 3.5 : 0) + (framed(at(3), seen) ? 0 : 2.4) + Math.abs(i) * 0.25 + 1.1 * (1 - Math.cos(turn(way, flee))) +
+      const price = (2 - ahead) * 6 + (hidden(at(3), eyes, list, 0.6) ? 3.5 : 0) + (framed(at(3), seen) ? 0 : 5) + Math.abs(i) * 0.25 + 1.1 * (1 - Math.cos(turn(way, flee))) +
         0.7 * (1 - Math.cos(turn(way, along))) + (far ? 2 * (1 - Math.cos(turn(way, bearing(b, home)))) : 0)
       if (price < cost) {
         cost = price

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Scene, Texture, Vector3 } from 'three'
+import { outings } from '../src/outings.js'
 import { createGame } from '../src/game.js'
 import { createChaseCamera } from '../src/chase-camera.js'
 import { vehicleBodies } from '../src/collisions.js'
@@ -526,4 +527,60 @@ test('sand dug away under a sleeping Digby sends him home without a show', () =>
   }
   assert.equal(mole.round, null)
   assert.deepEqual([...mole.played], ['peek'], 'and nothing is lost')
+})
+
+test('at the airport neither the gantry nor the sorting shed covers a hill', () => {
+  const list = outings.depot.tall
+  let rounds = 0
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) for (const [x, z] of [[4, 12], [14, 9], [8, 26], [20, 20]]) {
+    const child = play('depot', seed, { obstacles: obstaclesOf('depot') }), { view, game, mole, surprises } = child
+    mole.played.add('peek').add('bump')
+    child.build()
+    if (!game.goTo(x, z)) continue
+    child.wait(6)
+    if (!child.until(() => mole.round === 'hat' && surprises.focus && view.act === 'tip', 60)) continue
+    child.wait(0.3)
+    rounds++
+    for (const eye of child.eyes) for (const h of view.hills.filter((h) => !h.gone)) {
+      const from = eye.camera.position
+      for (let t = 0.02; t < 0.97; t += 0.01) {
+        const px = from.x + (h.x - from.x) * t, py = from.y + (0.5 - from.y) * t, pz = from.z + (h.z - from.z) * t
+        const hit = list.some(([ax, az, bx, bz, radius, height]) => {
+          const long = Math.hypot(bx - ax, bz - az) || 1
+          const along = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / long ** 2))
+          return py < height && Math.hypot(px - ax - (bx - ax) * along, pz - az - (bz - az) * along) < radius
+        })
+        assert.ok(!hit, `${seed} from ${x}, ${z} on a ${eye.name}: hill at ${h.x.toFixed(1)}, ${h.z.toFixed(1)} is covered`)
+      }
+    }
+  }
+  assert.ok(rounds >= 16, rounds + ' rounds seen')
+})
+
+test('the running bump stays clear of the buttons on every screen', () => {
+  let seen = 0, low = 0
+  for (const level of ['sandpit', 'depot', 'firehouse', 'bridge']) for (const seed of [1, 2, 3, 4]) for (const type of ['crane', 'forklift']) {
+    const child = play(level, seed, { obstacles: obstaclesOf(level) }), { view, mole, game } = child
+    mole.played.add('peek')
+    child.build()
+    child.until(() => game.select(type) || game.active === type, 10)
+    // He shows himself first, then dives and runs.
+    if (!child.until(() => view.act === 'dive', 60) || !child.until(() => view.bump.on, 5)) continue
+    // The camera needs a moment to come back from laughing with him.
+    child.wait(1.5)
+    while (view.bump.on) {
+      child.wait(0.5)
+      for (const eye of child.eyes) {
+        const p = onScreen(eye, view.x, 0.3, view.z)
+        seen++
+        low += p.behind || p.y > eye.height * 0.84 || p.x < 0 || p.x > eye.width
+      }
+    }
+    child.wait(1.5)
+    for (const eye of child.eyes) {
+      const p = onScreen(eye, view.x, 0.7, view.z)
+      assert.ok(!p.behind && p.y < eye.height * 0.86 && p.x > 0 && p.x < eye.width, `${level} ${seed} ${type} on a ${eye.name}: he comes up at ${p.x | 0}, ${p.y | 0}`)
+    }
+  }
+  assert.ok(seen > 300 && low / seen < 0.05, `${low} of ${seen} moments out of the picture`)
 })

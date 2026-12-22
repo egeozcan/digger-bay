@@ -90,6 +90,13 @@ export function createDinoDig(yard, stage) {
     const back = yard.walker ? 6 : 13.7
     const eye = { x: body.x - back * Math.sin(look), z: body.z - back * Math.cos(look) }
     const screens = Object.values(yard.fleet).map((v) => ({ x: v.x, z: v.z, half: v === body ? 1.7 : 1.3 }))
+    // A crane's boom and a long truck reach further than their middle.
+    for (const v of Object.values(yard.fleet)) {
+      if (v === body) continue
+      for (const [ahead, half] of { crane: [[-2, 1.3], [2.2, 1], [4.4, 1], [6, 0.8]], truck: [[-2, 1.3], [2, 1.3]] }[v.type] ?? []) {
+        screens.push({ x: v.x + ahead * Math.sin(v.yaw), z: v.z + ahead * Math.cos(v.yaw), half })
+      }
+    }
     // Its arm stands in the picture as well.
     if (body.type === 'excavator') screens.push({ x: body.x + 3.6 * Math.sin(body.yaw), z: body.z + 3.6 * Math.cos(body.yaw), half: 1 })
     const covered = (spot) => {
