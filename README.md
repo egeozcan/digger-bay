@@ -50,6 +50,14 @@ On touch devices, the game uses lighter shadows and adjusts the resolution of th
 - **Listen** for the bucket scraping sand, wooden pallets settling, or the crane hook catching its load. Each machine has its own motor sound. The speaker button remembers the sound setting on this browser.
 - **Pause** with the pause button or Escape. Pausing or leaving the game window quiets the worksite.
 
+## Surprises
+
+Three things are hiding in the yard. They take turns, wait for the building work, and rest if nobody answers. Nothing can be lost and there is no clock. Their pictures are also among the Explorer tiles.
+
+- **Dino Dig** — In Free Play, follow the glowing footprints to a bone and dig it up. Five bones fill the skeleton on the board, and then it wakes up. For the last bones, two or three signs pop up: match the shape on the card in the corner. A wrong mound holds something silly. Tap the footprint sign for another dance.
+- **Digby the mole** — He waves from his hill in Free Play and when a building job is done. Find him three times: drive to him, chase the running bump, then remember which hill has his hat. Afterwards he rides on the roof of your machine, moves along when you switch, and points at the nearest bone or lantern.
+- **Night Shift** — Tap the moon beside the pause button in any level. The sun sets, the machines turn on their lights, and five lanterns fall asleep around the yard. Follow the firefly and wake them. The last one sneaks away twice. When all five are awake, look up. The sun button brings the day back.
+
 ## Site outings
 
 Tap the picture beside the pause button or its sign in the world. **Pause** also has a row of pictures for all seven mini-games. Choosing a different site starts that project from the beginning. On the current site, **×** returns you to the same construction step with your cargo intact.
