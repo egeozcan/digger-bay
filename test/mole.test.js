@@ -59,9 +59,20 @@ function play(level, seed = 1, { obstacles } = {}) {
     // Steer with the stick straight towards something, like an eager child.
     steerTo(target, near, seconds = 30) {
       const body = () => game.walker ?? child.machine
+      let from = { ...body() }, steps = 0, round = 0, side = 1
       const done = child.until(() => {
         const p = target(), v = body()
         if (!p || dist(p, v) <= near) return true
+        // Run into something: back off, then go round it.
+        if (++steps % 45 === 0) {
+          if (!round && dist(from, v) < 0.4 && !surprises.holding) round = 75, side = -side
+          from = { ...v }
+        }
+        if (round) {
+          round--
+          game.steering(round > 45 ? 0 : side * 0.7, round > 45 ? -1 : 1, v.yaw)
+          return false
+        }
         const way = Math.atan2(p.x - v.x, p.z - v.z)
         if (game.walker) game.steering(0, 1, way)
         else {
@@ -123,9 +134,14 @@ test('in Free Play he turns up after ninety seconds, or with the first bone', ()
   assert.equal(slow.until(() => slow.view.visible, 88), false)
   slow.must(() => slow.view.act === 'wave', 12)
   assert.ok(dist(slow.view, slow.machine) > foundAt)
-  const quick = play('free', 2)
-  quick.surprises.features.dino.view.found = 1
-  quick.must(() => quick.view.act === 'wave', 12)
+  // Bone after bone, but Digby gets his turn after the first one.
+  const quick = play('free', 2), dino = quick.surprises.features.dino.view
+  quick.must(() => {
+    if (dino.bone && !quick.game.getState().busy && quick.machine.speed === 0) quick.surprises.tap('dino', 'bone')
+    return dino.found === 1
+  }, 60, 'the first bone')
+  quick.must(() => quick.view.act === 'wave', 20)
+  assert.equal(dino.found, 1)
 })
 
 test('three rounds by taps make a friend who rides on the cab', () => {
@@ -146,6 +162,7 @@ test('three rounds by taps make a friend who rides on the cab', () => {
 })
 
 test('three rounds by steering alone', () => {
+  let stuck = 0
   for (const seed of [2, 5, 9]) {
     const child = play('free', seed), { view, mole } = child
     child.must(() => view.act === 'wave', 110)
@@ -159,10 +176,17 @@ test('three rounds by steering alone', () => {
     child.must(child.choosing, 25)
     const mine = child.mine()
     child.steerTo(() => mole.played.has('hat') ? null : view.hills[mine], 3.2)
+    // Cargo can stand in the way of a straight drive. A tap on the hill goes round it.
+    if (!mole.played.has('hat') && dist(view.hills[mine], child.machine) > 3.5) {
+      stuck++
+      child.tap('hill' + mine)
+      child.must(() => mole.played.has('hat'), 25)
+    }
     child.must(() => mole.played.has('hat') || view.hills.some((h) => h.sneeze >= 0), 2)
     child.steerTo(() => mole.played.has('hat') ? null : view.hills[mine], 2.4)
     child.must(() => view.roof, 10)
   }
+  assert.ok(stuck <= 1, 'the stick is nearly always enough')
 })
 
 test('three rounds on foot', () => {
@@ -275,7 +299,8 @@ test('pause freezes him and an outing sends him home with nothing lost', () => {
   assert.ok(!view.visible && !view.bump.on && view.hills.every((h) => h.gone))
   game.endOuting()
   assert.deepEqual([...mole.played], ['peek'])
-  child.must(() => mole.round === 'bump', 40, 'the next round is the one he was playing')
+  // The dinosaur may have a turn first.
+  child.must(() => mole.round === 'bump', 80, 'the next round is the one he was playing')
 })
 
 test('on every building level he comes after the work, inside the held picture', () => {

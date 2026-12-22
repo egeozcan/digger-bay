@@ -27,7 +27,7 @@ export const ignoredSeconds = 45
 export const calmSeconds = 4
 
 export function createSurprises(yard) {
-  let holder = null, favourite = null
+  let holder = null, favourite = null, last = null
   let peace = peaceSeconds, ignored = 0, calm = 0
   let hold = 0, focus = null, focusLeft = 0, shot = null
   const tired = {}
@@ -72,6 +72,7 @@ export function createSurprises(yard) {
   function leave(resting) {
     const id = holder
     holder = null
+    last = id
     ignored = 0
     if (favourite === id) favourite = null
     peace = peaceSeconds
@@ -108,12 +109,14 @@ export function createSurprises(yard) {
     }
     peace = Math.max(0, peace - dt)
     if (peace > 0 || (yard.complete && calm < calmSeconds)) return
-    const next = [favourite, ...order].find((id) => id && !(tired[id] > 0) && features[id].wants(now))
+    // Turns: whoever just had the stage goes to the back of the queue, so a
+    // child who digs bone after bone still meets Digby.
+    const next = [favourite, ...order.filter((id) => id !== last), last].find((id) => id && !(tired[id] > 0) && features[id].wants(now))
     if (next) enter(next)
   }
 
   function start(level, again) {
-    holder = favourite = focus = shot = null
+    holder = favourite = last = focus = shot = null
     hold = calm = ignored = 0
     peace = level === 'free' ? 3 : peaceSeconds
     for (const id of order) tired[id] = 0
@@ -161,6 +164,8 @@ export function createSurprises(yard) {
       return {
         tiles: order.filter((id) => id !== 'dino' || yard.free).map((id) => features[id].tile()),
         card: dino.card?.() ?? null,
+        // The machine picture to pulse when another one is needed.
+        nudge: dino.nudge?.() ?? null,
         night: { on: night.view.on, badge: night.view.badge },
         // The job's hand and arrow step back while a feature leads.
         hush: Boolean(night.leading || mole.leading),

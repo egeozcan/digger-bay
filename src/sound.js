@@ -497,6 +497,70 @@ export function createSound() {
           tone(hz * 2, hz * 2, t, d * 0.5, 0.022)
         }
         break
+      // Dino Dig.
+      case 'dinoStep':
+        // One soft, heavy footfall.
+        tone(92, 46, 0, 0.17, 0.15, 'sine', 0.01)
+        brush(420, 190, 0.01, 0.13, 0.05, 0.012)
+        break
+      case 'boneUp':
+        tone(330, 660, 0, 0.11, 0.08, 'triangle', 0.01)
+        tone(494, 880, 0.1, 0.13, 0.07, 'triangle', 0.01)
+        break
+      case 'boneHide':
+        tone(620, 280, 0, 0.2, 0.07, 'triangle', 0.012)
+        brush(700, 320, 0.08, 0.18, 0.06)
+        break
+      case 'boneOut':
+        // Pop out of the sand, then a whirling flight.
+        tone(210, 640, 0, 0.13, 0.12, 'triangle', 0.008)
+        brush(520, 1500, 0.05, 0.75, 0.075, 0.2)
+        tone(392, 988, 0.12, 1.15, 0.032, 'sine', 0.25)
+        break
+      case 'boneClick':
+        wood(262, 0, 0.13)
+        wood(392, 0.06, 0.09)
+        break
+      case 'bootHop':
+        for (const [i, hz] of [196, 220, 247, 262, 294].entries()) {
+          tone(hz, hz * 1.9, i * 0.62, 0.16, 0.085, 'triangle', 0.012)
+          wood(130, i * 0.62 + 0.58, 0.06)
+        }
+        break
+      case 'fishFlop':
+        for (let i = 0; i < 7; i++) {
+          tone(i % 2 ? 520 : 390, i % 2 ? 330 : 610, i * 0.5, 0.1, 0.07, 'sine', 0.01)
+          brush(i % 2 ? 1300 : 900, 500, i * 0.5 + 0.02, 0.07, 0.07, 0.006)
+        }
+        break
+      case 'bonesRattle':
+        for (let i = 0; i < 9; i++) wood(300 + ((i * 5) % 7) * 45, 0.02 + i * i * 0.004 + i * 0.075, 0.035 + i * 0.005)
+        brush(900, 520, 0.1, 1, 0.035, 0.4)
+        break
+      case 'boardClap':
+        wood(150, 0, 0.16)
+        wood(205, 0.03, 0.12)
+        brush(640, 250, 0.02, 0.26, 0.1, 0.01)
+        break
+      case 'dinoPop':
+        tone(180, 760, 0, 0.12, 0.15, 'triangle', 0.006)
+        for (const [i, hz] of [523.25, 659.25, 783.99, 1046.5].entries()) tone(hz, hz, 0.08 + i * 0.055, 0.34, 0.075, 'sine', 0.008)
+        break
+      case 'dinoRoar':
+        // A silly low toot that wobbles up at the end, like a happy tuba.
+        tone(98, 131, 0, 1.15, 0.1, 'sawtooth', 0.09, 0.8)
+        tone(196, 262, 0, 1.15, 0.11, 'triangle', 0.09, 0.8)
+        tone(147, 196, 0.04, 1.05, 0.07, 'triangle', 0.1, 0.7)
+        for (let i = 0; i < 5; i++) tone(233 + i * 9, 262 + i * 9, 0.14 + i * 0.17, 0.12, 0.03, 'triangle', 0.02)
+        break
+      case 'dinoStomp':
+        tone(84, 42, 0, 0.16, 0.16, 'sine', 0.008)
+        brush(380, 170, 0, 0.1, 0.05, 0.008)
+        break
+      case 'dinoSettle':
+        tone(784, 262, 0, 0.42, 0.07, 'triangle', 0.02)
+        for (let i = 0; i < 5; i++) wood(420 - i * 45, 0.1 + i * 0.07, 0.06)
+        break
     }
   }
 

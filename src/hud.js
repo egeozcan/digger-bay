@@ -422,7 +422,7 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
       const id = button.dataset.machine
       button.disabled = Boolean(outing)
       button.setAttribute('aria-pressed', String(active === id))
-      button.classList.toggle('suggested', choosing && suggested === id)
+      button.classList.toggle('suggested', (choosing && suggested === id) || (!outing && state.surprise?.nudge === id))
     }
     const showWorkHint = driving || guidance === 'ready' || (complete && !busy)
     const target = choosing ? find('suggested') : showWorkHint || state.offered ? workButton : null

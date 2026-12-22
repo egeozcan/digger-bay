@@ -34,7 +34,16 @@ export function findPlace(yard, {
 // `fits(row)` may turn a row down, for one the camera could not see.
 export function findRow(yard, { from = yard.body, count = 3, gap = 5.5, min = 10, max = 14, room = 1.5, avoid = [], fits = () => true } = {}) {
   const side = yard.random() < 0.5 ? -1 : 1
+  // Nothing in the way of a child who simply steers at a hill.
+  const straight = (p) => {
+    const length = Math.hypot(p.x - from.x, p.z - from.z)
+    for (let on = 5; on < length; on += 1.5) {
+      if (!yard.open(from.x + (p.x - from.x) * on / length, from.z + (p.z - from.z) * on / length, 1.6)) return false
+    }
+    return true
+  }
   for (let n = count; n >= 2; n--) {
+    let spare = null
     for (const turn of [0.9, 0.6, 1.2, 0.3, 1.5, 0]) {
       for (const sign of [side, -side]) {
         for (let range = min; range <= max; range++) {
@@ -46,13 +55,17 @@ export function findRow(yard, { from = yard.body, count = 3, gap = 5.5, min = 10
           })
           const between = spots.slice(1).map((p, i) => ({ x: (p.x + spots[i].x) / 2, z: (p.z + spots[i].z) / 2 }))
           if (![...spots, ...between].every((p) => yard.open(p.x, p.z, room) && avoid.every((q) => apart(q, p, q.radius ?? 3)))) continue
+          const direct = spots.every(straight)
+          if (!direct && spare) continue
           if (!spots.every((p) => yard.reaches(p.x, p.z))) continue
           const row = { x, z, heading, spots }
           if (!fits(row)) continue
-          return row
+          if (direct) return row
+          spare = row
         }
       }
     }
+    if (spare) return spare
   }
   return null
 }
