@@ -159,6 +159,8 @@ export function createSurprises(yard) {
       return {
         tiles: order.filter((id) => id !== 'dino' || yard.free).map((id) => features[id].tile()),
         card: dino.card?.() ?? null,
+        // The machine picture to pulse when another one is needed.
+        nudge: dino.nudge?.() ?? null,
         night: { on: night.view.on, badge: night.view.badge },
         // The job's hand and arrow step back while a feature leads.
         hush: Boolean(night.leading || mole.leading),
