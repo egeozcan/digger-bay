@@ -187,6 +187,15 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
       const required = 1.8 + ((roof - 1.8) * distance) / behind - eyeHeight
       clearance = Math.max(clearance, MathUtils.clamp(required, 0, 4.5) * overlap)
     }
+    for (const { x, z, radius, height, over } of scenery) {
+      if (!over) continue
+      const dx = x - anchor.x, dz = z - anchor.z
+      const behind = dx * backX + dz * backZ
+      if (behind < 1.8 || behind > distance + radius) continue
+      const overlap = 1 - MathUtils.smoothstep(Math.abs(dx * backZ - dz * backX), radius, radius + 2.2)
+      const required = 1.8 + ((height - 1.8) * distance) / Math.min(behind, distance) - eyeHeight
+      clearance = Math.max(clearance, MathUtils.clamp(required, 0, 4.5) * overlap)
+    }
     lift = MathUtils.damp(lift, clearance, clearance > lift ? 9 : 4, dt)
     // At tall scenery, bring the camera in front of it along the same rear bearing.
     // The soft margin starts the approach before a column or tree covers the cab.
@@ -202,7 +211,7 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
       const clearDistance = MathUtils.clamp(along - radius - 0.65, MathUtils.lerp(3.6, 2.2, footView), distance)
       available = Math.min(available, MathUtils.lerp(distance, clearDistance, approach))
     }
-    for (const obstacle of scenery) avoid(obstacle.x, obstacle.z, obstacle.radius, obstacle.height)
+    for (const obstacle of scenery) if (!obstacle.over) avoid(obstacle.x, obstacle.z, obstacle.radius, obstacle.height)
     // The parked crane's head can reach the eye even when its cab is clear.
     if (craneTip && vehicle.type !== 'crane') {
       craneTip.getWorldPosition(tip)

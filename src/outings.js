@@ -4,6 +4,8 @@ import { halfFootprint } from './worksite-geometry.js'
 // Rectangles describe drivable vehicle centres, including room at the shoreline.
 const yard = [-36, 36, -11, 39]
 const point = (x, z, yaw) => ({ x, z, yaw })
+// `tall` lists what towers over the ground there, as [x, z, to x, to z, radius,
+// height], for judging what a child can see.
 export const outings = {
   sandpit: {
     name: 'Midway bell', icon: 'bell', color: '#b04d3c',
@@ -14,6 +16,7 @@ export const outings = {
     ],
     stops: [point(-20.25, 3.5, -Math.PI / 2)],
     directions: ['Take the boardwalk to the bell tower.'],
+    tall: [[-26.2, 3.5, -26.2, 3.5, 1.3, 6.4]],
     fixtures: [[-26.2, 3.5, 1.35], [-24, -36, 1.2], [14, -38, 1.2], [44, 15, 1.2], [28.5, -5.5, 3.1], [-32, -41, 1.8], [34, -41, 1.3]],
   },
   pond: {
@@ -34,6 +37,7 @@ export const outings = {
     ],
     stops: [point(0, -17, Math.PI / 2), point(20, -8), point(20, 15), point(-12, 18.6), point(-20.7, -3), point(0, -17)],
     directions: ['Roll under the checkered arch to start the clock.', 'Turn onto East Street. Gold arrows give a boost.', 'Hit the gold arrows on East Street.', 'Cut across Market Square.', 'Turn up West Street.', 'Race back to the checkered arch!'],
+    tall: [[0, -20.7, 0, -13.3, 0.3, 5.4]],
     fixtures: [[-34, 15, 1.1], [38, 15, 1.1], [38, -12, 1.1], [-34, -12, 1.1], [-7.8, -12.9, 0.18], [-2.2, 17.4, 0.18], [0, -25.5, 2.7]],
   },
   depot: {
@@ -43,6 +47,12 @@ export const outings = {
     ],
     stops: [point(-13.7, -12.8, 0), point(-13.7, 16, 0), point(8.8, 20.7, Math.PI / 2)],
     directions: ['Collect the blue cart at the baggage shed.', 'Collect the red cart on the far apron.', 'Tow both carts to the moving belt.'],
+    // The sorting shed, its ramp and the four sides of the gantry.
+    tall: [
+      [15.8, 16.3, 15.8, 18.3, 1.6, 3.2], [11, 17.3, 14.4, 17.3, 0.8, 1.8],
+      [-0.5, 16.7, 12.7, 16.7, 0.3, 5], [-0.5, 21.2, 12.7, 21.2, 0.3, 5],
+      [-0.5, 16.7, -0.5, 21.2, 0.3, 5], [12.4, 16.7, 12.4, 21.2, 0.3, 5],
+    ],
     fixtures: [[14.9, 17.3, 1.45], [-31.2, 11.5, 1.8]],
   },
   bridge: {

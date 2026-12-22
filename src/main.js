@@ -12,6 +12,7 @@ import { outingPose, outingView } from './outing-motion.js'
 import { bagInterval, dropDuration, goalLine, kickContact, outings, strikeContact, timedOuting } from './outings.js'
 import { doorFocus, pad } from './crew-site.js'
 import { createGame, sites, vehicles } from './game.js'
+import { createSurprisePictures } from './surprise-pictures.js'
 import { contactShadow, createMarker, createParticles, createPlayTrail, createTrackMarks, lightScene } from './presentation.js'
 
 const canvas = document.querySelector('#world')
@@ -65,6 +66,9 @@ export function start(initialLevel, sound, menu) {
   let gamePaused = false
   let puzzleOpen = false
   let pendingTerrain
+  let pictures
+  const memory = {}
+  try { memory.constellation = localStorage.getItem('digger-bay-constellation') === 'yes' } catch { /* Optional storage. */ }
   let lastTime, lastShadow = -Infinity
   function syncSound() {
     sound.setPaused(gamePaused || document.hidden || !windowFocused)
@@ -92,6 +96,7 @@ export function start(initialLevel, sound, menu) {
         particles.reset()
         pendingTerrain = null
         world.resetWorksite(id)
+        pictures?.enter(id)
       },
       change(state) {
         if (state.puzzle && !puzzleOpen) clearInput()
@@ -175,6 +180,14 @@ export function start(initialLevel, sound, menu) {
         else if (ev.type === 'splash') particles.splash(ev.spot, ev.color, ev.count, ev.power)
         else if (ev.type === 'celebrate') particles.celebrate(ev.spot)
         else if (ev.type === 'toast') hud?.showDiscovery(ev)
+        else if (ev.type === 'horn') sound.horn(ev.vehicleType)
+        else if (ev.type === 'confetti') particles.celebrate(ev.spot, ev.count)
+        else if (ev.type === 'cheer') hud?.celebrate()
+        // A quarter-second wink hides a jump of the camera.
+        else if (ev.type === 'blink') hud?.blink()
+        else if (ev.type === 'remember') {
+          try { localStorage.setItem('digger-bay-' + ev.key, 'yes') } catch { /* Optional storage. */ }
+        }
       },
       contact(action, spot) {
         sound.effect(action)
@@ -194,11 +207,18 @@ export function start(initialLevel, sound, menu) {
       },
     },
     initialLevel,
+    { surprises: true, memory },
   )
 
   function work(which) {
     sound.wake()
     const state = game.getState()
+    if (state.offered) {
+      clearInput()
+      sound.effect('start')
+      game.action()
+      return
+    }
     if (state.onFoot) { game.hopOn(); return }
     if (state.outing) { game.action(which); return }
     if (state.complete && state.busy) { sound.effect('bell'); return }
@@ -297,6 +317,17 @@ export function start(initialLevel, sound, menu) {
       game.honk()
     },
     onBeacon: game.toggleBeacon,
+    onNight() {
+      sound.wake()
+      if (gamePaused) game.setPaused(false)
+      game.surprises.toggleNight()
+    },
+    onVisitSurprise(id) {
+      sound.wake()
+      clearInput()
+      sound.effect('select')
+      game.surprises.visit(id)
+    },
     onVisitAttraction(item) {
       sound.wake()
       if (item.remote && item.landmarkId) {
@@ -332,6 +363,8 @@ export function start(initialLevel, sound, menu) {
   figure.root.visible = false
   figure.root.add(contactShadow(0.9, 0.9))
   scene.add(figure.root)
+  pictures = createSurprisePictures({ scene, camera, world, game, rigs, figure, lights, particles, renderer, touch })
+  pictures.enter(game.levelId)
   function placeFigure(dt) {
     const w = game.walker
     figure.root.visible = Boolean(w)
@@ -362,6 +395,15 @@ export function start(initialLevel, sound, menu) {
   resize()
   new ResizeObserver(resize).observe(canvas)
   function moveCamera(dt, marker) {
+    // The sky shot looks up, which the chase camera never does.
+    const shot = game.surprises.shot
+    if (shot) {
+      camera.position.set(shot.x, shot.y, shot.z)
+      const tilt = camera.aspect < 1 ? shot.tiltTall ?? shot.tilt : shot.tilt
+      const flat = Math.cos(tilt)
+      camera.lookAt(shot.x + Math.sin(shot.heading) * flat, shot.y + Math.sin(tilt), shot.z + Math.cos(shot.heading) * flat)
+      return
+    }
     const w = game.walker
     const v = w ?? game.fleet[game.active]
     const view = outingView(game.outing, v, camera.aspect)
@@ -509,6 +551,9 @@ export function start(initialLevel, sound, menu) {
       for (let node = object; node; node = node.parent) if (!node.visible) return false
       return true
     })
+    if (game.surprises.holding) return
+    const surprise = !game.outing && pictures.hit(ray)
+    if (surprise && (!hit || surprise.distance < hit.distance) && game.surprises.tap(surprise.id, surprise.what)) return
     if (game.walker) {
       const interactive = world.hitInteractive(ray)
       if (interactive && (!hit || interactive.distance < hit.distance) && game.interactLandmark(interactive.id)) return
@@ -668,6 +713,7 @@ export function start(initialLevel, sound, menu) {
     crewCues(crew)
     world.update(dt, time, game.ball, game.outingScene)
     placeFigure(dt)
+    pictures.update(dt, time)
     const focus = game.walker ?? game.fleet[game.active]
     lights.update(focus.x, focus.z)
     if (reflectedLevel !== levelId) {
@@ -676,7 +722,9 @@ export function start(initialLevel, sound, menu) {
       for (const rig of Object.values(rigs)) rig.root.visible = false
       // All six faces see the same scenery and can share one shadow map.
       renderer.shadowMap.needsUpdate = true
-      captureCabReflection(renderer, scene, eye)
+      // Taken by daylight even when the level starts at night: glass only
+      // turns its reflections down after dark.
+      pictures.daylight(() => captureCabReflection(renderer, scene, eye))
       for (const rig of Object.values(rigs)) rig.root.visible = true
       reflectedLevel = levelId
     }
@@ -710,4 +758,11 @@ export function start(initialLevel, sound, menu) {
     updateArrow()
   }
   syncPlayback()
+  if (import.meta.env.DEV) {
+    // For screenshots and checks: jump ahead without drawing every frame.
+    window.yard = {
+      game, camera, scene, renderer, world, pictures, hud,
+      skip(seconds) { for (let t = 0; t < seconds; t += 1 / 30) update(1 / 30) },
+    }
+  }
 }

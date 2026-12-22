@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { layer, propTextures } from './prop-textures.js'
+import { night } from './night-light.js'
 
 // One shared material for moving loads, merged props and instanced scenery.
 // The scale is in metres per repeat. Glass fills a pane and bale ends fill a cap.
@@ -22,6 +23,7 @@ const tiles = propTextures()
 export const propMaterial = new THREE.MeshStandardMaterial({ vertexColors: true })
 propMaterial.onBeforeCompile = shader => {
   shader.uniforms.propTiles = { value: tiles }
+  shader.uniforms.night = night
   const varyings = `
     varying vec2 vPropUV;
     flat varying vec3 vFinish;
@@ -41,6 +43,7 @@ propMaterial.onBeforeCompile = shader => {
   `)
   shader.fragmentShader = varyings + `
     uniform highp sampler2DArray propTiles;
+    uniform float night;
   ` + shader.fragmentShader.replace('#include <metalnessmap_fragment>', `
     #include <metalnessmap_fragment>
     vec2 detail = texture(propTiles, vec3(vPropUV, vFinish.x)).rg * 2.0 - 1.0;
@@ -53,6 +56,13 @@ propMaterial.onBeforeCompile = shader => {
     roughnessFactor = clamp(vFinish.y - 0.13 * detail.r - 0.09 * glint, 0.18, 1.0);
     metalnessFactor = vFinish.z;
     vec2 height = vec2(0.006, -0.004) * vec2(detail.g, bevel);
+  `).replace('#include <emissivemap_fragment>', `
+    #include <emissivemap_fragment>
+    // Somebody is home: every pane of scenery glows, warmest near the sill.
+    if (abs(vFinish.x - ${layer.glass}.0) < 0.5) {
+      float pane = 0.62 + 0.38 * smoothstep(1.0, 0.1, fract(vPropUV.y));
+      totalEmissiveRadiance += night * pane * vec3(1.0, 0.57, 0.17) * (1.0 + 0.5 * detail.r);
+    }
   `).replace('#include <normal_fragment_maps>', `
     #include <normal_fragment_maps>
     // Screen derivatives keep the relief attached to each part without tangents.

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { unlit } from './night-light.js'
 import { brick, bristles, cable, fabric, glass, metal, mineral, plate, straw, timber } from './prop-material.js'
 import { createPaintedProp, stripedBall, trafficCone, turnedShell } from './cargo.js'
 
@@ -125,7 +126,7 @@ export function createInteractiveProps(levelId, interactions) {
     ctx.fillText(words, 256, 82, 464)
     const map = new THREE.CanvasTexture(canvas)
     map.colorSpace = THREE.SRGBColorSpace
-    const mat = new THREE.MeshBasicMaterial({ map })
+    const mat = unlit(new THREE.MeshBasicMaterial({ map }))
     const geo = new THREE.PlaneGeometry(2.58, 0.78)
     disposables.push(map, mat, geo)
     for (const faceDir of [-1, 1]) {
@@ -573,7 +574,7 @@ export function createInteractiveProps(levelId, interactions) {
       }, 0, g, l.id)
       // Animated fountain water droplets
       const dropGeo = new THREE.SphereGeometry(0.11, 8, 6)
-      const dropMat = new THREE.MeshBasicMaterial({ color: '#b4f1f5' })
+      const dropMat = unlit(new THREE.MeshBasicMaterial({ color: '#b4f1f5' }))
       const dropCount = 32
       const drops = new THREE.InstancedMesh(dropGeo, dropMat, dropCount)
       drops.frustumCulled = false
@@ -719,7 +720,7 @@ export function createInteractiveProps(levelId, interactions) {
   if (levelId === 'bridge') {
     const count = 140
     const geo = new THREE.OctahedronGeometry(0.08, 0)
-    const mat = new THREE.MeshBasicMaterial({ color: '#ffffff' })
+    const mat = unlit(new THREE.MeshBasicMaterial({ color: '#ffffff' }))
     snowMesh = new THREE.InstancedMesh(geo, mat, count)
     snowMesh.frustumCulled = false
     root.add(snowMesh)

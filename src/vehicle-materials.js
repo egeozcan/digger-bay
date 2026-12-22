@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { night } from './night-light.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 
 // These are data maps. Enamel stores finish variation, lost pigment and fine
@@ -415,7 +416,7 @@ function finish(name, treatment, defines = {}, options = {}) {
   material.defaultAttributeValues = { cavityCoord: [0, 0, 0, 0], grimeOffset: [0, 0] }
   material.customProgramCacheKey = () => name
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { enamelMap, steelMap, wearMap, tireMold, cabReflection, cavityMap, cavityReady, contactMap, workSurfaces, workSurfacesReady })
+    Object.assign(shader.uniforms, { enamelMap, steelMap, wearMap, tireMold, cabReflection, cavityMap, cavityReady, contactMap, workSurfaces, workSurfacesReady, night })
     shader.vertexShader = varying + `
       attribute vec4 cavityCoord;
       attribute vec2 grimeOffset;
@@ -452,6 +453,7 @@ function finish(name, treatment, defines = {}, options = {}) {
     shader.fragmentShader = varying + `
       uniform sampler2D enamelMap, steelMap, wearMap, tireMold, cabReflection, cavityMap, contactMap, workSurfaces;
       uniform bool cavityReady, workSurfacesReady;
+      uniform float night;
       float cavitySlice(vec2 xy, float z, vec2 brick) {
         vec2 slice = brick + vec2(mod(z, 8.0), floor(z / 8.0));
         return texture2D(cavityMap, (slice * 48.0 + xy + 0.5) / vec2(1536.0, 1728.0)).r;
@@ -513,7 +515,7 @@ function finish(name, treatment, defines = {}, options = {}) {
           vec3 nearRay = normalize(ray * groundHit + finishPoint - vec3(0.0, 0.88, 0.0));
           vec2 pano = vec2(atan(nearRay.z, nearRay.x) / 6.2831853, asin(nearRay.y) / 3.1415927) + 0.5;
           vec4 bodywork = texture2D(cabReflection, (floor(detailUv / 2.0) + clamp(pano, 0.004, 0.996)) * 0.5);
-          sky = mix(sky, bodywork.rgb * 1.08, bodywork.a);
+          sky = mix(sky, bodywork.rgb * mix(vec3(1.08), vec3(0.16, 0.22, 0.42), night), bodywork.a);
           float fresnel = 0.105 + 0.83 * pow(grazing, 3.2);
           // Reflection is added at the outside surface, ahead of the tinted pane.
           outgoingLight += sky * fresnel / max(0.01, diffuseColor.a);
@@ -600,4 +602,14 @@ export function captureCabReflection(renderer, scene, position) {
   vehicleFinishes.glass.needsUpdate = true
   yardReflection?.dispose()
   yardReflection = target
+}
+
+// The reflected sky was taken by day. Paint and glass mirror less of it at night.
+export function reflectAtNight(t) {
+  for (const material of Object.values(vehicleFinishes)) {
+    if (!material.envMap) continue
+    const glass = material === vehicleFinishes.glass
+    const day = !glass ? 0.88 : yardReflection ? 1.12 : 1.7
+    material.envMapIntensity = day + ((glass ? 0.14 : 0.34) - day) * t
+  }
 }
