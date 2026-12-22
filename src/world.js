@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { ballRadius } from './beach-ball.js'
+import { night, unlit } from './night-light.js'
 import { soilMaterial } from './soil-material.js'
 import { sandPatch } from './sandbox-sand.js'
 import { createSandTiles } from './sand-tiles.js'
@@ -292,8 +293,8 @@ function createCoast(sandMap) {
   const sea = new THREE.PlaneGeometry(460, 460)
   sea.rotateX(-Math.PI / 2)
   put(fixed, sea, oceanMat, 0, -2.22, 0, false)
-  const shallows = new THREE.MeshBasicMaterial({ color: '#82d4ce' })
-  const foam = new THREE.MeshBasicMaterial({ color: '#d9efe0' })
+  const shallows = unlit(new THREE.MeshBasicMaterial({ color: '#82d4ce' }))
+  const foam = unlit(new THREE.MeshBasicMaterial({ color: '#d9efe0' }))
   for (let i = 0; i < coastline.length; i++) {
     const a = coastline[i],
       b = coastline[(i + 1) % coastline.length],
@@ -531,6 +532,7 @@ function createCoast(sandMap) {
   box(light, 0, 0.7, -0.76, 0.36, 0.7, 0.06, '#7c6757')
   // Sweeping lighthouse lantern beam mounted dynamically on coast.
   const lighthouseBeacon = new THREE.Group()
+  lighthouseBeacon.name = 'Lighthouse beacon'
   const [lhX, lhZ] = fromView(20, 68)
   lighthouseBeacon.position.set(lhX, -2.22 + 3.2 + 3.83, lhZ)
   const beamGeo = new THREE.ConeGeometry(2.2, 16, 16, 1, true)
@@ -965,7 +967,8 @@ function createCoast(sandMap) {
     const lhExcited = activeInteractions?.state.landmarks.find(l => l.kind === 'lighthouse')?.excited > 0
     const gullExcited = activeInteractions?.state.landmarks.find(l => l.kind === 'seagulls')?.excited > 0
     lighthouseBeacon.rotation.y += dt * (lhExcited ? 2.6 : 0.65)
-    beamMat.opacity = lhExcited ? 0.48 : 0.24
+    // After dark Night Shift draws a softer, longer beam in its place.
+    beamMat.opacity = (lhExcited ? 0.48 : 0.24) * (1 - night.value)
     for (const { p, left, rightWing, x, z, h, phase } of birds) {
       const swing = Math.sin(time * (gullExcited ? 7.5 : 1.8) + phase) * (gullExcited ? 0.52 : 0.24)
       left.rotation.z = -swing
@@ -1246,6 +1249,14 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
     bridge: ['#ece8ee', '#b9c9e2', '#879cca', '#c8cbd7'],
     firehouse: ['#fbe1bf', '#f0c9a0', '#9fbfdc', '#e9d3bb'],
   }
+  // Each level's own sky eases to one night sky, and back.
+  const daySky = Array.from({ length: 4 }, () => new THREE.Color())
+  const nightSky = ['#5b6fae', '#35488f', '#18245c', '#3f528f'].map(hex => new THREE.Color(hex))
+  const { low: lowSky, mid: midSky, high: highSky } = skyMat.uniforms
+  const skyColors = [lowSky.value, midSky.value, highSky.value, scene.fog.color]
+  function paintSky() {
+    for (const [i, color] of skyColors.entries()) color.lerpColors(daySky[i], nightSky[i], night.value)
+  }
   let levelId, coast, scenery, sideSite, localTime = 0, finishedAt = null
   let activeInteractions = null, interactiveProps = null
   function setInteractions(interactions) {
@@ -1298,10 +1309,8 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
     sand.map = digMat.map = free ? coast.beachMap : (sandMap ?? paintLevelGround(id, surfaceSize))
     sand.userData.windRipples.value = digMat.userData.windRipples.value = Number(free || id === 'sandpit')
     const [low, mid, high, fog] = skies[id]
-    skyMat.uniforms.low.value.set(low)
-    skyMat.uniforms.mid.value.set(mid)
-    skyMat.uniforms.high.value.set(high)
-    scene.fog.color.set(fog)
+    for (const [i, color] of [low, mid, high, fog].entries()) daySky[i].set(color)
+    paintSky()
     refreshGround()
   }
 
@@ -1388,6 +1397,7 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
   }
   return {
     update,
+    paintSky,
     setDig,
     setSandboxSand,
     setCargo,

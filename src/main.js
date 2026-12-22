@@ -399,8 +399,9 @@ export function start(initialLevel, sound, menu) {
     const shot = game.surprises.shot
     if (shot) {
       camera.position.set(shot.x, shot.y, shot.z)
-      const flat = Math.cos(shot.tilt)
-      camera.lookAt(shot.x + Math.sin(shot.heading) * flat, shot.y + Math.sin(shot.tilt), shot.z + Math.cos(shot.heading) * flat)
+      const tilt = camera.aspect < 1 ? shot.tiltTall ?? shot.tilt : shot.tilt
+      const flat = Math.cos(tilt)
+      camera.lookAt(shot.x + Math.sin(shot.heading) * flat, shot.y + Math.sin(tilt), shot.z + Math.cos(shot.heading) * flat)
       return
     }
     const w = game.walker
@@ -721,7 +722,9 @@ export function start(initialLevel, sound, menu) {
       for (const rig of Object.values(rigs)) rig.root.visible = false
       // All six faces see the same scenery and can share one shadow map.
       renderer.shadowMap.needsUpdate = true
-      captureCabReflection(renderer, scene, eye)
+      // Taken by daylight even when the level starts at night: glass only
+      // turns its reflections down after dark.
+      pictures.daylight(() => captureCabReflection(renderer, scene, eye))
       for (const rig of Object.values(rigs)) rig.root.visible = true
       reflectedLevel = levelId
     }

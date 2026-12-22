@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { unlit } from './night-light.js'
 
 export function lightScene(scene, shadowSize = 2048) {
-  scene.add(new THREE.HemisphereLight('#e8f5ff', '#be8c67', 1.22))
+  const sky = new THREE.HemisphereLight('#e8f5ff', '#be8c67', 1.22)
+  scene.add(sky)
   const sun = new THREE.DirectionalLight('#fff2d6', 2.85)
   sun.position.set(13, 23, -18)
   if (shadowSize) {
@@ -18,7 +20,23 @@ export function lightScene(scene, shadowSize = 2048) {
   const rim = new THREE.DirectionalLight('#d7f0ff', 0.46)
   rim.position.set(12, 9, 15)
   scene.add(rim)
+  // The same three lights turn to moonlight. None is added or removed, so no
+  // material has to compile again in the middle of the dusk.
+  const lamps = [
+    [sun, 2.85, 1.5, new THREE.Color('#fff2d6'), new THREE.Color('#a9c1ff')],
+    [sky, 1.22, 1.25, new THREE.Color('#e8f5ff'), new THREE.Color('#8ea6e8')],
+    [rim, 0.46, 0.6, new THREE.Color('#d7f0ff'), new THREE.Color('#b9ccff')],
+  ]
+  const warmGround = new THREE.Color('#be8c67'), coolGround = new THREE.Color('#5a63a8')
   return {
+    night(t) {
+      for (const [light, day, dark, bright, blue] of lamps) {
+        light.intensity = day + (dark - day) * t
+        light.color.lerpColors(bright, blue, t)
+      }
+      sky.groundColor.lerpColors(warmGround, coolGround, t)
+      scene.environmentIntensity = 0.35 + (0.22 - 0.35) * t
+    },
     update(x, z) {
       const sx = Math.round(x * 2) / 2
       const sz = Math.round(z * 2) / 2
@@ -304,7 +322,7 @@ export function createTrackMarks(scene) {
     map.colorSpace = THREE.SRGBColorSpace
     const geometry = new THREE.PlaneGeometry(1, 1)
     geometry.rotateX(-Math.PI / 2)
-    const material = new THREE.MeshBasicMaterial({ map, opacity: 0.23, transparent: true, depthWrite: false })
+    const material = unlit(new THREE.MeshBasicMaterial({ map, opacity: 0.23, transparent: true, depthWrite: false }))
     const mesh = new THREE.InstancedMesh(geometry, material, capacity)
     mesh.count = 0
     mesh.frustumCulled = false

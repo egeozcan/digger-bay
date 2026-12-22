@@ -4,6 +4,27 @@ import { inDistrict, outings } from './outings.js'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 
+// Does the whole line stay on the roads? Samples could step over a corner of
+// the water, where the driver then stops for good.
+function onRoads(roads, a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z
+  let t = 0
+  for (let i = 0; i <= roads.length; i++) {
+    let reached = t
+    for (const [left, right, near, far] of roads) {
+      const x = a.x + dx * t, z = a.z + dz * t
+      if (x < left - 1e-9 || x > right + 1e-9 || z < near - 1e-9 || z > far + 1e-9) continue
+      const endX = dx > 0 ? (right - a.x) / dx : dx < 0 ? (left - a.x) / dx : 1
+      const endZ = dz > 0 ? (far - a.z) / dz : dz < 0 ? (near - a.z) / dz : 1
+      reached = Math.max(reached, Math.min(endX, endZ))
+    }
+    if (reached >= 1) return true
+    if (reached <= t) return false
+    t = reached
+  }
+  return false
+}
+
 // A turning disk covers every heading at a waypoint. A 40 cm sample interval
 // leaves < 1.1 cm between the chords and the smallest disk, covered by padding.
 export function createRoutePlanner(site, vehicle) {
@@ -16,11 +37,10 @@ export function createRoutePlanner(site, vehicle) {
   function clearLine(a, b) {
     const dx = b.x - a.x, dz = b.z - a.z
     const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.4))
-    const oneRoad = roads.some(([l, r, near, far]) =>
-      a.x >= l && a.x <= r && a.z >= near && a.z <= far && b.x >= l && b.x <= r && b.z >= near && b.z <= far)
+    if (!onRoads(roads, a, b)) return false
     for (let i = 1; i <= n; i++) {
       const x = a.x + dx * i / n, z = a.z + dz * i / n
-      if ((!oneRoad && !inDistrict(site.id, x, z)) || !canTurn(x, z)) return false
+      if (!canTurn(x, z)) return false
     }
     return true
   }

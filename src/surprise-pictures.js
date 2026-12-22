@@ -25,6 +25,8 @@ export function createSurprisePictures(context) {
     update(dt, time) {
       for (const [, picture] of pictures) picture.update(dt, time)
     },
+    // Run one job by daylight, whatever the hour.
+    daylight: (job) => pictures[1][1].daylight(job),
     // The nearest tappable picture under the finger.
     hit(ray) {
       let best = null
