@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { ballRadius } from './beach-ball.js'
-import { night, unlit } from './night-light.js'
+import { night, sunset, unlit } from './night-light.js'
 import { soilMaterial } from './soil-material.js'
 import { sandPatch } from './sandbox-sand.js'
 import { createSandTiles } from './sand-tiles.js'
@@ -1249,13 +1249,16 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
     bridge: ['#ece8ee', '#b9c9e2', '#879cca', '#c8cbd7'],
     firehouse: ['#fbe1bf', '#f0c9a0', '#9fbfdc', '#e9d3bb'],
   }
-  // Each level's own sky eases to one night sky, and back.
+  // Each level's own sky eases through one sunset to one night sky, and back.
   const daySky = Array.from({ length: 4 }, () => new THREE.Color())
   const nightSky = ['#5b6fae', '#35488f', '#18245c', '#3f528f'].map(hex => new THREE.Color(hex))
+  const eveningSky = ['#ffb37e', '#dc8fae', '#6d6cbf', '#c795b6'].map(hex => new THREE.Color(hex))
   const { low: lowSky, mid: midSky, high: highSky } = skyMat.uniforms
   const skyColors = [lowSky.value, midSky.value, highSky.value, scene.fog.color]
   function paintSky() {
-    for (const [i, color] of skyColors.entries()) color.lerpColors(daySky[i], nightSky[i], night.value)
+    for (const [i, color] of skyColors.entries()) {
+      color.lerpColors(daySky[i], nightSky[i], night.value).lerp(eveningSky[i], 0.85 * sunset(night.value))
+    }
   }
   let levelId, coast, scenery, sideSite, localTime = 0, finishedAt = null
   let activeInteractions = null, interactiveProps = null

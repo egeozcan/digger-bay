@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { unlit } from './night-light.js'
+import { sunset, unlit } from './night-light.js'
 
 export function lightScene(scene, shadowSize = 2048) {
   const sky = new THREE.HemisphereLight('#e8f5ff', '#be8c67', 1.22)
@@ -27,13 +27,14 @@ export function lightScene(scene, shadowSize = 2048) {
     [sky, 1.22, 1.25, new THREE.Color('#e8f5ff'), new THREE.Color('#8ea6e8')],
     [rim, 0.46, 0.6, new THREE.Color('#d7f0ff'), new THREE.Color('#b9ccff')],
   ]
-  const warmGround = new THREE.Color('#be8c67'), coolGround = new THREE.Color('#5a63a8')
+  const warmGround = new THREE.Color('#be8c67'), coolGround = new THREE.Color('#5a63a8'), evening = new THREE.Color('#ff9c66')
   return {
     night(t) {
       for (const [light, day, dark, bright, blue] of lamps) {
         light.intensity = day + (dark - day) * t
         light.color.lerpColors(bright, blue, t)
       }
+      sun.color.lerp(evening, 0.7 * sunset(t))
       sky.groundColor.lerpColors(warmGround, coolGround, t)
       scene.environmentIntensity = 0.35 + (0.22 - 0.35) * t
     },

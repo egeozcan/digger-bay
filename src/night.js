@@ -32,8 +32,8 @@ const spots = {
   pond: [[36, 14, 60], [-36, 14, 300], [0, -10, 330]],
   road: [[-12, 2, 270], [0, -10, 0], [24, 2, 30]],
   depot: [[-12, 14, 0], [24, 2, 30], [12, -10, 150]],
-  bridge: [[0, 14, 0], [-36, 2, 300], [36, -10, 90]],
-  firehouse: [[-24, 14, 300], [-12, 26, 330], [12, -10, 150]],
+  bridge: [[-36, 2, 300], [36, -10, 90], [0, 14, 0]],
+  firehouse: [[12, -10, 150], [-12, 26, 330], [-24, 14, 300]],
 }
 export const skyViews = Object.fromEntries(Object.entries(spots).map(([id, list]) =>
   [id, list.map(([x, z, degrees]) => ({ x, z, heading: degrees * Math.PI / 180 }))]))
@@ -139,14 +139,16 @@ export function createNight(yard, stage) {
     }
     yard.notify()
   }
-  // Drive or walk to a lantern. If its own spot is taken, stop beside it.
+  // Drive or walk up to a lantern and stop in front of it, so that its face
+  // stays in the picture. In a tight corner any side will do, or its own spot.
   function goNear(lamp) {
-    if (yard.goTo(lamp.x, lamp.z)) return true
-    for (let i = 0; i < 8; i++) {
-      const a = i * TAU / 8
-      if (yard.goTo(lamp.x + 2.6 * Math.sin(a), lamp.z + 2.6 * Math.cos(a))) return true
+    const { body } = yard
+    const side = Math.atan2(body.x - lamp.x, body.z - lamp.z)
+    for (const turn of [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, Math.PI]) {
+      const x = lamp.x + 3.3 * Math.sin(side + turn), z = lamp.z + 3.3 * Math.cos(side + turn)
+      if (yard.goTo(x, z)) return true
     }
-    return false
+    return yard.goTo(lamp.x, lamp.z)
   }
   // A tap in the middle of a stroke is not forgotten: the trip starts after it.
   function follow() {
@@ -276,7 +278,7 @@ export function createNight(yard, stage) {
       let lift = 0
       for (const type in yard.fleet) {
         const v = yard.fleet[type]
-        if (far(v, lamp) < 3.4) lift = Math.max(lift, type === 'crane' ? 3 : 2)
+        if (far(v, lamp) < 2.8) lift = Math.max(lift, type === 'crane' ? 3 : 2)
       }
       lamp.lift += (lift - lamp.lift) * (1 - Math.exp(-3 * dt))
       if (lamp.state === 'awake') continue

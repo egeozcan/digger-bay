@@ -4,21 +4,25 @@ import { Color, Vector3 } from 'three'
 // each of these multiplies by one or mixes by nothing, so the picture is
 // exactly the daytime one. One uniform moves them all, with no recompile.
 export const night = { value: 0 }
+// Halfway from yellow to blue lies grey. The evening takes a rosy way round:
+// this swells from 0 to 1 and back to 0 between day and night.
+export const sunset = (t) => 4 * t * (1 - t)
 // The painted ground is orange sand or green grass. Lit by blue light alone it
 // would turn grey, so its colour leans to blue, by a strength chosen per level:
 // less on grass, which stays a little green, and deeper on the pale beach sand.
 export const groundNight = { value: 0 }
 export const groundTint = { value: new Vector3() }
+const rosy = new Vector3(1.2, 0.78, 0.86)
 const grounds = {
-  free: [0.8, 0.58, 0.80, 1.45], sandpit: [0.8, 0.58, 0.80, 1.45], pond: [0.55, 0.72, 1.02, 1.60],
-  road: [0.75, 0.74, 0.98, 1.60], depot: [0.72, 0.74, 0.98, 1.60], bridge: [0.6, 0.72, 0.98, 1.60], firehouse: [0.62, 0.70, 0.98, 1.60],
+  free: [0.86, 0.40, 0.62, 1.36], sandpit: [0.86, 0.55, 0.84, 1.70], pond: [0.68, 0.46, 0.92, 1.54],
+  road: [0.8, 0.56, 0.80, 1.50], depot: [0.78, 0.58, 0.84, 1.56], bridge: [0.72, 0.48, 0.85, 1.54], firehouse: [0.76, 0.56, 0.89, 1.70],
 }
 
 export function setNight(value, levelId) {
   night.value = value
   const [strength, r, g, b] = grounds[levelId] ?? grounds.free
   groundNight.value = value * strength
-  groundTint.value.set(r, g, b)
+  groundTint.value.set(r, g, b).lerp(rosy, 0.9 * sunset(value))
 }
 
 // Surf, foam, signs, snow and fountain drops are drawn without any light, so

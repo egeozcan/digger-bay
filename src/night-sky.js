@@ -104,7 +104,7 @@ export function createMoon() {
 // The digger made of stars. Four rigid pieces, each on its own joint, so the
 // finished picture can lift its arm and scoop. Positions are on the 32-unit
 // square of the button icons, y down; one unit is `unit` metres here.
-const flip = ([x, y]) => [x - 16.4, 16 - y]
+const flip = ([x, y]) => [x - 17, 16 - y]
 const joints = { boom: flip([15.4, 15.4]), stick: flip(diggerStars[9]), bucket: flip(diggerStars[10]) }
 const pieces = {
   base: { stars: [0, 1, 2, 3, 4, 5, 6, 7, 8], strokes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] },
@@ -146,8 +146,8 @@ export function createConstellation() {
         if (kind.x < 0.5) {
           // The body of the digger glows like a drawing in a star atlas, in the
           // colours of the excavator in the yard: gold, dark tracks, a clear cab.
-          color = kind.y < 0.5 ? vec3(0.95, 0.52, 0.09) : kind.y < 1.5 ? vec3(0.62, 0.86, 1.0) : vec3(0.16, 0.24, 0.62);
-          alpha = fill * (kind.y < 0.5 ? 0.62 : 0.72);
+          color = kind.y < 0.5 ? vec3(1.0, 0.50, 0.05) : kind.y < 1.5 ? vec3(0.62, 0.86, 1.0) : vec3(0.16, 0.24, 0.62);
+          alpha = fill * (kind.y < 0.5 ? 0.86 : 0.78);
           color = mix(color, vec3(1.0, 0.9, 0.6), 0.45 * flash);
         } else if (kind.x < 1.5) {
           float along = drawn - mix(kind.y, kind.z, at.x);
@@ -235,19 +235,20 @@ export function createConstellation() {
   stick.add(build('stick'))
   bucket.add(build('bucket'))
   root.add(base)
+  root.name = 'Star digger'
   root.visible = false
   const smooth = THREE.MathUtils.smoothstep
   return {
     root, uniforms,
     // 18 degrees wide and 20 to 40 degrees up, 170 m from the lens.
-    stand(show) {
+    stand(show, size) {
       const distance = 170, up = 30.5 * Math.PI / 180, unit = 2 * distance * Math.tan(9 * Math.PI / 180) / 30.4
       root.position.set(
         show.x + distance * Math.sin(show.heading) * Math.cos(up),
         show.y + distance * Math.sin(up),
         show.z + distance * Math.cos(show.heading) * Math.cos(up),
       )
-      root.scale.setScalar(unit)
+      root.scale.setScalar(unit * size)
       root.lookAt(show.x, show.y, show.z)
     },
     update(show, time) {

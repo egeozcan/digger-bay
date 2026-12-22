@@ -1,8 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { BackSide, PerspectiveCamera, Raycaster, Scene, Sphere, Texture, Vector3 } from 'three'
 import { createGame } from '../src/game.js'
 import { diggerStars, diggerStrokes, patience, showTimes, skyViews, wakeReach } from '../src/night.js'
+import { createNightScenery } from '../src/night-scenery.js'
 import { inDistrict } from '../src/outings.js'
+import { createVehicle } from '../src/vehicles.js'
+import { createWorld } from '../src/world.js'
 
 const levelIds = ['free', 'sandpit', 'pond', 'road', 'depot', 'bridge', 'firehouse']
 function seeded(seed = 7) {
@@ -312,4 +316,89 @@ test('the digger in the stars has fourteen stars, all joined up', () => {
   assert.equal(diggerStars.length, 14)
   const joined = new Set(diggerStrokes.flat())
   assert.equal(joined.size, 14)
+})
+
+test('nothing stands in front of the digger in the sky, at any viewpoint of any level', () => {
+  for (const level of levelIds) {
+    const scene = new Scene()
+    createWorld(scene, new Texture(), level)
+    scene.updateMatrixWorld(true)
+    const things = []
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.visible || o.material.side === BackSide) return
+      const sphere = new Sphere()
+      o.geometry.computeBoundingBox()
+      o.geometry.boundingBox.getBoundingSphere(sphere).applyMatrix4(o.matrixWorld)
+      // Only what rises above the eye can hide the sky.
+      if (o.isInstancedMesh || sphere.center.y + sphere.radius > 8) things.push(o)
+    })
+    assert.ok(things.length > 5)
+    const ray = new Raycaster()
+    ray.camera = new PerspectiveCamera()
+    ray.far = 168
+    for (const { x, z, heading } of skyViews[level]) {
+      for (const across of [-9, -4.5, 0, 4.5, 9]) for (const up of [21, 25.5, 30, 34.5, 39]) {
+        const a = heading + across * Math.PI / 180, e = up * Math.PI / 180
+        ray.set(new Vector3(x, 4, z), new Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)))
+        const hit = ray.intersectObjects(things, false)[0]
+        assert.ok(!hit, `${level} ${x},${z}: ${hit?.object.name || hit?.object.parent.name} at ${hit?.distance}`)
+      }
+    }
+  }
+})
+
+test('the pictures follow the rules: hidden by day, tappable at night, a digger drawn in the sky', () => {
+  const run = play('free', 31)
+  const { game, view, dark, tapAwake, wait } = run
+  const scene = new Scene(), camera = new PerspectiveCamera(45, 0.5)
+  camera.position.set(0, 9, -14)
+  camera.lookAt(0, 0, 0)
+  camera.updateMatrixWorld()
+  const world = createWorld(scene, new Texture(), 'free')
+  const rigs = { excavator: createVehicle('excavator'), truck: createVehicle('truck') }
+  for (const type in rigs) scene.add(rigs[type].root)
+  const levels = []
+  const pictures = createNightScenery({
+    scene, camera, world, game, rigs, touch: false, lights: { night: (t) => levels.push(t) },
+    renderer: { getPixelRatio: () => 1, domElement: { clientHeight: 760 } },
+  }, view)
+  scene.add(pictures.root)
+  let time = 0
+  const frame = () => pictures.update(1 / 60, time += 1 / 60)
+  pictures.enter('free')
+  frame()
+  assert.equal(pictures.root.visible, false)
+  assert.equal(levels.at(-1), 0)
+  dark()
+  for (let i = 0; i < 80; i++) frame()
+  assert.ok(pictures.root.visible)
+  assert.equal(levels.at(-1), 1)
+  let inside
+  pictures.daylight(() => { inside = [levels.at(-1), pictures.root.visible] })
+  assert.deepEqual(inside, [0, false])
+  assert.equal(levels.at(-1), 1)
+  const names = new Set()
+  for (const mesh of pictures.clickables) {
+    let node = mesh
+    while (node && node.userData.surprise === undefined) node = node.parent
+    names.add(node.userData.surprise)
+  }
+  assert.deepEqual([...names], [0, 1, 2, 3, 4, 'sky'])
+  pictures.root.traverse(o => assert.ok(!o.isLight))
+  // The firefly stays inside even a narrow picture.
+  tapAwake()
+  wait(1)
+  for (let i = 0; i < 80; i++) frame()
+  const bug = scene.getObjectByName('Firefly guide')
+  assert.ok(bug.visible)
+  const seen = bug.position.clone().project(camera)
+  assert.ok(Math.abs(seen.x) < 0.95 && seen.z < 1, `${seen.x}`)
+  while (run.sleepers().length) tapAwake()
+  assert.ok(wait(8, () => view.show?.up))
+  frame()
+  const drawing = pictures.root.children.find(o => o.name === 'Star digger')
+  assert.ok(drawing.visible)
+  wait(9)
+  frame()
+  assert.ok(!drawing.visible)
 })

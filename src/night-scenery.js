@@ -23,7 +23,10 @@ const placeLamps = {
   depot: [[-7.45, 10.4, 35.8, 0.8, 'red']],
 }
 
-export function createNightScenery({ scene, camera, world, game, rigs, lights, renderer }, view) {
+// How far right of the middle the moon rises: into the gap between the clouds.
+const moonAside = { free: 0.02, depot: 0.02, road: 0.02 }
+
+export function createNightScenery({ scene, camera, world, game, rigs, lights, renderer, touch }, view) {
   const root = new THREE.Group()
   root.name = 'Night Shift'
   root.visible = false
@@ -60,7 +63,7 @@ export function createNightScenery({ scene, camera, world, game, rigs, lights, r
   const point = new THREE.Vector3(), ahead = new THREE.Vector3()
   const matrix = new THREE.Matrix4(), tilt = new THREE.Matrix4().makeRotationX(0.12)
   const steady = new THREE.Quaternion(), upright = new THREE.Euler(), size = new THREE.Vector3(1, 1, 1)
-  let shown = 0, wheel = null, beacon = null, moonHeading = null
+  let shown = 0, wheel = null, beacon = null, moonHeading = null, warmUp = touch ? 3 : 0
   const flies = Array.from({ length: 22 }, (_, i) => ({ x: (i * 37) % 84 - 42, z: (i * 53) % 64 - 40, phase: i * 1.7 }))
 
   function light(value) {
@@ -88,9 +91,11 @@ export function createNightScenery({ scene, camera, world, game, rigs, lights, r
       if (flying) {
         // All five drift up past the lens, turning, on their way to the stars.
         const t = show.age - 0.3 - i * 0.55
-        const side = [-0.52, 0.5, -0.2, 0.3, -0.42][i] * Math.min(1, camera.aspect * 0.86 + 0.12), deep = 11 + (i * 3.1) % 7
+        // A tall phone has room only below the digger, so there they rise slowly.
+        const tall = camera.aspect < 1, half = camera.aspect * Math.tan(camera.fov * Math.PI / 360)
+        const side = [-0.74, 0.72, -0.3, 0.42, -0.6][i] * half * (tall ? 0.8 : 1), deep = 11 + (i * 3.1) % 7
         const turn = show.heading - Math.atan(side)
-        model.position.set(show.x + deep * Math.sin(turn), show.y - 5 + t * (2.3 + i * 0.12), show.z + deep * Math.cos(turn))
+        model.position.set(show.x + deep * Math.sin(turn), show.y + (tall ? t * (0.95 + i * 0.05) - 2.4 : t * (2.3 + i * 0.12) - 5), show.z + deep * Math.cos(turn))
         it.wake.value = 1
       } else {
         const tiptoe = lamp.state === 'sneaking' ? Math.abs(Math.sin(clock * 9)) * 0.28 - 0.5 : 0
@@ -117,13 +122,16 @@ export function createNightScenery({ scene, camera, world, game, rigs, lights, r
       it.mood(awake || flying || peeking ? (jolly > 0.3 && !peeking ? 'happy' : it.blink < 0 ? 'happy' : 'open') : 'asleep')
       const { x, y, z } = model.position
       const pulse = 0.94 + 0.06 * Math.sin(clock * 2.2 + i * 2)
-      glows.add(x, y, z, (1.9 + (flying ? 0.1 : 0.9) * it.wake.value + 1.6 * it.flash.value) * grow, it.wake.value > 0.5 ? tint.warm : tint.sleepy,
-        grow * pulse * (0.42 + 0.16 * it.wake.value))
+      // The halo hangs behind the paper, so faces keep their own colours.
+      const back = 0.9
+      const hx = x - back * Math.sin(toLens), hz = z - back * Math.cos(toLens)
+      glows.add(hx, y, hz, (1.9 + (flying ? 0.1 : 0.9) * it.wake.value + 1.6 * it.flash.value) * grow, it.wake.value > 0.5 ? tint.warm : tint.sleepy,
+        grow * pulse * (0.5 + 0.2 * it.wake.value))
       if (flying) continue
       const ground = world.groundHeight(lamp.x, lamp.z) + 0.07
       const near = 0.8 + 0.2 * Math.sin(clock * 1.5 + i)
       if (it.warm < 0.98) pools.add(lamp.x, ground, lamp.z, 0, 2.7 * lamp.up, 2.7 * lamp.up, 1, i * 7, tint.violet, (1 - it.warm) * day * near * 1.4)
-      if (it.warm > 0.02) pools.add(lamp.x, ground, lamp.z, 0, 4.2, 4.2, 2, 0, tint.warm, it.warm * day * 0.5 * pulse)
+      if (it.warm > 0.02) pools.add(lamp.x, ground, lamp.z, 0, 5.4, 5.4, 2, 0, tint.warm, it.warm * day * 0.72 * pulse)
       if (!awake && !peeking) for (let k = 0; k < 3; k++) {
         // Z's climb out of the nightcap.
         const t = (clock * 0.34 + k / 3 + i * 0.21) % 1
@@ -150,7 +158,7 @@ export function createNightScenery({ scene, camera, world, game, rigs, lights, r
       const start = type === 'excavator' ? 1.9 : 2.2
       point.setFromMatrixPosition(rig.root.matrixWorld)
       const x = point.x + ahead.x * (start + long), z = point.z + ahead.z * (start + long)
-      pools.add(x, Math.max(world.groundHeight(x, z), 0) + 0.08, z, yaw, 4.1, long, 0, 0, tint.beam, (power - 0.28) * 0.85)
+      pools.add(x, Math.max(world.groundHeight(x, z), 0) + 0.08, z, yaw, 4.1, long, 0, 0, tint.beam, (power - 0.28) * 1.25)
     }
     for (const { type, spot } of lamps) {
       spot.updateWorldMatrix(true, false)
@@ -225,8 +233,17 @@ export function createNightScenery({ scene, camera, world, game, rigs, lights, r
     guide.root.visible = guideShown > 0.02
     if (!guide.root.visible) return
     const circle = at.there ? 1.5 : 0.35
-    const x = at.x + circle * Math.sin(time * 2.4), z = at.z + circle * Math.cos(time * 2.4)
-    const y = world.groundHeight(at.x, at.z) + 2.5 + 0.35 * Math.sin(time * 3.1)
+    let x = at.x + circle * Math.sin(time * 2.4), z = at.z + circle * Math.cos(time * 2.4)
+    // A sleeper may lie behind the viewer. The firefly then waits at the edge of
+    // the picture on that side, never beyond it.
+    point.set(x, 1.5, z).applyMatrix4(camera.matrixWorldInverse)
+    const deep = Math.max(9.5, -point.z), edge = 0.68 * deep * camera.aspect * Math.tan(camera.fov * Math.PI / 360)
+    if (deep > -point.z || Math.abs(point.x) > edge) {
+      point.set(THREE.MathUtils.clamp(point.x, -edge, edge), point.y, -deep).applyMatrix4(camera.matrixWorld)
+      x = point.x
+      z = point.z
+    }
+    const y = world.groundHeight(x, z) + 2.5 + 0.35 * Math.sin(time * 3.1)
     const { position } = guide.root
     if (was <= 0.02) for (const p of trail) p.set(x, y, z)
     guide.fly(x, y, z, camera, time, guideShown)
@@ -249,9 +266,9 @@ export function createNightScenery({ scene, camera, world, game, rigs, lights, r
     // It rises in front of the child and then stays there.
     if (moonHeading === null) {
       camera.getWorldDirection(ahead)
-      moonHeading = Math.atan2(ahead.x, ahead.z) - 0.02
+      moonHeading = Math.atan2(ahead.x, ahead.z) - (moonAside[game.levelId] ?? 0.18)
     }
-    const up = -0.05 + 0.118 * smooth(level, 0.2, 1)
+    const up = -0.05 + 0.092 * smooth(level, 0.2, 1)
     moon.mesh.position.set(225 * Math.sin(moonHeading) * Math.cos(up), 225 * Math.sin(up), 225 * Math.cos(moonHeading) * Math.cos(up))
     moon.mesh.scale.setScalar(17)
     moon.mesh.lookAt(camera.position)
@@ -300,10 +317,13 @@ export function createNightScenery({ scene, camera, world, game, rigs, lights, r
       root.visible = level > 0
       if (!root.visible) {
         moonHeading = null
+        // Prepare the shaders on a tablet while nothing happens, so that the
+        // first dusk does not stutter.
+        if (warmUp > 0 && (warmUp -= dt) <= 0) renderer.compile(root, camera, scene)
         return
       }
       const { show } = view
-      if (show?.up && !constellation.root.visible) constellation.stand(show)
+      if (show?.up && !constellation.root.visible) constellation.stand(show, camera.aspect < 1 ? 0.95 : 1)
       curtain.visible = Boolean(show?.up)
       if (show?.up) curtain.position.set(show.x, show.y, show.z)
       glows.begin()

@@ -64,7 +64,11 @@ export function createGlows(capacity) {
         float core = pow(near, 7.0);
         gl_FragColor = vec4(mix(glow.rgb, vec3(1.0, 0.97, 0.88), core * 0.75), 1.0);
         ${finishColor}
-        gl_FragColor.a = glow.a * (0.5 * near * near + core);
+        float light = 0.5 * near * near + core;
+        // The extra render pass adds light before encoding, where a faint edge
+        // shows far more. A steeper slope there gives the same soft halo.
+        if (linearToOutputTexel(vec4(0.2)).r < 0.3) light = 0.8 * pow(light, 1.5) + 0.1 * light;
+        gl_FragColor.a = glow.a * light;
       }`,
   }))
   batch.mesh.renderOrder = 6
@@ -92,6 +96,10 @@ export function createPools(capacity) {
   const time = { value: 0 }
   const batch = instanced(plane, ['place', 'shape', 'tint'], capacity, new THREE.ShaderMaterial({
     ...options,
+    // Light that also covers a little of the blue below stays golden, not pink.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: { time },
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -128,8 +136,9 @@ export function createPools(capacity) {
           float across = at.x / mix(0.34, 1.0, along);
           light = smoothstep(1.0, 0.1, abs(across)) * smoothstep(0.0, 0.16, along) * pow(1.0 - along, 1.25) * 1.5;
         } else {
-          light = pow(max(0.0, 1.0 - r), 1.4) * 0.75 + 0.35 * smoothstep(1.0, 0.86, r) * smoothstep(0.62, 0.92, r);
+          light = exp(-3.2 * r * r) * smoothstep(1.0, 0.55, r);
           if (kind.x < 1.5) {
+            light = light * 0.75 + 0.35 * smoothstep(1.0, 0.86, r) * smoothstep(0.62, 0.92, r);
             // Little stars drift in the violet light. Nothing like the ring of a job.
             vec2 p = at * 4.6 + vec2(0.0, 0.05 * time);
             vec2 cell = floor(p), chance = scatter(cell);
@@ -141,7 +150,8 @@ export function createPools(capacity) {
         }
         gl_FragColor = vec4(color, 1.0);
         ${finishColor}
-        gl_FragColor.a = pool.a * light;
+        light = min(1.0, pool.a * light);
+        gl_FragColor = vec4(gl_FragColor.rgb * light, light * 0.55);
       }`,
   }))
   batch.mesh.renderOrder = 2

@@ -610,6 +610,6 @@ export function reflectAtNight(t) {
     if (!material.envMap) continue
     const glass = material === vehicleFinishes.glass
     const day = !glass ? 0.88 : yardReflection ? 1.12 : 1.7
-    material.envMapIntensity = day + ((glass ? 0.3 : 0.34) - day) * t
+    material.envMapIntensity = day + ((glass ? 0.14 : 0.34) - day) * t
   }
 }
