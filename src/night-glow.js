@@ -151,7 +151,7 @@ export function createPools(capacity) {
         gl_FragColor = vec4(color, 1.0);
         ${finishColor}
         light = min(1.0, pool.a * light);
-        gl_FragColor = vec4(gl_FragColor.rgb * light, light * 0.55);
+        gl_FragColor = vec4(gl_FragColor.rgb * light, light * 0.8);
       }`,
   }))
   batch.mesh.renderOrder = 2

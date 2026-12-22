@@ -10,7 +10,7 @@ const TAU = Math.PI * 2
 const smooth = THREE.MathUtils.smoothstep
 const hover = 4.3
 const tint = Object.fromEntries(Object.entries({
-  lamp: '#ffdf9a', beam: '#ffd68c', warm: '#ffb24d', amber: '#ffc873', violet: '#8a5cff', sleepy: '#8f9cff',
+  lamp: '#ffdf9a', beam: '#ffd68c', warm: '#ffb24d', golden: '#ffbe5a', amber: '#ffc873', violet: '#8a5cff', sleepy: '#8f9cff',
   firefly: '#e6ff8a', white: '#fff6dc', coral: '#ff7a5c', teal: '#5fe0cf', blue: '#8fb4ff', red: '#ff4a3a', green: '#7dffa2',
 }).map(([name, hex]) => [name, new THREE.Color(hex)]))
 
@@ -131,7 +131,7 @@ export function createNightScenery({ scene, camera, world, game, rigs, lights, r
       const ground = world.groundHeight(lamp.x, lamp.z) + 0.07
       const near = 0.8 + 0.2 * Math.sin(clock * 1.5 + i)
       if (it.warm < 0.98) pools.add(lamp.x, ground, lamp.z, 0, 2.7 * lamp.up, 2.7 * lamp.up, 1, i * 7, tint.violet, (1 - it.warm) * day * near * 1.4)
-      if (it.warm > 0.02) pools.add(lamp.x, ground, lamp.z, 0, 5.4, 5.4, 2, 0, tint.warm, it.warm * day * 0.72 * pulse)
+      if (it.warm > 0.02) pools.add(lamp.x, ground, lamp.z, 0, 5.4, 5.4, 2, 0, tint.golden, it.warm * day * 0.72 * pulse)
       if (!awake && !peeking) for (let k = 0; k < 3; k++) {
         // Z's climb out of the nightcap.
         const t = (clock * 0.34 + k / 3 + i * 0.21) % 1
