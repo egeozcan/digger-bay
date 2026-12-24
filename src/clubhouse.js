@@ -9,11 +9,12 @@ export function createClubhouse() {
   return {
     get stack() { return stack },
     get restoring() { return saved.length > 0 },
-    get choices() { return stack.length < floors ? rooms : stack.length === floors ? roofs : [] },
+    get choices() { return stack.length < floors ? rooms : roofs },
     add(part) {
       if (!this.choices.includes(part)) return
       saved = []
-      stack.push(part)
+      // Swap the roof in place so every ending is one tap away.
+      stack[Math.min(stack.length, floors)] = part
     },
     knockDown() {
       if (!stack.length) return

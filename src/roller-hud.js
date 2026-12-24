@@ -14,15 +14,17 @@ export function createRollerHUD(root, onToggle, machines) {
     tile.append(print)
   }
   const horn = root.querySelector('.horn-button')
-  let shown
+  let shown, hintTimer
   return {
     hint() {
       horn.classList.add('print-hint')
-      horn.onanimationend = () => horn.classList.remove('print-hint')
+      clearTimeout(hintTimer)
+      hintTimer = setTimeout(() => horn.classList.remove('print-hint'), 1600)
     },
     setState({ active, levelId, printing, busy, onFoot, outing, surprise }) {
       button.hidden = levelId !== 'free' || Boolean(outing || onFoot || surprise?.showtime)
       button.disabled = Boolean(busy || surprise?.holding)
+      if (button.hidden) horn.classList.remove('print-hint')
       root.classList.toggle('has-roller', !button.hidden)
       if (active !== shown) {
         shown = active

@@ -4,7 +4,7 @@ import { rooms } from './clubhouse.js'
 export const housePicture = icon(`
   <path d="M6 57V24h50v33Z" fill="#ffca54"/><path d="M4 25 31 5l28 20Z" fill="#ff775d"/>
   <rect x="11" y="29" width="40" height="23" rx="8" fill="#34849e"/>
-  <g class="house-brick"><circle cx="31" cy="40" r="13" fill="#ffeb73"/>
+  <g><circle cx="31" cy="40" r="13" fill="#ffeb73"/>
   <path d="M24 39v-1m14 1v-1" stroke-width="4"/><path fill="#ff8745" d="M22 44q9-6 18 0-9 10-18 0Z"/></g>`, '0 0 64 64')
 
 export const ballPicture = icon(`

@@ -14,7 +14,20 @@
 }
 .workshop-launch .workshop-hand { display: none; }
 .workshop-launch.inviting:not(.visited) .workshop-hand { display: block; animation: tap-to-play 1.5s 2, workshop-hint 3s forwards; }
-.workshop-launch.inviting:not(.visited) .house-brick { animation: brick-drop .8s ease-out 2; }
+.workshop-launch > svg:nth-child(3) { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .workshop-launch.inviting:not(.visited) > svg:nth-child(3) {
+    display: block;
+    position: absolute;
+    padding: 3px;
+    background: #ffe192;
+    border-radius: 30%;
+    overflow: hidden;
+    animation: crane-visit 1.65s both;
+  }
+  .workshop-launch.inviting:not(.visited) .house-brick { animation: brick-drop 1s ease-out; }
+}
+@keyframes crane-visit { 0%, 74% { opacity: 1; } to { opacity: 0; } }
 .workshop-launch .workshop-hand svg { height: 100%; width: 100%; }
 @keyframes workshop-hint { 0%, 85% { opacity: 1; } to { opacity: 0; } }
 @keyframes brick-drop { from { transform: translateY(-18px); } }

@@ -17,8 +17,7 @@ export function createGarageView(glove) {
       </div>
     </div>
     <div class="parts-tray">
-      ${slots.map(() => '<button class="fit-part"></button>').join('')}
-      <button class="drive-again" aria-label="Drive again">${icons.replay}</button>
+      <button class="drive-again" data-initial aria-label="Drive again">${icons.replay}</button>
       <button class="next-customer"></button>
     </div>
     <span class="sr-only" role="status"></span>`
@@ -27,7 +26,7 @@ export function createGarageView(glove) {
   const flagButton = view.querySelector('.test-drive')
   const next = view.querySelector('.next-customer')
   const again = view.querySelector('.drive-again')
-  const choices = [...view.querySelectorAll('.fit-part')]
+  const choices = []
   const tabs = [...view.querySelectorAll('[data-slot]')]
   const hand = `<span class="workshop-hand">${glove}</span>`
 
@@ -55,8 +54,17 @@ export function createGarageView(glove) {
     again.hidden = next.hidden = !driving
     next.innerHTML = customerPicture(garage.nextCustomer) + icons.arrow
     next.setAttribute('aria-label', 'Next customer, ' + garage.nextCustomer)
-    choices.forEach((button, i) => {
-      const part = parts[slot][i]
+    const options = parts[slot]
+    while (choices.length > options.length) choices.pop().remove()
+    options.forEach((part, i) => {
+      if (!choices[i]) {
+        const button = document.createElement('button')
+        button.className = 'fit-part'
+        if (!i) button.dataset.initial = ''
+        again.before(button)
+        choices.push(button)
+      }
+      const button = choices[i]
       button.hidden = driving
       button.setAttribute('aria-label', 'Fit ' + part)
       button.setAttribute('aria-pressed', String(selected[slot] === part))

@@ -1,5 +1,5 @@
 import { icon, icons } from './icons.js'
-import { createClubhouse, floors, roofs } from './clubhouse.js'
+import { createClubhouse, floors } from './clubhouse.js'
 import { ballPicture, burst, clubhousePart, site } from './clubhouse-art.js'
 import './clubhouse.css'
 
@@ -63,15 +63,15 @@ export function createClubhouseView(glove) {
     }))
     // Preserve the buttons and focus while making repeated choices.
     const finished = count > floors
-    for (const [i, part] of (finished ? roofs : tower.choices).entries()) {
+    for (const [i, part] of tower.choices.entries()) {
       const button = shelf.children[i] ?? shelf.appendChild(document.createElement('button'))
+      if (!i) button.dataset.initial = ''
       if (finished) button.setAttribute('aria-pressed', String(part === tower.stack[floors]))
       else button.removeAttribute('aria-pressed')
       button.setAttribute('aria-label', 'Add ' + part)
       button.innerHTML = clubhousePart(part, true) +
         (!i && !count ? `<span class="workshop-hand">${glove}</span>` : '')
       button.onclick = () => {
-        if (finished) tower.undo()
         tower.add(part)
         show(true)
       }

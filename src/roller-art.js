@@ -8,6 +8,7 @@ const designs = {
   truck: ['hearts', '#ff4263', 'M32 57Q-5 33 8 15 19 2 32 18 45 2 56 15 69 33 32 57Z'],
   dozer: ['flowers', '#bd68f5', 'M22 18C18 1 46 1 42 18 58 9 67 34 49 36 63 50 39 65 32 47 25 65 1 50 15 36-3 34 6 9 22 18Z M27 31a5 5 0 1 0 10 0 5 5 0 1 0-10 0'],
   forklift: ['fish', '#08d5bc', 'M18 25Q36 -3 59 32 36 67 18 39L6 50V14Z M40 29a3 3 0 1 0 6 0 3 3 0 1 0-6 0'],
+  horn: ['horn', '#ffc64a', 'M9 26H21Q31 26 41 13V51Q31 38 21 38H9ZM48 24 55 18M49 32H58M48 40 55 46'],
   crane: ['lightning', '#34aaff', 'M29 5H53L38 25H55L17 59 25 37H9Z'],
 }
 const types = Object.keys(designs)
@@ -74,10 +75,14 @@ export function createPrintPictures(scene) {
     mesh.count = 0
     if (!prints) return
     const { clock } = prints
-    for (const { type, x, z, yaw, rosette, bounce } of prints.marks) {
+    for (const { type, x, z, yaw, rosette, bounce, hint } of prints.marks) {
       const t = (clock - bounce) / 0.62
       const lift = t < 0 || t > 1 || reduced.matches ? 0 : Math.sin(t * Math.PI)
       if (rosette) draw(rosette, x, 0.023, z, yaw + 0.7, 1.65)
+      if (hint !== undefined && clock - hint < 2.5) {
+        const bob = reduced.matches ? 0 : 0.16 * Math.sin((clock - hint) * 9)
+        draw('horn', x, 1.65 + bob, z, Math.atan2(camera.position.x - x, camera.position.z - z), 1.35, 1.2)
+      }
       draw(type, x, 0.026 + lift * 0.75, z, yaw, 1 + lift * 0.28, lift * 0.8)
     }
     for (const f of prints.fountains) {

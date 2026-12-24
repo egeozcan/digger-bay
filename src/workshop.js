@@ -10,6 +10,10 @@ const shops = {
   garage: { name: 'Little Fix-It Garage', picture: truckPicture, create: createGarageView },
 }
 const back = icon('<path d="M27 16H5l10-10M5 16l10 10" stroke-width="4"/>')
+const crane = icon(`
+  <path d="M5 56V7H59M14 56V16H59M5 44l9-10-9-10m11-8 9-9 10 9L46 7l10 9" stroke="#996324" stroke-width="4"/>
+  <g class="house-brick"><path d="M36-11v42"/><rect x="21" y="30" width="32" height="22" rx="4" fill="#ffb534"/>
+    <path d="M27 37h20" stroke="#fff1bc" stroke-width="5"/></g>`, '0 0 64 64')
 const wrench = icon('<path fill="#cedce8" d="M10 19 21 9q-1-8 8-7l-4 5 2 2 4-3q1 8-8 8L13 25a6 6 0 1 1-3-6Z"/>')
 const invitations = Object.entries(shops).map(([id, shop]) =>
   `<button class="explorer-item" data-shop="${id}" aria-label="${shop.name}">${shop.picture}</button>`).join('')
@@ -18,7 +22,7 @@ export function createWorkshop(root, glove, setSuspended, closeExplorer) {
   const launch = document.createElement('button')
   launch.className = 'ui-square workshop-launch'
   launch.setAttribute('aria-label', 'Workshop, Crane Clubhouse and Little Fix-It Garage')
-  launch.innerHTML = housePicture + truckPicture + `<span class="workshop-hand">${glove}</span>`
+  launch.innerHTML = housePicture + truckPicture + crane + `<span class="workshop-hand">${glove}</span>`
   root.querySelector('.yard-heading').append(launch)
 
   const row = document.createElement('div')
@@ -52,8 +56,8 @@ export function createWorkshop(root, glove, setSuspended, closeExplorer) {
     current = id && (views[id] ??= shops[id].create(glove))
     if (current) panel.append(current)
     if (!panel.open) panel.showModal()
-    const first = current?.querySelector('.club-shelf button, .fit-part:not([hidden]), .drive-again:not([hidden])')
-    ;(first ?? picker.querySelector('button')).focus({ preventScroll: true })
+    const first = current?.querySelector('[data-initial]:not([hidden])') ?? picker.querySelector('button')
+    first.focus({ preventScroll: true })
   }
   function open(id) {
     if (launch.disabled || launch.hidden || panel.open) return

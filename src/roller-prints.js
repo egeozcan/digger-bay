@@ -40,7 +40,10 @@ export function createRollerPrints(drawable, firstCrossing) {
         if (!pairs.has(pair)) {
           mark.rosette = other.type
           pairs.add(pair)
-          if (pairs.size === 1) firstCrossing?.()
+          if (pairs.size === 1) {
+            mark.hint = clock
+            firstCrossing?.()
+          }
         }
       }
     }
