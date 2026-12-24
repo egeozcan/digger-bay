@@ -1,0 +1,121 @@
+.clubhouse {
+  --shelf: clamp(88px, 24vmin, 200px);
+  display: grid;
+  position: relative;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr) var(--shelf);
+}
+.build-site { position: relative; container-type: size; }
+.build-site > * {
+  position: absolute;
+  --floor: clamp(44px, 18cqh, 25cqw);
+  --width: min(2.44 * var(--floor), 58cqw);
+  --base: min(6cqh, max(2px, 100cqh - 5 * var(--floor)));
+}
+.hills { height: 100%; width: 100vw; }
+.club-crane { left: 3%; height: 96%; width: 65%; }
+.club-truck { width: 25%; bottom: 3%; left: 5%; }
+.club-tools { display: flex; position: absolute; top: 3%; left: 3%; gap: var(--gap); }
+.club-tools button:disabled { visibility: hidden; }
+.club-tools .wreck { background: #ffba73; }
+.club-foundation, .club-stack, .club-target {
+  width: var(--width);
+  left: calc(60% - var(--width) / 2);
+  bottom: var(--base);
+}
+.club-foundation {
+  bottom: calc(var(--base) - 1.8cqh);
+  height: 3cqh;
+  border-radius: 12px;
+  background: #886150;
+  box-shadow: inset 0 5px #bf8e67, 0 6px 0 #93592942;
+}
+.club-target {
+  height: var(--floor);
+  border-radius: 16%;
+  border: clamp(3px, .75vmin, 6px) dashed white;
+  background: #fff9d578;
+  bottom: calc(var(--base) + var(--count) * var(--floor));
+}
+.club-cable {
+  bottom: calc(var(--base) + (var(--count) + 1) * var(--floor));
+  left: 60%;
+  width: 4px;
+  top: 10%;
+  background: #374e63;
+  transition: bottom .38s ease;
+}
+.club-cable svg { position: absolute; width: calc(.6 * var(--floor)); height: auto; bottom: -3px; left: 50%; transform: translateX(-50%); }
+.club-stack { display: flex; flex-direction: column-reverse; transform-origin: 50% 100%; }
+.club-stack button { position: relative; height: var(--floor); border-radius: 12%; }
+.club-stack button > svg { filter: drop-shadow(0 3px 1px #76371129); }
+.club-stack span, .club-stack i { position: absolute; inset: 0; pointer-events: none; }
+.club-stack span { z-index: 1; }
+.club-stack i { width: 14%; margin: auto; aspect-ratio: 1; animation: club-burst .85s ease-out var(--delay) both; opacity: 0; }
+.club-stack .landing { animation: club-drop .48s ease-out; }
+.club-stack .awake .tenant, .club-stack.awake .tenant { transform-box: fill-box; transform-origin: bottom; animation: club-bob .42s .13s 3; }
+.club-stack .awake .paw { animation: club-wave .28s .12s 4 alternate; }
+.club-stack .rotor { transform-origin: 0 26px; animation: club-spin 3s linear infinite; }
+.club-stack.awake[data-roof="Windmill"] { animation: club-sway .42s 4 alternate; }
+.club-stack.awake[data-roof="Rocket"] { animation: club-launch 1.4s; }
+.club-stack.awake[data-roof="Party hat"] { animation: club-bob .4s 4; }
+.club-stack .flame { animation: club-wave .22s infinite alternate; }
+@keyframes club-burst {
+  from { transform: translate(0,0) scale(.1); opacity: 1; }
+  75% { opacity: 1; }
+  to { transform: translate(var(--dx),var(--dy)) rotate(150deg); opacity: 0; }
+}
+@keyframes club-spin { to { transform: rotate(360deg); } }
+@keyframes club-sway { 50% { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+@keyframes club-launch { 40%, 55% { transform: translateY(-10%) scale(.85); } 80% { transform: scale(1.05,.94); } }
+@keyframes club-wave { to { transform: translate(4px,-12px); } }
+@keyframes club-bob { 45% { transform: scale(1.05,.92); } 80% { transform: translateY(-5%) scale(.98,1.04); } }
+@keyframes club-drop { from { transform: translateY(-130%) scale(.7); } 68% { transform: scale(1.1,.84); } 86% { transform: translateY(-8%); } }
+
+.demolition { display: none; inset: 0; pointer-events: none; }
+.wrecked .demolition { display: block; }
+.demolition svg { position: absolute; animation: rubble .85s ease-in both; width: 25%; left: 49%; height: 15%; bottom: 7%; }
+.demolition svg:first-child { width: 30%; height: 30%; bottom: 35%; transform-origin: -75% -80%; animation: ball-swing .66s both; }
+.demolition svg:nth-child(3) { bottom: 25%; animation-delay: .06s; }
+.demolition svg:nth-child(4) { bottom: 43%; animation-delay: .12s; }
+.demolition svg:nth-child(5) { bottom: 61%; animation-delay: .18s; }
+.demolition svg:nth-child(6) { bottom: 79%; animation-delay: .24s; }
+@keyframes rubble {
+  0%, 25% { transform: scale(1.6); }
+  50% { transform: translate(-60%,-70%) rotate(-40deg); }
+  95%, 100% { bottom: 5%; left: 8%; transform: scale(.2) rotate(-210deg); opacity: 0; }
+}
+@keyframes ball-swing { from { transform: rotate(-95deg); } 48% { transform: rotate(0); } to { transform: rotate(-95deg); } }
+
+.club-shelf {
+  display: flex;
+  gap: clamp(7px, 2vmin, 24px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--button) + 14px) 7% 10px;
+  z-index: 1;
+  background: #14799a59;
+  backdrop-filter: blur(5px);
+  box-shadow: inset 3px 0 #fff6;
+}
+.club-shelf button {
+  position: relative;
+  border-radius: 25%;
+  width: 100%;
+  height: min(25%, 166px);
+  min-height: 52px;
+  border: 4px solid white;
+  padding: 2%;
+  background: var(--cream);
+  box-shadow: var(--raised);
+}
+.club-shelf .workshop-hand { bottom: -13%; right: 3%; width: 37%; }
+@media (max-aspect-ratio: 4/5) {
+  .clubhouse { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) var(--shelf); }
+  .club-shelf { flex-direction: row; padding: 8px; }
+  .club-shelf button { width: 29%; height: 94%; }
+  .club-shelf .workshop-hand { bottom: 6%; }
+  .club-tools { flex-direction: column; }
+}
+.club-shelf button[aria-pressed="true"] { background: #ffe478; box-shadow: inset 0 -4px #ffae46, 0 4px #bb712b; }

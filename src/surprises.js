@@ -184,6 +184,7 @@ export function createSurprises(yard) {
         // Dino Dig may lend the big button while another one has the stage, but
         // the hand points at one thing at a time.
         pointing: !holder || holder === 'dino',
+        holding: hold > 0,
         showtime: Boolean(shot),
       }
     },

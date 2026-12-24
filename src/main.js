@@ -64,6 +64,7 @@ export function start(initialLevel, sound, menu) {
   let pointer = null
   let windowFocused = true
   let gamePaused = false
+  let inWorkshop = false
   let puzzleOpen = false
   let pendingTerrain
   let pictures
@@ -71,12 +72,12 @@ export function start(initialLevel, sound, menu) {
   try { memory.constellation = localStorage.getItem('digger-bay-constellation') === 'yes' } catch { /* Optional storage. */ }
   let lastTime, lastShadow = -Infinity
   function syncSound() {
-    sound.setPaused(gamePaused || document.hidden || !windowFocused)
+    sound.setPaused(gamePaused || inWorkshop || document.hidden || !windowFocused)
   }
   function syncPlayback() {
     lastTime = undefined
     quality.reset()
-    renderer.setAnimationLoop(gamePaused || document.hidden ? null : frame)
+    renderer.setAnimationLoop(gamePaused || inWorkshop || document.hidden ? null : frame)
     syncSound()
   }
   const game = createGame(
@@ -90,6 +91,7 @@ export function start(initialLevel, sound, menu) {
         keys.clear()
         joy.set(0, 0)
         hud?.release()
+        hud?.resetWorkshop()
         sound.drive(0)
         sound.tool(undefined, 0)
         tracks.reset()
@@ -276,6 +278,11 @@ export function start(initialLevel, sound, menu) {
   }
   hud = createHUD({
     onAction: work,
+    onWorkshop(open) {
+      clearInput()
+      inWorkshop = open
+      syncPlayback()
+    },
     onAnswer(puzzle, choice) {
       sound.wake()
       const matched = game.answerPuzzle(puzzle, choice)
@@ -433,7 +440,7 @@ export function start(initialLevel, sound, menu) {
   }
   const driving = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD'])
   window.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.install-help[open]')) return
+    if (inWorkshop || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.install-help[open]')) return
     if (e.code === 'Escape' || e.code === 'KeyP') {
       e.preventDefault()
       if (!e.repeat) pause()
@@ -468,6 +475,7 @@ export function start(initialLevel, sound, menu) {
     } else if (/^Digit[1-5]$/.test(e.code) && !e.repeat) select(vehicles[Number(e.code[5]) - 1])
   })
   window.addEventListener('keyup', (e) => {
+    if (inWorkshop) return
     if (!gamePaused && puzzleOpen && (e.code === 'Space' || e.key === ' ')) e.preventDefault()
     if (driving.has(e.code)) {
       keys.delete(e.code)
