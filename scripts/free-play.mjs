@@ -58,7 +58,7 @@ try {
   for (const i of [1, 2, 3, 1, 2]) await tap('.club-shelf button:nth-child(' + i + ')')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await checkTargets('.club-stack button', 44)
-  for (const [width, height] of [[320, 240], [360, 360], [390, 390], [390, 240]]) {
+  for (const [width, height] of [[320, 240], [360, 360], [390, 390], [480, 530], [390, 240]]) {
     await page.setViewportSize({ width, height })
     const roof = await page.locator('.club-stack button:last-child').boundingBox()
     const ball = await page.locator('.wreck').boundingBox()

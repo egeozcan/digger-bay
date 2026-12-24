@@ -117,7 +117,7 @@
   .club-shelf button { width: 29%; height: 94%; }
   .club-shelf .workshop-hand { bottom: 6%; }
 }
-@media (max-aspect-ratio: 4/5), (max-width: 460px) {
+@media (max-aspect-ratio: 4/5), (max-width: 520px) {
   .club-tools { flex-direction: column; }
 }
 .club-shelf button[aria-pressed="true"] { background: #ffe478; box-shadow: inset 0 -4px #ffae46, 0 4px #bb712b; }

@@ -32,6 +32,7 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
   let previousRing
   let previousVehicle, previousYaw
   let lift = 0
+  let paintView = 0
   let resultView = 0, attractionView = 0, attractionRadiusOverride = 0
   let craneView
   let footView
@@ -61,7 +62,7 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
     camera.updateProjectionMatrix()
   }
 
-  function update(vehicle, dt, height, fleet, result, orbiting = false, parking) {
+  function update(vehicle, dt, height, fleet, result, orbiting = false, parking, painting = false) {
     const ring = parking?.parking && !result ? parking : null
     const newRing = ring && (ring.x !== previousRing?.x || ring.z !== previousRing?.z)
     previousRing = ring
@@ -235,6 +236,14 @@ export function createChaseCamera(camera, scenery = [], craneTip) {
       anchor.y + 1.65 - 0.5 * footView + 0.4 * craneView - resultView - close * 0.65,
       anchor.z + Math.cos(heading) * ahead,
     )
+    // A short screen can lose both trails behind the machine portraits.
+    // Ease the aim down to the wheels. A drag or a job keeps its own framing.
+    const showTracks = painting && automatic && !result && !orbiting
+    paintView = MathUtils.damp(paintView, showTracks ? 1 : 0, 5, dt)
+    if (paintView > 0.001) {
+      target.lerp(anchor, paintView)
+      target.y -= 0.35 * paintView
+    }
     camera.lookAt(target)
   }
 

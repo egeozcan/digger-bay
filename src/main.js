@@ -418,9 +418,10 @@ export function start(initialLevel, sound, menu) {
     const w = game.walker
     const v = w ?? game.fleet[game.active]
     const view = outingView(game.outing, v, camera.aspect)
-    const height = w ? world.groundHeight(w.x, w.z) : rigs[game.active].root.position.y
-    chase.update(v, dt, height, game.fleet,
-      view || game.resultFocus, pointer?.dragging, marker)
+    const ground = w ? world.groundHeight(w.x, w.z) : rigs[game.active].root.position.y
+    const painting = height <= 400 && !w && !game.outing && !game.work && game.prints?.enabled(v.type)
+    chase.update(v, dt, ground, game.fleet,
+      view || game.resultFocus, pointer?.dragging, marker, painting)
   }
   moveCamera(0, game.marker())
 

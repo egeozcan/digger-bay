@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { PerspectiveCamera, Vector3 } from 'three'
+import { createChaseCamera } from '../src/chase-camera.js'
 import { createRollerPrints, printLimit } from '../src/roller-prints.js'
 import { createGame, vehicles } from '../src/game.js'
 
@@ -115,4 +117,23 @@ test('the roller is independent per machine, pauses, keeps art through parking, 
   game.startLevel('road')
   game.toggleRoller()
   assert.equal(game.prints, null)
+})
+
+test('the first pair clears the machine tray in the short landscape chase view', () => {
+  const game = createGame({}, 'free')
+  const camera = new PerspectiveCamera(42, 1, 0.1, 400)
+  const chase = createChaseCamera(camera)
+  chase.resize(390 / 240)
+  for (const type of vehicles) {
+    game.select(type)
+    game.toggleRoller()
+    const v = game.fleet[type]
+    for (let i = 0; i < 120; i++) chase.update(v, 1 / 60, 0, game.fleet, null, false, null, true)
+    camera.updateMatrixWorld()
+    for (const mark of game.prints.marks.slice(-2)) {
+      const p = new Vector3(mark.x, 0, mark.z).project(camera)
+      const y = 120 * (1 - p.y)
+      assert.ok(y > 0 && y < 174, type + ' stamp at ' + y)
+    }
+  }
 })

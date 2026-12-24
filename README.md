@@ -55,7 +55,7 @@ On touch devices, the game uses lighter shadows and adjusts the resolution of th
 Tap the little house and truck beside the dinosaur card to open the workshop. Pick either picture there or in the star menu. The yard waits while you play. The back arrow switches workshops. Tap **×** or press Escape to return to your machine with its load intact.
 
 - **Crane Clubhouse** — Tap a duck, mole or rabbit room to stack it. Try four of the same or mix them. Choose a roof, swap it for another or tap any resident to say hello. The wrecking ball knocks everything down. The curved arrow undoes the last piece or brings back the whole building.
-- **Roller Prints** — Tap the patterned button beside the horn, then drive, reverse or turn in place to draw. Each machine has a different stamp and remembers its own switch. Cross two patterns to make a fountain and a two-color flower, then honk to bounce the prints. Tap the button again to stop painting.
+- **Roller Prints** — Tap the patterned button beside the horn or above the joystick, then drive, reverse or turn in place to draw. Each machine has a different stamp and remembers its own switch. Cross two patterns to make a fountain and a two-color flower, then honk to bounce the prints. Tap the button again to stop painting.
 - **Little Fix-It Garage** — Pick wheels, a tool and a hat for the smiling truck. Tap the truck to try the parts, or choose a fitted part to change it. Tap the checkered flag to drive through the puddle. Try again or invite the next customer.
 
 Parking the fleet keeps the drawings and both workshops. Restarting Free Play or leaving the level clears them.
