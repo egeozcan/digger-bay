@@ -22,8 +22,8 @@
   .game-ui:has(.workshop-launch:not([hidden])) .discovery-count { display: none; }
   .game-ui:has(.workshop-launch:not([hidden])) .discovery-counter { width: var(--button); padding: 0; justify-content: center; }
 }
-@media (max-width: 338px) {
-  .dino-choice + .workshop-launch { position: absolute; top: calc(100% + var(--gap)); }
+@media (max-width: 356px) {
+  .dino-choice .project-picture { width: max(72px, 100vw - 243px); }
 }
 .workshop {
   position: fixed;

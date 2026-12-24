@@ -1,3 +1,4 @@
+import { footprints, sampleTracks } from './track-path.js'
 import * as THREE from 'three'
 import { sunset, unlit } from './night-light.js'
 
@@ -332,55 +333,21 @@ export function createTrackMarks(scene) {
     return { mesh, next: 0 }
   }
   const shoes = makePrints(true), tires = makePrints(false)
-  // Contact positions, print widths and pitch follow the modeled undercarriages.
-  const footprints = {
-    excavator: { x: 1.05, z: -1.33, width: 0.74, pitch: 0.25, prints: shoes },
-    dozer: { x: 0.94, z: -1.04, width: 0.73, pitch: 0.25, prints: shoes },
-    truck: { x: 1.04, z: -1.56, width: 0.38, pitch: 0.27, prints: tires },
-    forklift: { x: 0.8, z: -0.99, width: 0.29, pitch: 0.21, prints: tires },
-    crane: { x: 1.065, z: -1.23, width: 0.43, pitch: 0.30, prints: tires },
-  }
-  function stampTracks({ x, z, yaw, type }, onSand) {
-    const footprint = footprints[type], { prints, width, pitch } = footprint
-    const c = Math.cos(yaw), s = Math.sin(yaw)
-    const contacts = last[type] ??= []
-    for (let i = 0; i < 2; i++) {
-      const axleX = (2 * i - 1) * footprint.x
-      const px = x + c * axleX + s * footprint.z
-      const pz = z - s * axleX + c * footprint.z
-      const prior = contacts[i]
-      if (!prior) {
-        contacts[i] = { x: px, z: pz, yaw, gap: pitch }
-        continue
-      }
-      const dx = px - prior.x, dz = pz - prior.z
-      const distance = Math.hypot(dx, dz)
-      if (!distance) continue
-      // Worksite setup can move a parked vehicle to an available bay.
-      if (distance > 1.5) prior.gap = pitch
-      else {
-        const angle = Math.atan2(Math.sin(yaw - prior.yaw), Math.cos(yaw - prior.yaw))
-        while (prior.gap <= distance) {
-          const t = prior.gap / distance
-          const atX = prior.x + dx * t, atZ = prior.z + dz * t
-          if (onSand(atX, atZ)) {
-            pose.position.set(atX, 0.014, atZ)
-            pose.rotation.y = prior.yaw + angle * t
-            pose.scale.set(width, 1, pitch * 0.96)
-            pose.updateMatrix()
-            prints.mesh.setMatrixAt(prints.next, pose.matrix)
-            prints.next = (prints.next + 1) % capacity
-            prints.mesh.count = Math.min(capacity, prints.mesh.count + 1)
-            prints.mesh.instanceMatrix.needsUpdate = true
-          }
-          prior.gap += pitch
-        }
-        prior.gap -= distance
-      }
-      prior.x = px
-      prior.z = pz
-      prior.yaw = yaw
-    }
+  function stampTracks(vehicle, onSand) {
+    const { type } = vehicle
+    const { crawler, width, pitch } = footprints[type]
+    const prints = crawler ? shoes : tires
+    sampleTracks(vehicle, last[type] ??= [], pitch, (x, z, yaw) => {
+      if (!onSand(x, z)) return
+      pose.position.set(x, 0.014, z)
+      pose.rotation.y = yaw
+      pose.scale.set(width, 1, pitch * 0.96)
+      pose.updateMatrix()
+      prints.mesh.setMatrixAt(prints.next, pose.matrix)
+      prints.next = (prints.next + 1) % capacity
+      prints.mesh.count = Math.min(capacity, prints.mesh.count + 1)
+      prints.mesh.instanceMatrix.needsUpdate = true
+    })
   }
   function clearHole(spot) {
     for (const { mesh } of [shoes, tires]) {

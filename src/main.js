@@ -12,6 +12,7 @@ import { outingPose, outingView } from './outing-motion.js'
 import { bagInterval, dropDuration, goalLine, kickContact, outings, strikeContact, timedOuting } from './outings.js'
 import { doorFocus, pad } from './crew-site.js'
 import { createGame, sites, vehicles } from './game.js'
+import { createPrintPictures } from './roller-art.js'
 import { createSurprisePictures } from './surprise-pictures.js'
 import { contactShadow, createMarker, createParticles, createPlayTrail, createTrackMarks, lightScene } from './presentation.js'
 
@@ -58,6 +59,7 @@ export function start(initialLevel, sound, menu) {
   const trail = createPlayTrail(scene)
   const mark = createMarker(scene)
   const tracks = createTrackMarks(scene)
+  let printPictures
   const keys = new Set()
   const joy = new THREE.Vector2()
   let hud
@@ -151,6 +153,7 @@ export function start(initialLevel, sound, menu) {
           for (const sign of [-1, 1]) particles.celebrate({ ...focus, x: focus.x + sign * 2.2 }, 55)
         }
       },
+      firstCrossing: () => hud.hintHorn(),
       hop(boarded) {
         chase.recenter()
         clearInput()
@@ -324,6 +327,7 @@ export function start(initialLevel, sound, menu) {
       game.honk()
     },
     onBeacon: game.toggleBeacon,
+    onRoller: game.toggleRoller,
     onNight() {
       sound.wake()
       if (gamePaused) game.setPaused(false)
@@ -716,6 +720,8 @@ export function start(initialLevel, sound, menu) {
         baseY: (work?.target.y ?? 0) - (levelId === 'free' || levelId === 'firehouse' ? rig.root.position.y : 0),
       })
     }
+    if (game.prints?.marks.length && !printPictures) printPictures = createPrintPictures(scene)
+    printPictures?.(game.outing ? null : game.prints, camera)
     const crew = game.crew()
     world.setCrew(crew)
     crewCues(crew)
