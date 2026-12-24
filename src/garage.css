@@ -1,0 +1,142 @@
+.garage {
+  --shelf: clamp(86px, 23vmin, 182px);
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr) var(--shelf);
+  grid-template-rows: minmax(0, 1fr);
+  background: #34799a;
+}
+.garage-bay {
+  position: relative;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 24% 19%, #fff8ac 0 7%, transparent 7.2%),
+    radial-gradient(ellipse at 87% 117%, #6bad61 0 51%, transparent 51.2%),
+    radial-gradient(ellipse at 18% 135%, #9fcc67 0 60%, transparent 60.2%),
+    linear-gradient(#68d4ff, #fff4bf);
+}
+.garage-bay::after, .garage-shutter { position: absolute; inset: 0; }
+.garage-shutter {
+  background:
+    linear-gradient(90deg, #286481 5%, #ffb643 5% 7%, transparent 7% 93%, #ffb643 93% 95%, #286481 95%),
+    repeating-linear-gradient(#89bfd0 0 7%, #73abba 7% 7.7%, #bae0e8 7.7% 8.5%);
+  transition: transform .68s ease-in;
+}
+.garage-shutter::after {
+  content: "";
+  position: absolute;
+  bottom: 30%;
+  width: 100%;
+  height: 5%;
+  background: repeating-linear-gradient(123deg, #f8b92d 0 18px, #294a62 18px 36px);
+}
+.garage-bay::after {
+  content: "";
+  top: 70%;
+  background: linear-gradient(#acc5c8, #7397ac);
+}
+.driving .garage-shutter { transform: translateY(-102%); }
+.driving .garage-bay::after { background: linear-gradient(#ffda85, #e69b4a); }
+.customer {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  z-index: 1;
+  padding: 2% 2% 0;
+  cursor: pointer;
+}
+.customer > svg { filter: drop-shadow(0 5px 0 #25465e2b); }
+.garage-tools, .parts-tray {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2vmin, 18px);
+  z-index: 1;
+}
+.garage-tools { padding: 3px 4px max(10px, 2vmin); }
+.parts-tray {
+  flex-direction: column;
+  padding: calc(var(--button) + 13px) 7% 10px;
+  background: #194969;
+  box-shadow: inset 4px 0 #fff4;
+}
+.garage-tools button, .parts-tray button {
+  position: relative;
+  border-radius: 27%;
+  border: 3px solid white;
+  padding: 3px;
+  background: var(--cream);
+  box-shadow: var(--raised);
+}
+.garage-tools button { width: clamp(52px, 12vmin, 96px); aspect-ratio: 1; }
+.garage-tools .missing { border-style: dashed; background: #ecf8ffab; }
+.garage-tools .missing svg { opacity: .53; }
+.parts-tray button { width: 100%; height: min(27%, 140px); min-height: 52px; }
+.garage-tools button[aria-pressed="true"], .parts-tray button[aria-pressed="true"] { background: #ffda3e; box-shadow: inset 0 -4px #f09825, 0 4px #b9792e; }
+.garage-tools .test-drive, .parts-tray .next-customer { background: #69efbd; box-shadow: inset 0 -4px #32c890, 0 4px #33856b; }
+.next-customer svg:first-child { width: 85%; }
+.next-customer svg:last-child { position: absolute; width: 24%; height: 28%; top: 37%; right: 0; transform: rotate(90deg); }
+.garage .workshop-hand { bottom: 1%; right: 8%; width: 38%; }
+.garage .test-drive .workshop-hand { width: 60%; }
+@media (max-aspect-ratio: 4/5) {
+  .garage { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0, 1fr) var(--shelf); }
+  .garage-shutter::after { bottom: 40%; }
+  .garage-bay::after { top: 60%; }
+  .parts-tray { flex-direction: row; padding: 8px; }
+  .parts-tray button { width: 29%; height: 94%; }
+}
+
+.garage-eyes, .brush, .propeller, .garage-wheels, .ears, .garage-hat, .garage-machine, .puddle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.garage-eyes { animation: garage-blink 3.2s infinite; }
+.garage-hat, .ears, .garage-machine { transform-origin: center bottom; }
+.garage .garage-tool .brush { animation: garage-spin 1.5s linear infinite; }
+.garage .propeller { animation: propeller .27s infinite alternate; }
+.garage .ears { animation: ear-flop .6s infinite alternate; }
+.garage.testing:not(.driving) .garage-machine { animation: garage-pop .52s ease-out; }
+.garage.driving .garage-run { animation: test-run 2.6s ease-in-out; }
+.garage.driving .garage-machine { animation: drive-proud .42s 2.6s 2; }
+.driving[data-wheels="Balloon tires"] .garage-body { animation: tire-spring .4s .6s 5; }
+.driving[data-wheels="Tracks"] .garage-wheels rect:nth-child(2) { animation: tracks-crawl .4s .5s linear 5; }
+.driving:not([data-wheels="Tracks"]) .garage-wheels { animation: garage-spin .55s .45s 4 linear; }
+.driving .garage-hat { animation: hat-hop .6s 1.85s; }
+.driving[data-hat="Crown"] .garage-hat { animation: hat-hop .85s 1.7s; }
+.driving[data-tool="Scoop"] .garage-tool { animation: scoop-mud 1.1s 1s; }
+.driving[data-tool="Spinning brush"] .puddle { animation: clean-mud .9s 1.4s forwards; }
+.driving[data-tool="Bubble blower"] .puddle { animation: soap-mud 1s 1.35s forwards; }
+.driving[data-tool="Scoop"] .puddle { animation: lift-mud .75s 1.45s forwards; }
+.garage .spray { animation: spray-part 1s var(--delay) both; }
+.garage .spark { animation: spray-part .7s var(--delay) both; --dx: -55px; --dy: -100px; }
+.driving :is(.spray,.spark) { animation-delay: calc(1.05s + var(--delay)); }
+.garage .thank-you { animation: thanks .6s 2.4s backwards; }
+@keyframes garage-blink { 0%, 74%, 84%, 100% { transform: none; } 79% { transform: scaleY(.1); } }
+@keyframes garage-pop { 30% { transform: translateY(-12px) scale(1.04); } 70% { transform: scale(1.05,.95); } }
+@keyframes test-run { 0%, 20%, 100% { transform: none; } 38% { transform: translateX(-61px); } 73% { transform: translateX(36px); } }
+@keyframes drive-proud { 50% { transform: rotate(-6deg); } }
+@keyframes tire-spring { 50% { transform: translateY(-20px); } }
+@keyframes tracks-crawl { to { stroke-dashoffset: -42; } }
+@keyframes garage-spin { to { transform: rotate(360deg); } }
+@keyframes ear-flop { to { transform: skewX(12deg); } }
+@keyframes propeller { to { transform: scaleX(.1); } }
+@keyframes hat-hop { 50% { transform: translateY(-24px) rotate(15deg); } }
+@keyframes scoop-mud { 30% { transform: translate(-6px,21px); } 72% { transform: translate(0,-29px) rotate(-35deg); } }
+@keyframes spray-part {
+  0%, 100% { opacity: 0; }
+  20%, 66% { opacity: 1; }
+  to { transform: translate(var(--dx),var(--dy)); }
+}
+@keyframes clean-mud { to { transform: scale(.13); opacity: .3; } }
+@keyframes soap-mud { to { fill: #88eaff; stroke: #5da6c6; } }
+@keyframes lift-mud { to { transform: translateX(90px) scale(.4,1.8); } }
+@keyframes thanks { from { opacity: 0; transform: translate(116px,100px) scale(.4); } }
+@media (prefers-reduced-motion: reduce) {
+  .garage .spray, .garage .spark { display: none; }
+  .driving[data-tool="Spinning brush"] .puddle { opacity: .3; }
+  .driving[data-tool="Scoop"] .puddle { transform: translateX(90px) scale(.4,1.8); }
+  .driving[data-tool="Bubble blower"] .puddle { fill: #88eaff; stroke: #5da6c6; }
+}

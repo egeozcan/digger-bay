@@ -48,3 +48,48 @@
   font: 900 34px/1 Nunito, sans-serif;
 }
 .workshop button:focus-visible { outline-offset: -2px; }
+.workshop-launch > svg:first-child { position: absolute; width: 73%; height: 73%; left: 1%; top: -1%; }
+.workshop-launch > svg:nth-child(2) { position: absolute; width: 96%; height: 61%; bottom: 1%; right: -5%; }
+.workshop-launch.inviting:not(.visited) > svg:nth-child(2) { animation: truck-peek .6s 1.6s 2; }
+@keyframes truck-peek { 50% { transform: translateX(4px) rotate(-8deg); } }
+.workshop-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.workshop-row svg { width: 80%; height: 86%; }
+.workshop-back {
+  position: absolute;
+  top: max(6px, env(safe-area-inset-top));
+  left: max(6px, env(safe-area-inset-left));
+  z-index: 4;
+}
+.workshop:has(.clubhouse) .workshop-back { top: auto; bottom: max(6px, env(safe-area-inset-bottom)); }
+.workshop-picker {
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: min(4vw, 44px);
+  padding: calc(var(--button) + 10px) 4% 5%;
+  background: radial-gradient(ellipse at 38% 182%, #85c365 0 54%, transparent 54.3%),
+    radial-gradient(ellipse at 81% 171%, #b4e975 0 54%, transparent 54.3%);
+}
+.workshop-picker button {
+  container-type: size;
+  position: relative;
+  width: min(43%, 43dvh, 385px);
+  height: min(100%, 51dvh, 446px);
+  border: clamp(5px, .9vmin, 10px) solid #fff;
+  border-radius: clamp(24px, 6vmin, 62px);
+  background: linear-gradient(#7dd9f6, #fff4bd);
+  box-shadow: inset 0 -7px #f4b65b, 0 7px #3a749866, 0 13px 28px #286e6766;
+}
+.workshop-picker button:nth-child(2) { background: linear-gradient(#ffc75c, #fff4bd); }
+.house-preview, .garage-preview { position: absolute; inset: 5% 7% 7%; display: grid; justify-items: center; align-content: center; }
+.house-preview { margin: auto; width: min(86cqw, 50cqh); }
+.house-preview svg { height: auto; margin: -1px; }
+.garage-preview > svg { height: auto; }
+.garage-preview span { width: 92%; display: flex; }
+.garage-preview span svg { width: 33%; height: auto; }
+@media (max-aspect-ratio: 4/5) {
+  .workshop-picker { flex-direction: column; }
+  .workshop-picker button { width: min(62%, 32dvh); height: 46%; }
+  .workshop:has(.clubhouse) .workshop-back { bottom: calc(clamp(88px, 24vmin, 200px) + 10px + env(safe-area-inset-bottom)); }
+}
