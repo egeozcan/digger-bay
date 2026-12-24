@@ -4,6 +4,7 @@ import {
 } from './outings.js'
 import { createWorldInteractions } from './interactions.js'
 import { createSitePuzzles } from './site-puzzles.js'
+import { createRollerPrints } from './roller-prints.js'
 import { createBeachBall, rollBeachBall } from './beach-ball.js'
 import { bladeSteps, createSandboxSand, insideSand, pitFloor } from './sandbox-sand.js'
 import { box, cargoBody, circleContact, clearBucket, contact, pitBody, siteBodies, vehicleBodies } from './collisions.js'
@@ -146,7 +147,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
   let levelId, level, span
   const holes = []
   let bucketVolume = 0, truckVolume = 0, soilTime = 0
-  let free, sand, ball, parkingSpots, lastFreeAction, lastCanEmpty
+  let free, sand, ball, prints, parkingSpots, lastFreeAction, lastCanEmpty
   const outingVisits = new Map()
   const puzzleFor = createSitePuzzles()
   let outing, lastOuting, fixed, interactions
@@ -298,6 +299,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
     soilTime = 0
     free = id === 'free'
     sand = free || id === 'sandpit' || id === 'pond' || id === 'firehouse' ? createSandboxSand({ stockpiles: free }) : null
+    prints = free ? createRollerPrints((x, z) => Math.abs(groundHeight(x, z)) < 0.015, events.firstCrossing) : null
     ball = free ? createBeachBall() : null
     resultFocus = null
     trip = work = null
@@ -508,6 +510,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
       active,
       outing,
       beaconOn: fleet[active].beaconOn,
+      printing: Boolean(prints?.enabled(active)),
       stage,
       cycles,
       paused,
@@ -683,8 +686,17 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
     vehicle.beaconOn = !vehicle.beaconOn
     notify()
   }
+  function canPrint() {
+    return free && !walker && !outing && !work && !trip?.job && !surprises?.holding
+  }
+  function toggleRoller() {
+    if (paused || !canPrint()) return
+    prints.toggle(fleet[active])
+    notify()
+  }
   function honk() {
     if (paused) return
+    if (canPrint()) prints.honk()
     interactions?.triggerHorn(walker ?? fleet[active], fleet)
     surprises?.honk(walker ?? fleet[active])
   }
@@ -1069,6 +1081,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
     walker = null
     stick = { x: 0, z: 0 }
     makeWayTrips = blockedTrips = 0
+    prints?.lift()
     parkAll(vehicles)
     fleet.excavator.bucketLift = 0
     interactions?.resetProps({ keepToys: true })
@@ -1393,6 +1406,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
     while (soilTime + 1e-10 >= 1 / 60) {
       soilTime -= 1 / 60
       update(1 / 60)
+      prints?.tick(1 / 60, canPrint() ? fleet[active] : null)
     }
   }
 
@@ -1530,6 +1544,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
           bucketVolume += sand.dig(work.target, yaw, scoopDepth, work.soilStep / steps, step / steps)
           v.loaded = bucketVolume > 0
           work.soilStep = step
+          prints?.clearHole(work.target)
           events.sand?.(sand, work.target)
         }
       } else if (sand && work.job.action === 'grade') {
@@ -1538,6 +1553,7 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
         if (step > work.soilStep) {
           ;(firehouse() ? sand.spread : sand.grade)(work.target, work.pose.yaw, work.soilStep, step, work.bladeHeight)
           work.soilStep = step
+          prints?.clearHole(work.target)
           events.sand?.(sand, work.target)
         }
       }
@@ -1771,6 +1787,8 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
       return sand?.grains
     },
     get spanHalfWidth() { return span?.halfWidth },
+    toggleRoller,
+    get prints() { return prints },
     get ball() {
       return ball
     },

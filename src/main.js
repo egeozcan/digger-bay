@@ -12,6 +12,7 @@ import { outingPose, outingView } from './outing-motion.js'
 import { bagInterval, dropDuration, goalLine, kickContact, outings, strikeContact, timedOuting } from './outings.js'
 import { doorFocus, pad } from './crew-site.js'
 import { createGame, sites, vehicles } from './game.js'
+import { createPrintPictures } from './roller-art.js'
 import { createSurprisePictures } from './surprise-pictures.js'
 import { contactShadow, createMarker, createParticles, createPlayTrail, createTrackMarks, lightScene } from './presentation.js'
 
@@ -58,12 +59,14 @@ export function start(initialLevel, sound, menu) {
   const trail = createPlayTrail(scene)
   const mark = createMarker(scene)
   const tracks = createTrackMarks(scene)
+  let printPictures
   const keys = new Set()
   const joy = new THREE.Vector2()
   let hud
   let pointer = null
   let windowFocused = true
   let gamePaused = false
+  let inWorkshop = false
   let puzzleOpen = false
   let pendingTerrain
   let pictures
@@ -71,12 +74,12 @@ export function start(initialLevel, sound, menu) {
   try { memory.constellation = localStorage.getItem('digger-bay-constellation') === 'yes' } catch { /* Optional storage. */ }
   let lastTime, lastShadow = -Infinity
   function syncSound() {
-    sound.setPaused(gamePaused || document.hidden || !windowFocused)
+    sound.setPaused(gamePaused || inWorkshop || document.hidden || !windowFocused)
   }
   function syncPlayback() {
     lastTime = undefined
     quality.reset()
-    renderer.setAnimationLoop(gamePaused || document.hidden ? null : frame)
+    renderer.setAnimationLoop(gamePaused || inWorkshop || document.hidden ? null : frame)
     syncSound()
   }
   const game = createGame(
@@ -90,6 +93,7 @@ export function start(initialLevel, sound, menu) {
         keys.clear()
         joy.set(0, 0)
         hud?.release()
+        hud?.resetWorkshop()
         sound.drive(0)
         sound.tool(undefined, 0)
         tracks.reset()
@@ -149,6 +153,7 @@ export function start(initialLevel, sound, menu) {
           for (const sign of [-1, 1]) particles.celebrate({ ...focus, x: focus.x + sign * 2.2 }, 55)
         }
       },
+      firstCrossing: () => hud.hintHorn(),
       hop(boarded) {
         chase.recenter()
         clearInput()
@@ -276,6 +281,11 @@ export function start(initialLevel, sound, menu) {
   }
   hud = createHUD({
     onAction: work,
+    onWorkshop(open) {
+      clearInput()
+      inWorkshop = open
+      syncPlayback()
+    },
     onAnswer(puzzle, choice) {
       sound.wake()
       const matched = game.answerPuzzle(puzzle, choice)
@@ -317,6 +327,7 @@ export function start(initialLevel, sound, menu) {
       game.honk()
     },
     onBeacon: game.toggleBeacon,
+    onRoller: game.toggleRoller,
     onNight() {
       sound.wake()
       if (gamePaused) game.setPaused(false)
@@ -407,9 +418,10 @@ export function start(initialLevel, sound, menu) {
     const w = game.walker
     const v = w ?? game.fleet[game.active]
     const view = outingView(game.outing, v, camera.aspect)
-    const height = w ? world.groundHeight(w.x, w.z) : rigs[game.active].root.position.y
-    chase.update(v, dt, height, game.fleet,
-      view || game.resultFocus, pointer?.dragging, marker)
+    const ground = w ? world.groundHeight(w.x, w.z) : rigs[game.active].root.position.y
+    const painting = height <= 400 && !w && !game.outing && !game.work && game.prints?.enabled(v.type)
+    chase.update(v, dt, ground, game.fleet,
+      view || game.resultFocus, pointer?.dragging, marker, painting)
   }
   moveCamera(0, game.marker())
 
@@ -433,7 +445,7 @@ export function start(initialLevel, sound, menu) {
   }
   const driving = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD'])
   window.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.install-help[open]')) return
+    if (inWorkshop || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.install-help[open]')) return
     if (e.code === 'Escape' || e.code === 'KeyP') {
       e.preventDefault()
       if (!e.repeat) pause()
@@ -468,6 +480,7 @@ export function start(initialLevel, sound, menu) {
     } else if (/^Digit[1-5]$/.test(e.code) && !e.repeat) select(vehicles[Number(e.code[5]) - 1])
   })
   window.addEventListener('keyup', (e) => {
+    if (inWorkshop) return
     if (!gamePaused && puzzleOpen && (e.code === 'Space' || e.key === ' ')) e.preventDefault()
     if (driving.has(e.code)) {
       keys.delete(e.code)
@@ -708,6 +721,8 @@ export function start(initialLevel, sound, menu) {
         baseY: (work?.target.y ?? 0) - (levelId === 'free' || levelId === 'firehouse' ? rig.root.position.y : 0),
       })
     }
+    if (game.prints?.marks.length && !printPictures) printPictures = createPrintPictures(scene)
+    printPictures?.(game.outing ? null : game.prints, camera)
     const crew = game.crew()
     world.setCrew(crew)
     crewCues(crew)

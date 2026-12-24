@@ -2,6 +2,8 @@ import { icons, icon, levelNames } from './icons.js'
 import { explorerIcon } from './explorer-icons.js'
 import { createOutingHUD, outingPicker } from './outing-hud.js'
 import { createPuzzleHUD } from './puzzle-hud.js'
+import { createRollerHUD } from './roller-hud.js'
+import { createWorkshop } from './workshop.js'
 import { dinoCard } from './dino-card.js'
 const machines = [
   { id: 'excavator', name: 'Digger', label: 'Excavator' },
@@ -80,7 +82,7 @@ const glove = `<svg viewBox="0 0 52 56" fill="none" stroke="#294248" stroke-widt
 
 const portrait = (type) => new URL(`./portraits/${type}.webp`, import.meta.url).href
 const stepLabel = (index, total) => `Step ${Math.min(index + 1, total)} of ${total}`
-export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld, onOuting, onEndOuting, onWinch, onVisitAttraction, onNight, onVisitSurprise }) {
+export function createHUD({ onAction, onWorkshop, onRoller, onAnswer, onWalk, onSelect, menu, onHorn, onBeacon, onPause, onMove, onLevel, onResetVehicles, onResetWorld, onOuting, onEndOuting, onWinch, onVisitAttraction, onNight, onVisitSurprise }) {
   const root = document.createElement('div')
   root.className = 'game-ui'
   root.innerHTML = `
@@ -228,6 +230,8 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
     onVisitAttraction?.(item)
   })
 
+  const roller = createRollerHUD(root, onRoller, machineButtons)
+  const workshop = createWorkshop(root, glove, onWorkshop, () => setExplorerOpen(false))
   const surpriseList = find('surprise-list')
   let shownTiles = ''
   function renderSurprises(tiles) {
@@ -430,6 +434,8 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
     if (!target || paused || outing || drivingNow || state.look || state.surprise?.hush) hand.remove()
     else if (hand.parentNode !== target) target.append(hand)
 
+    roller.setState(state)
+    workshop.setState(state, Boolean(target))
     preview.hidden = !state.preview || Boolean(outing)
     if (!preview.hidden && (!old.preview || action !== old.action || levelId !== old.levelId)) {
       const film = levelId === 'road' ? 'pave' : action
@@ -545,5 +551,5 @@ export function createHUD({ onAction, onAnswer, onWalk, onSelect, menu, onHorn, 
     arrow.hidden = false
     arrow.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${angle}rad)`
   }
-  return { setState, release, celebrate, blink, showDiscovery, pointArrow, updateOuting: sideTrip.update }
+  return { setState, resetWorkshop: workshop.reset, hintHorn: roller.hint, release, celebrate, blink, showDiscovery, pointArrow, updateOuting: sideTrip.update }
 }

@@ -1,0 +1,115 @@
+// With Vite running, use PW=/path/to/playwright-core node scripts/free-play.mjs [url].
+// Drive through the real HUD, using the development clock to speed up yard work.
+import assert from 'node:assert/strict'
+const { chromium } = await import(process.env.PW ? process.env.PW + '/index.mjs' : 'playwright-core')
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME || undefined,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+})
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 240 }, hasTouch: true })
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+  page.setDefaultTimeout(90000)
+  const tap = selector => page.locator(selector).tap()
+  const skip = seconds => page.evaluate(s => window.yard.skip(s), seconds)
+  const snapshot = () => page.evaluate(() => {
+    const { game } = window.yard
+    const { x, z, loaded, beaconOn } = game.fleet[game.active]
+    return { x, z, loaded, beaconOn, active: game.active, marks: game.prints.marks.length,
+      clock: game.prints.clock, dino: game.surprises.features.dino.view.clock }
+  })
+  async function checkTargets(selector, size) {
+    const rects = await page.locator(selector).evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()))
+    assert.ok(rects.length)
+    const { width, height } = page.viewportSize()
+    for (const rect of rects) {
+      assert.ok(rect.width >= size && rect.height >= size, selector + ' too small')
+      assert.ok(rect.left >= 0 && rect.top >= 0 && rect.right <= width && rect.bottom <= height, selector + ' clipped')
+    }
+  }
+
+  await page.goto(process.argv[2] ?? 'http://localhost:5173/', { waitUntil: 'networkidle' })
+  await tap('[data-level="free"]')
+  await page.waitForFunction(() => window.yard)
+  await skip(3)
+  await tap('.roller-toggle')
+  await skip(.2)
+  assert.equal((await snapshot()).marks, 2)
+  await tap('.work-button')
+  assert.ok(await page.locator('.workshop-launch').isDisabled())
+  await skip(4)
+  assert.ok((await snapshot()).loaded)
+  await page.keyboard.down('ArrowDown')
+  await skip(1.2)
+  await page.keyboard.up('ArrowDown')
+  await skip(1)
+  await tap('.workshop-launch')
+  console.log('Opened the workshop with a full bucket')
+  const parked = await snapshot()
+  assert.ok(parked.marks > 2)
+  assert.ok(parked.loaded)
+  assert.equal(parked.beaconOn, false)
+  assert.ok(await page.evaluate(() => window.yard.scene.getObjectByName('Roller prints').count > 2))
+  await tap('.workshop-picker [data-shop="club"]')
+  for (const key of ['2', 'e', 'b', 'ArrowUp', 'p']) await page.keyboard.press(key)
+  await checkTargets('.club-shelf button', 52)
+  for (const i of [1, 2, 3, 1, 2]) await tap('.club-shelf button:nth-child(' + i + ')')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await checkTargets('.club-stack button', 44)
+  for (const [width, height] of [[320, 240], [360, 360], [390, 390], [480, 530], [390, 240]]) {
+    await page.setViewportSize({ width, height })
+    const roof = await page.locator('.club-stack button:last-child').boundingBox()
+    const ball = await page.locator('.wreck').boundingBox()
+    assert.ok(ball.x + ball.width <= roof.x || ball.y >= roof.y + roof.height, 'wrecking button covers roof')
+  }
+  await tap('.club-stack button:first-child')
+  await tap('.wreck')
+  assert.equal(await page.locator('.club-stack button').count(), 0)
+  assert.ok(await page.locator('.demolition').isHidden())
+  await tap('.undo')
+  assert.equal(await page.locator('.club-stack').getAttribute('data-roof'), 'Rocket')
+  await page.evaluate(() => window.yard.hud.hintHorn())
+  assert.ok(await page.locator('.horn-button.print-hint').count())
+  await tap('.workshop-back')
+  await tap('.workshop-picker [data-shop="garage"]')
+  await checkTargets('.fit-part', 52)
+  await page.keyboard.press('Space')
+  await tap('.fit-part:nth-child(2)')
+  await tap('.fit-part:nth-child(3)')
+  await checkTargets('.garage-tools button', 52)
+  await tap('.test-drive')
+  assert.equal(await page.locator('.garage').getAttribute('data-wheels'), 'Balloon tires')
+  await tap('.drive-again')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await tap('[data-slot="tool"]')
+  await checkTargets('.fit-part', 52)
+  await tap('.fit-part:nth-child(1)')
+  await tap('.test-drive')
+  await tap('.next-customer')
+  assert.match(await page.locator('.customer').getAttribute('aria-label'), /Cement mixer/)
+  await page.locator('.horn-button.print-hint').waitFor({ state: 'detached', timeout: 5000 })
+  assert.deepEqual(await snapshot(), parked)
+  console.log('Checked both workshops and changed orientation')
+  await page.keyboard.press('Escape')
+  await page.locator('.workshop').waitFor({ state: 'hidden' })
+  assert.equal(await page.locator('.game-menu').isVisible(), false)
+  await tap('.pause-toggle')
+  await tap('.reset-vehicles')
+  await tap('.discovery-counter')
+  await tap('.workshop-row [data-shop="club"]')
+  assert.equal(await page.locator('.club-stack').getAttribute('data-roof'), 'Rocket')
+  assert.equal((await snapshot()).marks, parked.marks)
+  await tap('.workshop-close')
+  await tap('.pause-toggle')
+  await tap('.dialog-reset')
+  await tap('.workshop-launch')
+  await tap('.workshop-picker [data-shop="club"]')
+  assert.equal(await page.locator('.club-stack button').count(), 0)
+  assert.equal((await snapshot()).marks, 0)
+  assert.deepEqual(errors, [])
+  console.log('Free Play drawing, both workshops, keyboard isolation and resets passed')
+} finally {
+  await browser.close()
+}
