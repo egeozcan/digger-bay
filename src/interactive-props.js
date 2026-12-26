@@ -21,6 +21,12 @@ const plank = timber('#c69566')
 const steel = metal('#6e8185')
 const xyloColors = ['#e6684f', '#f29a49', '#f4c84d', '#68b578', '#4fa4a8', '#5683b5', '#916aa6']
 
+export function flipSignArrow(words) {
+  if (words.startsWith('← ')) return words.slice(2) + ' →'
+  if (words.endsWith(' →')) return '← ' + words.slice(0, -2)
+  return words
+}
+
 export function createInteractiveProps(levelId, interactions) {
   const root = new THREE.Group()
   root.name = 'Interactive props'
@@ -67,18 +73,7 @@ export function createInteractiveProps(levelId, interactions) {
   }
 
   // Painted directional trail signposts guiding players toward the expanded attractions
-  function trailSign(words, x, z, yaw, tint) {
-    addProp(words + ' signpost', x, z, ({ box, block, tube }) => {
-      box(wood, 0, 0.864, 0, 0.175, 1.728, 0.175)
-      block(mineral('#938f80'), 0, 0.105, 0, 0.47, 0.21, 0.455, 0.045)
-      for (const y of [0.254, 1.55]) box(steel, 0, y, 0, 0.221, 0.129, 0.221)
-      block(timber('#8f5e3b'), 0, 2.08, 0, 2.8, 0.92, 0.165, 0.074)
-      box(plank, 0, 2.526, 0, 2.786, 0.071, 0.218)
-      for (const sx of [-1, 1]) for (const y of [1.777, 2.388]) {
-        tube(metal('#beb39a'), sx * 1.221, y, 0, 0.026, 0.026, 0.202, Math.PI / 2, 0, 0, 6)
-      }
-    }, yaw)
-    if (typeof document === 'undefined') return
+  function signFaceMaterial(label, tint) {
     const canvas = document.createElement('canvas')
     canvas.width = 512
     canvas.height = 160
@@ -99,8 +94,8 @@ export function createInteractiveProps(levelId, interactions) {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = '900 55px "Nunito Variable", system-ui, sans-serif'
-    const left = words.startsWith('←'), direction = left ? -1 : 1
-    const text = words.replace(/[←→]/, '').trim()
+    const left = label.startsWith('←'), direction = left ? -1 : 1
+    const text = label.replace(/[←→]/, '').trim()
     const center = 256 - direction * 34
     ctx.fillStyle = '#1f343f80'
     ctx.fillText(text, center, 87, 377)
@@ -114,12 +109,32 @@ export function createInteractiveProps(levelId, interactions) {
     map.colorSpace = THREE.SRGBColorSpace
     const mat = unlit(new THREE.MeshBasicMaterial({ map }))
     disposables.push(map, mat)
-    const front = new THREE.PlaneGeometry(2.58, 0.78).translate(0, 0, 0.088)
-    const geo = mergeParts([front, front.clone().rotateY(Math.PI)])
-    const faces = new THREE.Mesh(geo, mat)
-    faces.position.set(x, 2.08, z)
-    faces.rotation.y = yaw
-    root.add(faces)
+    return mat
+  }
+
+  function trailSign(words, x, z, yaw, tint) {
+    addProp(words + ' signpost', x, z, ({ box, block, tube }) => {
+      box(wood, 0, 0.864, 0, 0.175, 1.728, 0.175)
+      block(mineral('#938f80'), 0, 0.105, 0, 0.47, 0.21, 0.455, 0.045)
+      for (const y of [0.254, 1.55]) box(steel, 0, y, 0, 0.221, 0.129, 0.221)
+      block(timber('#8f5e3b'), 0, 2.08, 0, 2.8, 0.92, 0.165, 0.074)
+      box(plank, 0, 2.526, 0, 2.786, 0.071, 0.218)
+      for (const sx of [-1, 1]) for (const y of [1.777, 2.388]) {
+        tube(metal('#beb39a'), sx * 1.221, y, 0, 0.026, 0.026, 0.202, Math.PI / 2, 0, 0, 6)
+      }
+    }, yaw)
+    if (typeof document === 'undefined') return
+    const geo = new THREE.PlaneGeometry(2.58, 0.78)
+    disposables.push(geo)
+    const frontMat = signFaceMaterial(words, tint)
+    const flipped = flipSignArrow(words)
+    const backMat = flipped === words ? frontMat : signFaceMaterial(flipped, tint)
+    for (const faceDir of [-1, 1]) {
+      const plane = new THREE.Mesh(geo, faceDir > 0 ? frontMat : backMat)
+      plane.position.set(x + faceDir * 0.088 * Math.sin(yaw), 2.08, z + faceDir * 0.088 * Math.cos(yaw))
+      plane.rotation.y = faceDir > 0 ? yaw : yaw + Math.PI
+      root.add(plane)
+    }
   }
   const signpostsByWorld = {
     free: [
@@ -131,15 +146,15 @@ export function createInteractiveProps(levelId, interactions) {
       ['← BEACH RAMP', 5.6, -13.6, 0.25, '#367c78'],
     ],
     pond: [
-      ['PUDDLES & FROGS →', 15.2, 7.6, -Math.PI / 2, '#4d7c58'],
-      ['MEADOW TRAIL →', 4.8, -14.8, 0.25, '#6e7e4f'],
+      ['← PUDDLES & FROGS', 15.2, 7.6, -Math.PI / 2, '#4d7c58'],
+      ['← MEADOW TRAIL', 4.8, -14.8, 0.25, '#6e7e4f'],
     ],
     road: [
       ['FOUNTAIN PLAZA →', -8.8, -20.2, 0.22, '#386d79'],
       ['WASH & SCALE →', 23.4, -15.8, -0.35, '#c26b4a'],
     ],
     depot: [
-      ['← CARGO SCALE & WASH', -16.8, 5.2, Math.PI / 2, '#366c8b'],
+      ['CARGO SCALE & WASH →', -16.8, 5.2, Math.PI / 2, '#366c8b'],
       ['SLALOM TAXIWAY →', -6.8, -16.2, 0.25, '#9c6c42'],
     ],
     bridge: [

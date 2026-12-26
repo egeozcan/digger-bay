@@ -8,6 +8,7 @@ import { hitGround, vehicleGroundPose } from './worksite-geometry.js'
 import { preparePropTextures } from './prop-material.js'
 import { createWorld } from './world.js'
 import { createHUD } from './hud.js'
+import { spaceFocusSelector } from './outing-hud.js'
 import { createRenderQuality, createYardRenderer } from './render.js'
 import { outingPose, outingView } from './outing-motion.js'
 import { bagInterval, dropDuration, goalLine, kickContact, outings, strikeContact, timedOuting } from './outings.js'
@@ -466,9 +467,9 @@ export async function start(initialLevel, sound, menu) {
       keys.add(e.code)
       readInput()
     } else if (e.code === 'Space') {
-      // Returning from pause or choosing a vehicle leaves focus on that
-      // control. Space must still operate the next pictured action.
-      if (e.target.matches?.('button:focus-visible:not(.pause-toggle, .machine-tile, .work-button)')) return
+      // Returning from pause or an outing, or choosing a vehicle, leaves focus
+      // on that control. Space must still operate the next pictured action.
+      if (e.target.matches?.(spaceFocusSelector)) return
       e.preventDefault()
       if (!e.repeat) work()
     } else if (e.code === 'KeyH' && !e.repeat) {

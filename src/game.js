@@ -12,7 +12,7 @@ import * as crew from './crew-site.js'
 import { alignedWithDeck, angleTo as delta, clearSweep, drive, obstruction, travelRadius } from './driving.js'
 import { createRoutePlanner } from './navigation.js'
 import { createSurprises } from './surprises.js'
-import { createWalker, dismountSpot, nearestMachine, stepWalker, walkerRadius } from './walking.js'
+import { createWalker, dismountSpot, nearestMachine, planWalkPath, stepWalker, walkerRadius } from './walking.js'
 import {
   bearingHeight, craneReachOffset, crossingHeight, deckHalfWidth, onRoadSection,
   pavementHeight, rampRun, sandboxHeight, spanHalfLength, vehicleGroundPose,
@@ -605,9 +605,11 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
   function walkTo(target) {
     if (!walker || paused) return false
     noticed('drive')
+    const boardMachine = target.type ? fleet[target.type] : null
+    const path = planWalkPath(walkerSite(), walker, target, boardMachine)
     walker.target = target.type
-      ? { x: target.x, z: target.z, board: target.type }
-      : { x: target.x, z: target.z }
+      ? { x: target.x, z: target.z, board: target.type, path }
+      : { x: target.x, z: target.z, path }
     walker.stall = 0
     return true
   }
@@ -728,8 +730,8 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
     fleet[active].yaw = pose.yaw
     fleet[active].speed = 0
     const depth = holes.find((h) => dist(h, target) < 0.5)?.depth || 0
-    const retreat =
-      (job.retreat || job === place) && straight(pose, localPoint(pose, 0, -1.35), active) ? 1.35 : 0
+    const retreat = pose.retreat ??
+      ((job.retreat || job === place) && straight(pose, localPoint(pose, 0, -1.35), active) ? 1.35 : 0)
     const digDepth = sand ? sand.heightAt(pose.x, pose.z) - sand.heightAt(target.x, target.z) : depth * scoopDepth
     work = { ...tool, job, age: 0, progress: 0, pose, target, retreat, contact: false, digDepth, soilStep: 0 }
     work.puzzle = puzzleFor(levelId, stage)
@@ -790,13 +792,21 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
         })
         options.sort((a, b) => b.pullAway - a.pullAway)
         break
-      case 'grade':
+      case 'grade': {
         target = levelId === 'road' ? sites.road[stage] : firehouse() ? crew.jobTarget('grade') : sites.sandpit
+        const retreats = levelId === 'sandpit' ? [1.85, 1.35, 0.9] : [1.35, 0.9]
         options = poses(target, 0, 3.75, levelId === 'road' ? 0 : firehouse() ? crew.baseYaw.grade : v.yaw, active).filter((p) => {
           const end = localPoint(p, 0, 2.55)
           return straight(p, end, active)
         })
+        if (job.retreat) {
+          options.forEach((p) => {
+            p.retreat = retreats.find((d) => straight(p, localPoint(p, 0, -d), active)) || 0
+          })
+          options.sort((a, b) => b.retreat - a.retreat)
+        }
         break
+      }
     }
     // Fire Station offers only the headings that keep later jobs and the
     // finish view clear, unless none of them can be reached right now.
@@ -1503,8 +1513,8 @@ export function createGame(events, initialLevelId = 'sandpit', { surprises: aliv
       v.speed = 0
       if (surprises?.focus && (stick.x || stick.z)) noticed('steer')
       stepWalker(walkerSite(), walker, stick, dt)
+      if (walker.target?.board && nearestMachine(walker, [fleet[walker.target.board]])) return hopOn(walker.target.board)
       const near = boardable()
-      if (walker.target?.board && near?.type === walker.target.board) return hopOn(near.type)
       if (near?.type !== lastBoard) {
         lastBoard = near?.type
         notify()

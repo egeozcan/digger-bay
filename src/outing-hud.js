@@ -30,6 +30,8 @@ const mapDetails = {
   free: '<path d="M-7.8-32H7.8v21H-7.8ZM20-12h32v20H20ZM-52-13h32v21h-32Z" fill="#caa77f"/><path d="M-7-31H7v12H-7ZM-7-24H7" fill="none" stroke="#fff1d2" stroke-width=".5"/><path d="M-3.5-30h7" stroke="#457d74" stroke-width="1"/>',
 }
 
+export const spaceFocusSelector = 'button:focus-visible:not(.pause-toggle, .outing-launch, .workshop-launch, .machine-tile, .work-button)'
+
 export function outingPicker() {
   return Object.entries(outings).map(([id, site]) =>
     `<button type="button" data-play="${id}" title="${site.name}" aria-label="Play ${site.name}" style="--tint:${site.color}">${picture(site.icon)}</button>`,

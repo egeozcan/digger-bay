@@ -134,3 +134,44 @@ test('on foot the walker plays the xylophone, knocks cones and opens gates', () 
     assert.ok(gate.open > 0.8, 'the boom gate lifts for a person too')
   }
 })
+
+test('tapping a machine on the far side of a parked machine walks around it and climbs in', () => {
+  for (const id of ['sandpit', 'pond', 'road', 'depot', 'bridge', 'firehouse', 'free']) {
+    const game = createGame({}, id)
+    for (const type of ['excavator', 'truck', 'dozer', 'forklift', 'crane']) {
+      game.select(type)
+      assert.ok(game.hopOff(), `${id} ${type} should allow hopping off`)
+      const other = type === 'excavator' ? 'truck' : 'excavator'
+      assert.ok(game.hopOn(other), `${id} should start walking from ${type} to ${other}`)
+      for (let i = 0; i < 60 * 18 && game.walker; i++) game.tick(1 / 60)
+      assert.equal(game.walker, null, `${id}: walker should walk around obstacles from ${type} to board ${other}`)
+      assert.equal(game.active, other)
+    }
+  }
+})
+
+test('walking to a tapped machine boards it even when another machine is parked closer', () => {
+  const game = createGame({}, 'free')
+  Object.assign(game.fleet.truck, { x: 20, z: 20, yaw: 0 })
+  Object.assign(game.fleet.dozer, { x: 24.5, z: 20, yaw: 0 })
+  game.select('truck')
+  game.hopOff()
+  // Stand between truck and dozer, slightly closer to truck, within boardReach of both
+  Object.assign(game.walker, { x: 22.15, z: 20, yaw: Math.PI / 2 })
+  assert.equal(nearestMachine(game.walker, Object.values(game.fleet))?.type, 'truck')
+  assert.ok(nearestMachine(game.walker, [game.fleet.dozer]), 'also within boardReach of dozer')
+  game.walkTo(game.fleet.dozer)
+  run(game, 1)
+  assert.equal(game.walker, null, 'should climb into the tapped dozer despite truck being closer')
+  assert.equal(game.active, 'dozer')
+})
+
+test('walking to a tapped ground spot clears the target once arrived', () => {
+  const game = createGame({}, 'free')
+  game.hopOff()
+  const dest = { x: game.walker.x + 2.5, z: game.walker.z }
+  assert.ok(game.walkTo(dest))
+  run(game, 3)
+  assert.equal(game.walker.target, null)
+  assert.ok(Math.hypot(game.walker.x - dest.x, game.walker.z - dest.z) < 0.15)
+})

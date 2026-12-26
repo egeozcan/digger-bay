@@ -691,3 +691,18 @@ test('stalled players see the current task again, and pausing freezes its remind
   assert.equal(game.getState().stage, 0)
   assert.equal(game.fleet.forklift.loaded, false)
 })
+
+test('finishing the sandpit retreats the bulldozer clear of the timber sandbox frame', () => {
+  const game = createGame({}, 'sandpit')
+  for (let step = 0; step < 4; step++) finishStep(game)
+  assert.equal(game.getState().complete, true)
+  const dozer = game.fleet.dozer
+  const c = Math.cos(dozer.yaw), s = Math.sin(dozer.yaw)
+  // Check both front corners and center of the bulldozer blade against the 4.52 x 3.0 m sandbox frame
+  for (const [lx, lz] of [[-1.58, 2.68], [0, 2.68], [1.58, 2.68]]) {
+    const wx = dozer.x + c * lx + s * lz
+    const wz = dozer.z - s * lx + c * lz
+    const insideSandbox = Math.abs(wx - sites.sandpit.x) < 2.32 && Math.abs(wz - sites.sandpit.z) < 1.58
+    assert.equal(insideSandbox, false, `dozer blade point (${wx.toFixed(2)}, ${wz.toFixed(2)}) should clear timber sandbox`)
+  }
+})
