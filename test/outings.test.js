@@ -5,6 +5,7 @@ import { createVehicle } from '../src/vehicles.js'
 import { ballRadius } from '../src/beach-ball.js'
 import { outingPose } from '../src/outing-motion.js'
 import { createGame, vehicles } from '../src/game.js'
+import { spaceFocusSelector } from '../src/outing-hud.js'
 import { bellPad, kickContact, outings, strikeContact } from '../src/outings.js'
 
 function driveTo(game, check, seconds = 28) {
@@ -227,4 +228,13 @@ test('turbo keeps the route, manual steering takes over and the action button ca
   game.action()
   assert.equal(run.guided, true)
   driveTo(game, () => run.done)
+})
+
+test('leaving an outing still allows Space to operate the main worksite action', () => {
+  // Returning from pause, outings, or workshop programmatically focuses the launcher button.
+  assert.match(spaceFocusSelector, /\.outing-launch\b/)
+  assert.match(spaceFocusSelector, /\.workshop-launch\b/)
+  assert.match(spaceFocusSelector, /\.pause-toggle\b/)
+  assert.match(spaceFocusSelector, /\.machine-tile\b/)
+  assert.match(spaceFocusSelector, /\.work-button\b/)
 })

@@ -6,6 +6,7 @@ import { createWorld } from '../src/world.js'
 import { inDistrict } from '../src/outings.js'
 import { vehicleWeights, worldConfigs } from '../src/interactions.js'
 import { explorerIcon } from '../src/explorer-icons.js'
+import { flipSignArrow } from '../src/interactive-props.js'
 import { icons } from '../src/icons.js'
 
 test('every attraction has a recognisable picture in the explorer', () => {
@@ -273,4 +274,62 @@ test('free play supports digging across the expanded sandbox and rolling the bea
   Object.assign(game.ball, { x: 24, z: 28, vx: 6, vz: 6 })
   for (let i = 0; i < 30; i++) game.tick(1 / 60)
   assert.ok(game.ball.x > 25 && game.ball.z > 29, 'beach ball should roll freely across expanded Free Play yard')
+})
+
+test('directional trail signposts point toward their attractions from the worksite', () => {
+  const targets = {
+    free: {
+      'WASH & SCALE': { x: 23, z: -2.8 },
+      'BOWLING & RAMP': { x: -26, z: -4.5 },
+    },
+    sandpit: {
+      'CAROUSEL & PIER': { x: 28.5, z: -5.5 },
+      'BEACH RAMP': { x: -1, z: -18.5 },
+    },
+    pond: {
+      'PUDDLES & FROGS': { x: 21.5, z: 2.5 },
+      'MEADOW TRAIL': { x: 1, z: -20.5 },
+    },
+    road: {
+      'FOUNTAIN PLAZA': { x: 0, z: -25.5 },
+      'WASH & SCALE': { x: 27.5, z: 6.5 },
+    },
+    depot: {
+      'CARGO SCALE & WASH': { x: -24.5, z: -3.0 },
+      'SLALOM TAXIWAY': { x: 1, z: -22 },
+    },
+    bridge: {
+      'COWBELL PASS': { x: 21.0, z: 2.0 },
+      'SNOWMAN CLEARING': { x: -5, z: -20.5 },
+    },
+  }
+  const scene = new Scene()
+  const world = createWorld(scene, new Texture())
+  for (const [id, expected] of Object.entries(targets)) {
+    createGame({
+      levelStart: lvl => world.resetWorksite(lvl),
+      interactions: inst => world.setInteractions(inst),
+    }, id)
+    const group = scene.getObjectByName('Interactive props')
+    const signs = group.children.filter(c => c.name.endsWith(' signpost'))
+    assert.equal(signs.length, Object.keys(expected).length, `${id} should have expected signposts`)
+    for (const sign of signs) {
+      const label = sign.name.replace(' signpost', '')
+      const key = label.replace(/[←→]/g, '').trim()
+      const target = expected[key]
+      assert.ok(target, `unexpected signpost "${label}" in ${id}`)
+      const yaw = sign.rotation.y
+      const nx = Math.sin(yaw), nz = Math.cos(yaw)
+      const facingOrigin = (nx * -sign.position.x + nz * -sign.position.z) > 0
+      const faceYaw = facingOrigin ? yaw : yaw + Math.PI
+      const arrowDir = label.includes('→') ? 1 : -1
+      const ax = Math.cos(faceYaw) * arrowDir, az = -Math.sin(faceYaw) * arrowDir
+      const tx = target.x - sign.position.x, tz = target.z - sign.position.z
+      const dot = (ax * tx + az * tz) / Math.hypot(tx, tz)
+      assert.ok(dot > 0.1, `${id} "${label}" should point toward ${key} (dot=${dot.toFixed(2)})`)
+      const reversed = flipSignArrow(label)
+      assert.notEqual(reversed, label, `back face of "${label}" should flip its arrow`)
+      assert.equal(flipSignArrow(reversed), label, 'flipping twice restores the original label')
+    }
+  }
 })
