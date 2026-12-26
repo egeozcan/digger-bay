@@ -7,12 +7,16 @@ import { createSandTiles } from './sand-tiles.js'
 import { scoopDepth } from './game.js'
 import { createOutingScenery } from './outing-scenery.js'
 import { createInteractiveProps } from './interactive-props.js'
+import { createPropContacts } from './presentation.js'
 import { outings } from './outings.js'
 import { createLevelScenery } from './level-worlds.js'
 import { paintLevelGround } from './level-ground.js'
 import { createProjects } from './projects.js'
 import { finishPart, glass, metal, mineral, propMaterial, timber } from './prop-material.js'
-import { createCargo, drainpipe, stripedBall, trafficCone } from './cargo.js'
+import { gullFlock } from './wildlife.js'
+import { coneModel } from './rolling-props.js'
+import { barricade } from './site-equipment.js'
+import { createCargo, createPaintedProp, drainpipe, stripedBall } from './cargo.js'
 import { barriers, cones, rockGardens, sandboxHeight } from './worksite-geometry.js'
 import { mergeParts, roundedRock as softRock } from './batch-geometry.js'
 
@@ -189,7 +193,7 @@ function createCoast(sandMap) {
     mesh.scale.set(w, h, d)
     return mesh
   }
-  const sphere = new THREE.SphereGeometry(1, 14, 10)
+  const sphere = new THREE.SphereGeometry(1, 10, 6)
   const waterPatch = new THREE.CircleGeometry(1, 12)
   waterPatch.rotateX(-Math.PI / 2)
   function blob(p, x, y, z, w, h, d, color, geo = sphere) {
@@ -200,12 +204,14 @@ function createCoast(sandMap) {
   function cylinder(p, x, y, z, rt, rb, h, col, n = 12) {
     return put(p, new THREE.CylinderGeometry(rt, rb, h, n), col, x, y, z)
   }
-  const unitBar = new THREE.CylinderGeometry(1, 1, 1, 6)
-  function beam(p, a, b, r, c) {
+  // Most lattice, rail and branch ends are buried in the supports.
+  const unitBar = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true)
+  const cappedBar = new THREE.CylinderGeometry(1, 1, 1, 6)
+  function beam(p, a, b, r, c, geometry = unitBar) {
     const av = new THREE.Vector3(...a),
       bv = new THREE.Vector3(...b)
     const dir = bv.clone().sub(av)
-    const mesh = put(p, unitBar, c, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)
+    const mesh = put(p, geometry, c, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)
     mesh.scale.set(r, dir.length(), r)
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize())
     return mesh
@@ -554,7 +560,7 @@ function createCoast(sandMap) {
   // A distant sailboat can be spotted between the islands.
   const boat = viewGroup(6, 66, 0.9, -2.12)
   blob(boat, 0, 0.15, 0, 0.46, 0.23, 1.24, '#c57852', softRock)
-  beam(boat, [0, 0.15, 0], [0, 2.65, 0], 0.045, '#976e4d')
+  beam(boat, [0, 0.15, 0], [0, 2.65, 0], 0.045, timber('#976e4d'), cappedBar)
   function sail(positions, color) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
@@ -598,7 +604,7 @@ function createCoast(sandMap) {
   for (const a of [-1, 1])
     for (const b of [-1, 1]) {
       box(crane, a * 0.68, 0.17, b * 0.68, 0.82, 0.34, 0.82, mineral('#a69b83'))
-      beam(crane, [a * 0.57, 0.32, b * 0.57], [a * 0.57, 6.32, b * 0.57], 0.082, yellow)
+      beam(crane, [a * 0.57, 0.32, b * 0.57], [a * 0.57, 6.32, b * 0.57], 0.082, yellow, cappedBar)
     }
   for (let i = 0; i < 5; i++) {
     const y = 0.38 + 1.15 * i,
@@ -612,12 +618,12 @@ function createCoast(sandMap) {
   }
   for (let i = 0; i < 17; i++)
     beam(crane, [-0.16, 0.5 + i * 0.32, -0.61], [0.16, 0.5 + i * 0.32, -0.61], 0.023, steel)
-  for (const x of [-0.16, 0.16]) beam(crane, [x, 0.4, -0.61], [x, 6, -0.61], 0.026, steel)
+  for (const x of [-0.16, 0.16]) beam(crane, [x, 0.4, -0.61], [x, 6, -0.61], 0.026, steel, cappedBar)
   box(crane, 0, 6.15, 0, 1.66, 0.25, 1.56, golden)
   cylinder(crane, 0, 6.46, 0, 0.57, 0.63, 0.4, dark, 14)
   const jib = group(0, 6.68, 0, 0, crane)
-  for (const z of [-0.32, 0.32]) beam(jib, [-3.65, 0, z], [7.08, 0, z], 0.085, yellow)
-  beam(jib, [-3.65, 0.69, 0], [7.08, 0.46, 0], 0.075, yellow)
+  for (const z of [-0.32, 0.32]) beam(jib, [-3.65, 0, z], [7.08, 0, z], 0.085, yellow, cappedBar)
+  beam(jib, [-3.65, 0.69, 0], [7.08, 0.46, 0], 0.075, yellow, cappedBar)
   for (let i = 0; i < 13; i++) {
     const x = -3.65 + i * 0.83,
       y = 0.69 - (i / 13) * 0.23
@@ -627,8 +633,8 @@ function createCoast(sandMap) {
     }
     beam(jib, [x, 0, -0.32], [x, 0, 0.32], 0.045, golden)
   }
-  beam(jib, [-0.46, 0.08, 0], [0.04, 1.91, 0], 0.09, yellow)
-  beam(jib, [0.6, 0.08, 0], [0.04, 1.91, 0], 0.09, yellow)
+  beam(jib, [-0.46, 0.08, 0], [0.04, 1.91, 0], 0.09, yellow, cappedBar)
+  beam(jib, [0.6, 0.08, 0], [0.04, 1.91, 0], 0.09, yellow, cappedBar)
   beam(jib, [0.04, 1.88, 0], [5.87, 0.36, 0], 0.028, steel)
   beam(jib, [0.04, 1.88, 0], [-3.24, 0.5, 0], 0.028, steel)
   for (let i = 0; i < 3; i++)
@@ -651,38 +657,16 @@ function createCoast(sandMap) {
   )
   craneHook.rotation.z = 0.6
 
-  const coneShell = trafficCone()
-  function cone(p, x, z, s = 1) {
-    const g = group(x, 0, z, between(0, 0.1), p)
-    g.scale.setScalar(s)
-    box(g, 0, 0.07, 0, 0.55, 0.13, 0.55, '#735e51')
-    box(g, 0, 0.139, 0, 0.5, 0.055, 0.5, '#c96137')
-    put(g, coneShell, '#ffffff', 0, 0.038, 0)
+  // Bake both sides into the existing coast batch. Keep the same cone
+  // profile, foot and reflectors on the static and knockable models.
+  const barrier = createPaintedProp('Road barrier', barricade)
+  for (const { x, z, yaw } of barriers) group(x, 0, z, yaw).add(barrier.clone())
+  const cone = createPaintedProp('Site cone', coneModel)
+  for (const [x, z, scale] of cones) {
+    const g = group(x, 0, z, between(0, 0.1))
+    g.scale.setScalar(scale)
+    g.add(cone.clone())
   }
-  function barrier(p, x, z, rotation = 0) {
-    const g = group(x, 0, z, rotation, p)
-    for (const a of [-0.92, 0.92]) {
-      box(g, a, 0.501, 0, 0.13, 0.98, 0.14, timber('#745f48'))
-      box(g, a, 0.1, 0, 0.34, 0.2, 0.63, '#7c7564')
-    }
-    box(g, 0, 0.74, 0, 2.52, 0.38, 0.16, cream)
-    for (let i = -2; i <= 2; i++) {
-      const strip = box(g, i * 0.47, 0.74, -0.088, 0.235, 0.38, 0.012, '#df7950')
-      strip.geometry = strip.geometry.clone()
-      const p = strip.geometry.attributes.position
-      for (let j = 0; j < p.count; j++) p.setX(j, p.getX(j) + p.getY(j) * 0.74)
-      p.needsUpdate = true
-    }
-    for (const a of [-0.91, 0.91]) {
-      box(g, a, 0.99, 0, 0.19, 0.15, 0.16, timber('#79624b'))
-      blob(g, a, 1.121, 0, 0.113, 0.121, 0.11, '#f3a448')
-    }
-  }
-  for (const { x, z, yaw } of barriers) {
-    const edge = group(x, 0, z, yaw)
-    barrier(edge, 0, 0)
-  }
-  for (const [x, z, scale] of cones) cone(fixed, x, z, scale)
 
   // Timber safety fence with short open sections along the northern horizon.
   function fence(xStart, xEnd, zLine) {
@@ -806,6 +790,9 @@ function createCoast(sandMap) {
       z = between(-10, 37)
     if (Math.hypot(x - digX, z - digZ) < 2.33 || Math.hypot(x - fillX, z - fillZ) < 2.3) continue
     const s = between(0.031, 0.125) * (i % 10 === 0 ? 1.7 : 1)
+    const angle = rng() * TAU
+    // Sand pebbles should never break through either pier or its machinery.
+    if (Math.abs(x) > 19.6 && z < 9.3) continue
     const pebble = blob(
       fixed,
       x,
@@ -817,7 +804,7 @@ function createCoast(sandMap) {
       ['#c39263', '#d4a778', '#b59c76', '#d1b892'][i % 4],
       faceted,
     )
-    pebble.rotation.y = rng() * TAU
+    pebble.rotation.y = angle
   }
   // Coastal rock gardens hug the outer corners of the worksite.
   for (const [x, z] of rockGardens) {
@@ -855,29 +842,17 @@ function createCoast(sandMap) {
     }
   }
 
-  const birds = []
-  for (const [u, v, h, s] of [
+  const birds = [
     [2.3, 32, 8.3, 0.48],
     [4, 32.4, 8.8, 0.35],
     [19, 38, 5.4, 0.41],
     [-9, 36, 6.6, 0.33],
-  ]) {
-    const [x, z] = fromView(u, v),
-      p = group(x, h, z, 0.56, coast)
-    p.scale.setScalar(s)
-    const left = group(0, 0, 0, 0, p),
-      rightWing = group(0, 0, 0, 0, p)
-    for (const [wing, sign] of [
-      [left, -1],
-      [rightWing, 1],
-    ]) {
-      const a = blob(wing, sign * 0.31, 0.07, 0, 0.38, 0.071, 0.11, '#f9eddb')
-      a.rotation.z = sign * 0.25
-      const tip = blob(wing, sign * 0.8, 0.087, -0.025, 0.26, 0.056, 0.084, '#687a7a')
-      tip.rotation.z = -sign * 0.24
-    }
-    birds.push({ p, left, rightWing, x, z, h, phase: rng() * TAU })
-  }
+  ].map(([u, v, h, size]) => {
+    const [x, z] = fromView(u, v)
+    return { x, z, h, size, phase: rng() * TAU }
+  })
+  const [cx, cz] = fromView(5, 35)
+  const flock = gullFlock(coast, birds.length, new THREE.Sphere(new THREE.Vector3(cx, 7, cz), 21))
 
   // The opposite shore comes into view while reversing or turning around.
   const harbor = cliffIsland(28, -68, 8.2, 4.8, 2.4, 0, '#bda285')
@@ -946,10 +921,10 @@ function createCoast(sandMap) {
     const mat = solid ? propMaterial : original,
       key = mat.uuid + '|' + obj.castShadow
     if (!batches.has(key)) batches.set(key, { mat, cast: obj.castShadow, parts: [] })
-    const geo = new THREE.BufferGeometry().copy(obj.geometry)
-    if (solid) {
-      finishPart(geo, obj.geometry, obj.userData.finish ?? original.color, obj.scale, batches.get(key).parts.length)
-    } else {
+    const geo = solid
+      ? finishPart(obj.geometry, obj.userData.finish ?? original.color, obj.scale, batches.get(key).parts.length)
+      : new THREE.BufferGeometry().copy(obj.geometry)
+    if (!solid) {
       if (!mat.map) geo.deleteAttribute('uv')
       if (!mat.vertexColors) geo.deleteAttribute('color')
     }
@@ -969,16 +944,18 @@ function createCoast(sandMap) {
     lighthouseBeacon.rotation.y += dt * (lhExcited ? 2.6 : 0.65)
     // After dark Night Shift draws a softer, longer beam in its place.
     beamMat.opacity = (lhExcited ? 0.48 : 0.24) * (1 - night.value)
-    for (const { p, left, rightWing, x, z, h, phase } of birds) {
-      const swing = Math.sin(time * (gullExcited ? 7.5 : 1.8) + phase) * (gullExcited ? 0.52 : 0.24)
-      left.rotation.z = -swing
-      rightWing.rotation.z = swing
-      p.position.set(
-        x + Math.sin(time * (gullExcited ? 0.45 : 0.12) + phase) * (gullExcited ? 4.2 : 2.1),
-        h + Math.sin(time * (gullExcited ? 2.0 : 0.52) + phase) * (gullExcited ? 0.55 : 0.16),
-        z + Math.cos(time * (gullExcited ? 0.45 : 0.12) + phase) * (gullExcited ? 1.6 : 0.48),
-      )
+    const { energy, burst } = flock.advance(dt, gullExcited)
+    for (let i = 0; i < birds.length; i++) {
+      const { x, z, h, size, phase } = birds[i]
+      const orbit = time * 0.12 + burst * 0.33 + phase
+      const swing = Math.sin(time * 1.8 + burst * 5.7 + phase) * (0.24 + 0.28 * energy)
+      flock.set(i,
+        x + Math.sin(orbit) * (2.1 + 2.1 * energy),
+        h + Math.sin(time * 0.52 + burst * 1.48 + phase) * (0.16 + 0.39 * energy),
+        z + Math.cos(orbit) * (0.48 + 1.12 * energy),
+        orbit + Math.PI / 2, swing, size)
     }
+    flock.upload()
   }
   return { root: coast, island, beachMap, cameraObstacles, update }
 }
@@ -1331,6 +1308,7 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
     else if (finishedAt === null) finishedAt = localTime
   }
   const cargoMeshes = new Map()
+  const contacts = createPropContacts(scene)
   let looseSpan
   function setCargo(items) {
     looseSpan = items.find(item => item.kind === 'span')
@@ -1383,15 +1361,17 @@ export function createWorld(scene, sandMap, initialLevel = 'free') {
   function update(dt, time, ball, outing) {
     sideSite?.update(outing, time, dt, ball)
     interactiveProps?.update(time, dt)
+    const ballGround = ball && groundHeight(ball.x, ball.z)
     if (ball) {
       if (!beachBall) {
         beachBall = stripedBall(ballRadius)
         scene.add(beachBall)
       }
       beachBall.visible = true
-      beachBall.position.set(ball.x, groundHeight(ball.x, ball.z) + ballRadius + ball.height, ball.z)
+      beachBall.position.set(ball.x, ballGround + ballRadius + ball.height, ball.z)
       beachBall.rotation.set(ball.rollX, 0, ball.rollZ)
     }
+    contacts(activeInteractions, cargoMeshes, ball, ballGround)
     projects.update(time, crew, groundHeight)
     if (scenery) {
       localTime += dt

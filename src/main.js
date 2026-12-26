@@ -5,6 +5,7 @@ import { captureCabReflection, loadVehicleTextures } from './vehicle-materials.j
 import { createChaseCamera } from './chase-camera.js'
 import { createWalkerFigure } from './walker-figure.js'
 import { hitGround, vehicleGroundPose } from './worksite-geometry.js'
+import { preparePropTextures } from './prop-material.js'
 import { createWorld } from './world.js'
 import { createHUD } from './hud.js'
 import { createRenderQuality, createYardRenderer } from './render.js'
@@ -18,7 +19,8 @@ import { contactShadow, createMarker, createParticles, createPlayTrail, createTr
 
 const canvas = document.querySelector('#world')
 
-export function start(initialLevel, sound, menu) {
+export async function start(initialLevel, sound, menu) {
+  const propsReady = preparePropTextures()
   const touch = matchMedia('(any-pointer: coarse)').matches
   const quality = createRenderQuality(touch)
   const renderer = new THREE.WebGLRenderer({
@@ -279,6 +281,7 @@ export function start(initialLevel, sound, menu) {
     if (game.walker) game.hopOn()
     else game.hopOff()
   }
+  await propsReady
   hud = createHUD({
     onAction: work,
     onWorkshop(open) {

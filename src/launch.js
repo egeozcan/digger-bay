@@ -19,7 +19,7 @@ async function play(button) {
   button.setAttribute('aria-busy', 'true')
   try {
     const { start } = await import('./main.js')
-    start(button.dataset.level, sound, menu)
+    await start(button.dataset.level, sound, menu)
   } catch (error) {
     console.error(error)
     menu.innerHTML = `

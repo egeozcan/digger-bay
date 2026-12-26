@@ -33,7 +33,8 @@ export const worldConfigs = {
   free: {
     washes: [{ id: 'pier-wash', x: 23, z: -2.8, yaw: Math.PI / 2, label: 'Harbor Vehicle Wash' }],
     scales: [{ id: 'pier-scale', x: 29.5, z: -2.8, yaw: Math.PI / 2, label: 'Harbor Weighbridge' }],
-    xylophones: [{ id: 'west-xylo', x: -22.5, z: -5.0, yaw: Math.PI / 2, keys: 7, label: 'Pier Xylophone' }],
+    // The bowling lane runs between the ramp and the instrument.
+    xylophones: [{ id: 'west-xylo', x: -26, z: 4.25, yaw: Math.PI / 2, keys: 7, label: 'Pier Xylophone' }],
     gates: [{ id: 'pier-gate', x: 17.2, z: -2.8, yaw: Math.PI / 2, label: 'Harbor Boom Gate' }],
     puddles: [],
     arches: [{ id: 'west-ramp', x: -26, z: -8.5, yaw: Math.PI / 2, kind: 'boost', label: 'Quarry Stunt Ramp' }],
@@ -215,6 +216,7 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
     vz: 0,
     rollX: 0,
     rollZ: 0,
+    heading: 0,
     bumpCooldown: 0,
   }))
   const landmarks = cfg.landmarks.map(l => ({
@@ -293,7 +295,7 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
       for (const t of toys) {
         t.x = t.homeX
         t.z = t.homeZ
-        t.vx = t.vz = t.rollX = t.rollZ = 0
+        t.vx = t.vz = t.rollX = t.rollZ = t.heading = 0
       }
     }
     for (const l of landmarks) {
@@ -689,8 +691,22 @@ export function createWorldInteractions(levelId, onEffect = () => {}) {
           }
         }
       }
-      t.rollX += (t.z - prevZ) / t.radius
-      t.rollZ -= (t.x - prevX) / t.radius
+      const dx = t.x - prevX, dz = t.z - prevZ
+      if (t.kind === 'hay' || t.kind === 'spool') {
+        // Keep both rims on the ground. A sideways push slews the axle
+        // towards the new heading, while reversing just unwinds the roll.
+        if (dx || dz) {
+          const s = Math.sin(t.heading), c = Math.cos(t.heading)
+          const along = dx * s + dz * c, across = dx * c - dz * s
+          const turn = Math.atan2(along < 0 ? -across : across, Math.abs(along))
+          const limit = Math.hypot(dx, dz) / t.radius
+          t.heading += Math.max(-limit, Math.min(limit, turn))
+          t.rollX += (dx * Math.sin(t.heading) + dz * Math.cos(t.heading)) / t.radius
+        }
+      } else {
+        t.rollX += dz / t.radius
+        t.rollZ -= dx / t.radius
+      }
     }
 
     // 9. Proximity-reactive landmarks (all local landmarks react when driven up to!)
