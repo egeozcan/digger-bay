@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { unlit } from './night-light.js'
-import { fabric, metal, timber } from './prop-material.js'
+import { enamel, fabric, metal, plate, rubber, timber, webbing } from './prop-material.js'
 import { createPaintedProp } from './cargo.js'
+import { hydrant, suitcase } from './street-props.js'
 import { bagInterval, bellPad, dropContact, followerStart, strikeContact, boostStrips, goalLine, marshHides, outings } from './outings.js'
 
 const ivory = '#fff0cc', ink = '#304f56', brass = '#e9b34f', mint = '#559e90', red = '#ce604d'
@@ -315,28 +316,31 @@ function sprint(prop, sign, stops) {
 function apron(prop, sign, stops) {
   const carts = stops.slice(0, 2).map((p, i) => {
     const tint = i ? '#ef5740' : '#328ddc'
-    const cart = prop('Towable luggage trailer', p.x - 1.7, p.z - 1.7, ({ box, tube, beam }) => {
-      box(ink, 0, 0.48, 0, 1.72, 0.22, 2.19)
-      box(brass, 0, 0.65, 0, 1.86, 0.16, 2.28)
+    const cart = prop('Towable luggage trailer', p.x - 1.7, p.z - 1.7, ({ box, block, tube, beam, stripe, stamp }) => {
+      box(metal(ink), 0, 0.48, 0, 1.72, 0.22, 2.19)
+      block(enamel(brass), 0, 0.65, 0, 1.86, 0.16, 2.28, 0.045)
+      stripe(plate('#839597'), 0, 0.732, 0, 1.689, 1.938, -Math.PI / 2)
       for (const x of [-0.84, 0.84]) for (const z of [-0.76, 0.76]) {
-        tube(ink, x, 0.29, z, 0.29, 0.29, 0.19, 0, 0, Math.PI / 2)
-        tube(steel, x * 1.1, 0.29, z, 0.13, 0.13, 0.08, 0, 0, Math.PI / 2)
+        tube(rubber('#25353c'), x, 0.29, z, 0.29, 0.29, 0.19, 0, 0, Math.PI / 2)
+        tube(steel, x * 1.1, 0.29, z, 0.17, 0.17, 0.08, 0, 0, Math.PI / 2, 8)
       }
-      for (const z of [-1.04, 1.04]) {
+      for (const side of [-1, 1]) {
+        const z = side * 1.04, yaw = side < 0 ? Math.PI : 0
         for (const x of [-0.79, 0.79]) box(steel, x, 0.99, z, 0.08, 0.67, 0.08)
-        box(tint, 0, 1.29, z, 1.67, 0.09, 0.08)
-        box(tint, 0, 0.92, z, 1.68, 0.38, 0.075)
-        for (const s of [-1, 1]) box(ivory, s * 0.49, 0.95, z, 0.18, 0.31, 0.09, 0, 0, 0.45)
+        block(enamel(tint), 0, 1.29, z, 1.67, 0.09, 0.097, 0.024)
+        box(enamel(tint), 0, 0.92, z, 1.68, 0.38, 0.102)
+        stamp('harbor', brass, 0, 0.921, side * 1.095, 0.34, 0.34, 0, yaw)
+        for (const s of [-1, 1]) for (const dx of [0.377, 0.618]) {
+          stripe(ivory, s * dx, 0.929, side * 1.095, 0.115, 0.259, 0, yaw, 0, s * side * 1.07)
+        }
       }
       beam(steel, [0, 0.51, 1.07], [0, 0.42, 1.78], 0.084)
     })
     const bags = [[-0.4, -0.27, tint], [0.4, -0.27, '#ffb427'], [0, 0.53, '#44b88f']].map(([x, z, color], n) => {
-      const bag = prop('Tagged suitcase', 0, 0, ({ box, hoop }) => {
-        const height = 0.55 + n * 0.07
-        box(fabric(color), 0, height / 2, 0, 0.69, height, 0.64)
-        box(ivory, -0.12, height / 2, 0, 0.067, height + 0.015, 0.66)
-        hoop(ink, 0, height, 0, 0.11, 0.025)
+      const bag = prop('Tagged suitcase', 0, 0, tools => {
+        suitcase(tools, color, n === 1 ? ink : ivory, 0.55 + n * 0.07, n === 2 ? 'harbor' : 'shipping')
       })
+      bag.scale.set(0.83, 1, 0.75)
       return { bag, x, z }
     })
     const wheels = prop('Trailer wheel hubs', 0, 0, ({ box }) => {
@@ -445,9 +449,17 @@ function skyhook(prop, sign) {
     for (let i = -16; i <= 16; i++) box(i % 3 ? plank : timber('#b68a62'), i * 0.5, 0.21, 0, 0.47, 0.08, 3.1)
   })
   sign('SKY FREIGHT', -8.55, 3.65, z - 1.05, 3.2, '#776380', Math.PI)
-  const trolley = prop('Traveling skyhook', 0, z, ({ box, tube, beam, hoop }) => {
-    for (const x of [-0.42, 0.42]) tube(ink, x, 5.67, 0, 0.24, 0.24, 0.18, Math.PI / 2)
-    box(brass, 0, 5.35, 0, 1.44, 0.43, 0.59)
+  const trolley = prop('Traveling skyhook', 0, z, ({ block, tube, stamp, stripe }) => {
+    for (const x of [-0.42, 0.42]) {
+      tube(metal(ink), x, 5.67, 0, 0.24, 0.24, 0.18, Math.PI / 2)
+      tube(steel, x, 5.67, 0, 0.12, 0.12, 0.22, Math.PI / 2, 0, 0, 8)
+    }
+    block(enamel(brass), 0, 5.35, 0, 1.44, 0.43, 0.59, 0.062)
+    for (const s of [-1, 1]) {
+      const yaw = s > 0 ? 0 : Math.PI
+      stamp('lift', ivory, 0, 5.35, s * 0.299, 0.313, 0.313, 0, yaw)
+      for (const x of [-0.529, -0.337, 0.337, 0.529]) stripe(ink, x, 5.35, s * 0.299, 0.089, 0.225, 0, yaw, 0, 1.16)
+    }
   })
   const hook = prop('Freight hook', 0, z, ({ hoop }) => {
     hoop(steel, 0, 0, 0, 0.17, 0.055)
@@ -458,15 +470,31 @@ function skyhook(prop, sign) {
   cable.position.y = 5.16
   const colors = ['#ea5143', '#3bb59d', '#4b98e2']
   function parcel(tint, i) {
-    const base = prop('Ribboned cargo', 0, z, ({ box }) => {
-      box(tint, 0, 0.49, 0, 1.35, 0.98, 1.19)
-      box(ivory, 0, 0.49, 0, 0.21, 0.98, 1.22)
-      box(ivory, 0, 0.49, 0, 1.37, 0.98, 0.19)
+    const paper = fabric(tint), ribbon = webbing(ivory)
+    const base = prop('Ribboned cargo', 0, z, ({ box, stripe }) => {
+      // Leave the box open inside so the animal can pop out past the rim.
+      box(paper, 0, 0.054, 0, 1.336, 0.108, 1.176)
+      for (const s of [-1, 1]) {
+        box(paper, s * 0.635, 0.505, 0, 0.08, 0.95, 1.039)
+        box(paper, 0, 0.505, s * 0.555, 1.35, 0.95, 0.08)
+        box(ribbon, s * 0.675, 0.501, 0, 0.023, 0.941, 0.19)
+        box(ribbon, 0, 0.501, s * 0.595, 0.21, 0.941, 0.023)
+        for (const x of [-0.398, 0.398]) {
+          for (const [dx, y] of [[-0.108, 0.302], [0.105, 0.659]]) {
+            stripe('#ffd467', x + dx, y, s * 0.599, 0.091, 0.091, 0, s < 0 ? Math.PI : 0, Math.PI / 4)
+          }
+        }
+      }
     })
-    const lid = prop('Hinged gift lid', 0, 0, ({ box, hoop, globe }) => {
-      box(tint, 0, 0, -0.62, 1.44, 0.16, 1.26)
-      for (const side of [-1, 1]) hoop(brass, side * 0.135, 0.18, -0.62, 0.144, 0.045)
-      globe(brass, 0, 0.11, -0.62, 0.113, 0.099, 0.1)
+    const lid = prop('Hinged gift lid', 0, 0, ({ block, box, hoop, globe }) => {
+      block(paper, 0, 0, -0.62, 1.44, 0.16, 1.26, 0.031)
+      box(ribbon, 0, 0, -0.62, 1.449, 0.174, 0.19)
+      box(ribbon, 0, 0, -0.62, 0.21, 0.183, 1.268)
+      for (const side of [-1, 1]) {
+        hoop(metal(brass), side * 0.144, 0.184, -0.62, 0.131, 0.04, 0, side * 0.27)
+        box(ribbon, side * 0.166, 0.105, -0.768, 0.356, 0.016, 0.091, 0, side * 0.67)
+      }
+      globe(metal(brass), 0, 0.156, -0.62, 0.107, 0.087, 0.09)
     })
     lid.position.set(0, 1.01, 0.62)
     const toy = prop(['Bunny', 'Bear cub', 'Kitten'][i], 0, 0, ({ globe, tube, beam }) => {
@@ -583,11 +611,7 @@ function fireDrill(prop, sign, stops) {
   })
   const first = stops[0].basket
   sign('HYDRANT', first.x + 1.7, 1.95, first.z - 3.3, 2.3, '#c4513d', -Math.PI / 2)
-  prop('Sign hydrant', first.x + 1.7, first.z - 4.7, ({ tube, globe }) => {
-    tube(red, 0, 0.42, 0, 0.15, 0.18, 0.84)
-    globe(red, 0, 0.9, 0, 0.16, 0.14, 0.16)
-    for (const s of [-1, 1]) tube(brass, s * 0.22, 0.55, 0, 0.07, 0.07, 0.14, 0, 0, Math.PI / 2)
-  })
+  prop('Sign hydrant', first.x + 1.7, first.z - 4.7, hydrant, -Math.PI / 2).scale.set(0.72, 0.86, 0.72)
   return (run, t) => fires.forEach(({ b, flames, smoke, embers, steam }, i) => {
     const out = Boolean(run && (run.step > i || run.done))
     flames.visible = !out
@@ -640,12 +664,16 @@ function pitch(prop, sign) {
     box(ivory, 0, 0.024, goalLine, 7, 0.012, 0.12)
     beam(mint, [-3.5, 3.04, goalLine], [3.5, 3.04, goalLine], 0.14)
   })
-  const net = prop('Stretch net', 0, goalLine, ({ beam }) => {
-    const node = (i, j) => [i / 2, 0.05 + j * 0.49, -1.55 + j * 0.25]
-    for (let i = -7; i <= 7; i++) for (let j = 0; j <= 6; j++) {
-      if (j < 6) beam(ivory, node(i, j), node(i, j + 1), 0.023)
-      if (i < 7) beam(ivory, node(i, j), node(i + 1, j), 0.023)
-    }
+  const net = prop('Stretch net', 0, goalLine, ({ shape }) => {
+    // One continuous cord per row or column. A ring of vertices at every
+    // knot still lets the net flex on impact, without 376 hidden end caps.
+    const rope = fabric(ivory)
+    const row = new THREE.CylinderGeometry(0.023, 0.023, 7, 5, 14, true)
+    const column = new THREE.CylinderGeometry(0.023, 0.023, Math.hypot(2.94, 1.5), 5, 6, true)
+    for (let i = -7; i <= 7; i++) shape(column, rope, i / 2, 1.52, -0.8, 1, 1, 1, Math.atan2(1.5, 2.94))
+    for (let j = 0; j <= 6; j++) shape(row, rope, 0, 0.05 + j * 0.49, -1.55 + j * 0.25, 1, 1, 1, 0, 0, Math.PI / 2)
+    row.dispose()
+    column.dispose()
   })
   const vertices = net.geometry.attributes.position
   const rest = vertices.array.slice()

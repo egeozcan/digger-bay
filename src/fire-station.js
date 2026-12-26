@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { brick, fabric, metal, mineral, timber } from './prop-material.js'
+import { fabric, glass, metal, mineral, timber } from './prop-material.js'
 import { createPaintedProp as model, roofSize } from './cargo.js'
 import {
   apron, brickBay, brickStock, footprint, mixer, pad, roofStock, slabTop, slabTopHeight, wallTop,
@@ -181,7 +181,7 @@ export function createFireStation() {
       const count = Math.max(1, Math.round(length / 0.55))
       for (let i = 0; i < count; i++) {
         const a = x0 + (x1 - x0) * (i / count), b = x0 + (x1 - x0) * ((i + 1) / count)
-        const tint = brick(tints[(i * 7 + row * 3) % 3])
+        const tint = mineral(tints[(i * 7 + row * 3) % 3])
         if (along === 'x') box(tint, (a + b) / 2, y, z, Math.abs(b - a) - 0.02, h - 0.025, wall)
         else box(tint, z, y, (a + b) / 2, wall, h - 0.025, Math.abs(b - a) - 0.02)
       }
@@ -210,7 +210,7 @@ export function createFireStation() {
     box('#ffd04a', 0, wallHeight - 0.32, fz0 - 0.035, 0.22, 0.22, 0.02, 0, 0, Math.PI / 4)
     // Two little windows on each side wall.
     for (const sx of [-1, 1]) for (const z of [-0.6, 0.6]) {
-      box('#9fd2e8', sx * (width / 2 + 0.005), 1.45, z, 0.02, 0.55, 0.5)
+      box(glass('#6a9eb0'), sx * (width / 2 + 0.005), 1.45, z, 0.02, 0.55, 0.5)
       box(cream, sx * (width / 2 + 0.01), 1.14, z, 0.03, 0.06, 0.6)
     }
   }), pad.x, slabTopHeight, pad.z)

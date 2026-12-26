@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { brick, fabric, glass, metal, mineral, straw, timber } from './prop-material.js'
 import { createPaintedProp as model } from './cargo.js'
 import { roundedRock } from './batch-geometry.js'
+import { bench, hydrant, iceCreamCart, luggageCart, midwayBooth } from './street-props.js'
 import { destinations } from './destinations.js'
 import { sites } from './game.js'
 import { inDistrict } from './outings.js'
@@ -13,6 +14,14 @@ const dark = '#344f59'
 const seaGreen = '#398d8a'
 const coral = '#df6654'
 const gold = '#e9b151'
+// These branches terminate inside the trunk and crown, so both caps are hidden.
+const branch = new THREE.CylinderGeometry(0.7, 1, 1, 6, 1, true)
+const leafCluster = new THREE.SphereGeometry(1, 7, 4)
+function bough(shape, color, y, x, rise, z, radius) {
+  const pitch = -Math.atan2(Math.hypot(x, z), rise)
+  shape(branch, timber(color), x / 2, y + rise / 2, z / 2, radius, Math.hypot(x, rise, z), radius,
+    0, -Math.atan2(z, x), pitch)
+}
 
 // Repeated props share one geometry and draw call. Level changes release the outgoing scenery.
 export function createLevelScenery(id) {
@@ -111,26 +120,7 @@ function pier(root, place, edges) {
     wheel.add(cabin)
     return cabin
   })
-  function booth(color) {
-    return model('Striped midway booth', ({ box, tube, globe }) => {
-      box(timber(color), 0, 1.05, 0, 3.45, 2.1, 2.3)
-      box(dark, 0, 1.48, 1.16, 2.81, 0.93, 0.08)
-      box(cream, 0, 1, 1.35, 3.34, 0.13, 0.46)
-      box(cream, 0, 0.13, 0, 3.53, 0.19, 2.36)
-      for (const x of [-1.57, 1.57]) box(cream, x, 1.14, 1.17, 0.11, 1.94, 0.09)
-      for (const x of [-0.72, 0, 0.72]) box(gold, x, 0.58, 1.16, 0.31, 0.31, 0.06, 0, 0, Math.PI / 4)
-      for (let i = 0; i < 9; i++) {
-        const x = (i - 4) * 0.43
-        box(fabric(i % 2 ? color : cream), x, 2.28, 0.1, 0.43, 0.16, 3.1, 0.09)
-        box(fabric(i % 2 ? color : cream), x, 2.05, 1.62, 0.43, 0.27, 0.12)
-      }
-      for (let i = 0; i < 4; i++) globe([gold, coral, '#72bdb8', cream][i], i * 0.52 - 0.78, 1.24, 1.32, 0.17, 0.18, 0.14)
-      tube(gold, 0, 2.93, 0, 0.07, 0.07, 1.1)
-      tube(cream, 0, 3.54, 0, 0.51, 0.51, 0.16, Math.PI / 2, 0, 0, 16)
-      tube(color, 0, 3.54, 0, 0.4, 0.4, 0.19, Math.PI / 2, 0, 0, 16)
-      tube(gold, 0, 3.54, 0, 0.21, 0.21, 0.21, Math.PI / 2)
-    })
-  }
+  const booth = color => model('Striped midway booth', midwayBooth(color, color === coral))
   place(booth(coral), [[-22, 27.5, Math.PI, 1.25], [14, 27.5, Math.PI, 1.25], [-56, -12, 1.5, 1.2], [58.5, 10, -1.6, 1.24], [58.5, -18, -1.6, 1.24]], 2, 3.6)
   place(booth(seaGreen), [[-14, 27.5, Math.PI, 1.25], [22, 27.5, Math.PI, 1.25], [-56, 14, 1.55, 1.2], [58.5, -4, -1.6, 1.24]], 2, 3.6)
   // Lifeguard watchtower & seaside ice cream cart framing the expanded beach loop
@@ -145,40 +135,30 @@ function pier(root, place, edges) {
     flag(0, 6.45, 0, 0.9, 0.5, coral)
   })
   place(lifeguard, [[-32, -41, 0.45]], 1.8, 6.2)
-  const iceCream = model('Ice cream cart', ({ box, tube, globe }) => {
-    box(cream, 0, 0.75, 0, 1.6, 0.95, 1.05)
-    box('#76c3bf', 0, 1.28, 0, 1.72, 0.14, 1.16)
-    for (const x of [-0.62, 0.62]) tube(dark, x, 0.34, 0.56, 0.3, 0.3, 0.12, Math.PI / 2)
-    tube(gold, 0, 2.1, 0, 0.05, 0.06, 1.8)
-    for (let i = 0; i < 6; i++) {
-      box(i % 2 ? coral : cream, (i - 2.5) * 0.34, 2.95, 0, 0.34, 0.12, 1.55, 0.08)
-    }
-    globe('#f9b9c8', -0.25, 1.52, 0, 0.22, 0.24, 0.22)
-    globe('#ffdf8a', 0.25, 1.52, 0, 0.22, 0.24, 0.22)
-  })
+  const iceCream = model('Ice cream cart', iceCreamCart)
   place(iceCream, [[34, -41, -0.3]], 1.3, 3.1)
   const flags = model('Midway bunting', ({ tube, beam, face, globe }) => {
     for (const x of [-4.8, 4.8]) {
       tube(timber('#bd855c'), x, 2.55, 0, 0.095, 0.13, 5.1)
-      globe(gold, x, 5.15, 0, 0.19, 0.19, 0.19)
+      globe(metal(gold), x, 5.15, 0, 0.18, 0.18, 0.18)
     }
     const y = x => 4.18 + 0.9 * (x / 4.8) ** 2
     for (let i = 0; i < 9; i++) {
       const x = -4.8 + i * 9.6 / 9, end = x + 9.6 / 9
       beam(dark, [x, y(x), 0], [end, y(end), 0], 0.026)
       const a = [x + 0.15, y(x + 0.15), 0], b = [end - 0.12, y(end - 0.12), 0], c = [x + 0.7, y(x) - 0.79, 0.13]
-      const tint = [coral, cream, seaGreen, gold][i % 4]
+      const tint = fabric([coral, cream, seaGreen, gold][i % 4])
       face(tint, a, b, c)
       face(tint, c, b, a)
     }
   })
   place(flags, [[-4, 25.8], [6, 25.8], [32, 25.8], [-44, -22, 0.1], [44, -32, -0.1]])
-  const islands = model('Barrier island', ({ stone, tube, globe }) => {
+  const islands = model('Barrier island', ({ stone, shape }) => {
     stone('#d1b594', 0, -0.67, 0, 9.5, 1.84, 5.1)
     stone('#91ac8b', -0.5, 0.1, 0.1, 7.8, 1.31, 4.4)
     for (const x of [-3.1, -1, 2.6]) {
-      tube('#947a60', x, 1.63, 0, 0.11, 0.18, 1.38)
-      globe('#7da389', x, 2.66 + x * 0.12, 0, 1.14, 1.52, 1.12)
+      shape(branch, timber('#947a60'), x, 1.63, 0, 0.18, 1.38, 0.18)
+      shape(leafCluster, '#7da389', x, 2.66 + x * 0.12, 0, 1.14, 1.52, 1.12)
     }
   })
   place(islands, [[-102, -38, -0.7, 1.5], [-96, 48, 0.7, 1.5], [-8, 102, 0, 1.3], [88, 62, 0.8, 1.6], [82, -68, 0, 1.4], [-14, -94, 2.1, 1.9]])
@@ -212,13 +192,13 @@ function pier(root, place, edges) {
 }
 
 function marsh(root, place, edges) {
-  const willow = model('Willow tree', ({ tube, beam, stone }) => {
+  const willow = model('Willow tree', ({ tube, shape, stone }) => {
     tube(timber('#80684b'), 0, 2.1, 0, 0.27, 0.51, 4.2, 0, 0, 0.07)
     for (let i = 0; i < 8; i++) {
       const a = i * 2.4, x = 1.45 * Math.cos(a), z = 1.45 * Math.sin(a)
-      beam(timber('#826a4e'), [0, 2.1, 0], [x, 4.2, z], 0.14)
+      bough(shape, '#826a4e', 2.1, x, 2.1, z, 0.15)
       stone(['#78964e', '#93ac5d', '#a8bb67'][i % 3], x, 4.55 + 0.45 * Math.sin(i), z, 1.75, 1.36, 1.5, a)
-      stone('#88a45b', x * 1.55, 3.35, z * 1.53, 0.62, 1.38, 0.65, a)
+      shape(leafCluster, mineral('#88a45b'), x * 1.55, 3.35, z * 1.53, 0.62, 1.38, 0.65, 0, a)
     }
   })
   const trees = [[-46, 20], [-48, -24], [48, 24], [52, -16], [-32, -50], [34, -50], [44, -38]]
@@ -227,14 +207,28 @@ function marsh(root, place, edges) {
     trees.push([68 * Math.cos(a), 66 * Math.sin(a), a, 0.95 + (i % 4) * 0.24])
   }
   place(willow, trees, 2.7, 6)
-  const reeds = model('Cattail bed', ({ stone, beam, globe }) => {
+  const reeds = model('Cattail bed', ({ stone, shape, face, shell }) => {
     stone('#859d66', 0, 0.09, 0, 1.47, 0.22, 1.12)
     for (let i = 0; i < 11; i++) {
-      const x = Math.cos(i * 2.4) * (0.25 + i * 0.066), z = Math.sin(i * 2.4) * 0.75
-      const y = 1 + 0.38 * Math.sin(i)
-      beam('#698547', [x, 0.1, z], [x + 0.12, y, z], 0.033)
-      globe('#8e6243', x + 0.12, y, z, 0.075, 0.18, 0.075)
-      beam('#94ac55', [x, 0.1, z], [x - 0.32, y * 0.65, z + 0.16], 0.059)
+      const a = i * 2.4, x = Math.cos(a) * (0.25 + i * 0.066), z = Math.sin(a) * 0.75
+      const y = 1.12 + 0.36 * Math.sin(i)
+      shape(branch, '#758844', x + 0.061, (y + 0.1) / 2, z, 0.03, y - 0.087, 0.03, 0, 0, -Math.atan2(0.122, y - 0.1))
+      shell(straw('#885638'), [
+        [0.016, -0.162, '#62422c'], [0.068, -0.11, '#774731'], [0.066, 0.108, '#965838'],
+        [0.033, 0.163, '#b97644'], [0, 0.192, '#eabb75'],
+      ], 5, x + 0.124, y, z)
+      // Thin, pointed blades fold around each stalk.
+      for (const turn of [-1.6, 1.4]) {
+        const c = Math.cos(a + turn), s = Math.sin(a + turn)
+        const left = [x - s * 0.089, 0.148, z + c * 0.089], right = [x + s * 0.089, 0.148, z - c * 0.089]
+        const mid = [x + c * 0.151, y * 0.52, z + s * 0.151], tip = [x + c * 0.391, y * 0.949, z + s * 0.391]
+        for (const [tint, side] of [['#8aa13f', left], ['#b2c55b', right]]) {
+          face(tint, mid, side, tip)
+          face(tint, tip, side, mid)
+        }
+        face('#708a41', left, right, mid)
+        face('#708a41', mid, right, left)
+      }
     }
   })
   place(reeds, [...edges, ...Array.from({ length: 40 }, (_, i) => {
@@ -365,25 +359,19 @@ function city(root, place, edges) {
   hourHand.position.set(0, 8.2, 1.93)
   clockTower.add(hourHand)
   // Café umbrellas & benches around the square
-  const bench = model('Park bench', ({ box }) => {
-    for (const z of [-0.2, 0, 0.2]) box(timber('#a97d56'), 0, 0.44, z, 1.9, 0.1, 0.175)
-    for (const y of [0.72, 0.96]) box(timber('#b5865c'), 0, y, -0.24, 1.9, 0.205, 0.1)
-    for (const x of [-0.78, 0.78]) {
-      box(dark, x, 0.2, 0, 0.12, 0.4, 0.52)
-      box(dark, x, 0.68, -0.3, 0.11, 0.69, 0.09)
-    }
-  })
-  place(bench, destinations.road.benches)
+  place(model('Park bench', bench), destinations.road.benches)
   for (let i = 0; i < 3; i++) {
-    const tower = model('Downtown skyline', ({ box, tube }) => {
+    const tower = model('Downtown skyline', ({ box, tube, stripe }) => {
       const h = 11 + i * 3.5, w = 5.7 + i
       box(['#84949f', '#9a979a', '#7e9ca4'][i], 0, h / 2, 0, w, h, w)
       box('#a7acaa', 0, h + 0.9, 0, w - 0.9, 1.8, w - 0.9)
       box('#879398', 0, h + 2.1, 0, w - 2.1, 1, w - 2.1)
+      // Distant ribbon windows need only the outside face of the glass.
       for (let y = 1.5; y < h; y += 1.7) {
         for (const side of [-1, 1]) {
-          box(glass('#607d8b'), 0, y, side * w / 2, w - 0.7, 0.65, 0.09)
-          box(glass('#6e8793'), side * w / 2, y, 0, 0.09, 0.65, w - 0.7)
+          const edge = side * (w / 2 + 0.045)
+          stripe(glass('#607d8b'), 0, y, edge, w - 0.7, 0.65, 0, side > 0 ? 0 : Math.PI)
+          stripe(glass('#6e8793'), edge, y, 0, w - 0.7, 0.65, 0, side * Math.PI / 2)
         }
       }
       if (i === 2) tube('#75828a', 0, h + 4.1, 0, 0.055, 0.12, 3.8)
@@ -519,13 +507,7 @@ function airport(root, place, edges) {
     }
   })
   place(fuelDepot, [[-6, -50, 0]], 3.6, 3.1)
-  const trolley = model('Baggage cart', ({ box, tube }) => {
-    box('#d7ad55', 0, 0.53, 0, 2.05, 0.2, 1.21)
-    for (const x of [-0.71, 0.71]) for (const z of [-0.59, 0.59]) tube(dark, x, 0.28, z, 0.24, 0.24, 0.16, Math.PI / 2)
-    box('#63989b', -0.44, 0.98, 0, 0.84, 0.72, 0.81)
-    box('#c48152', 0.46, 0.86, 0, 0.77, 0.48, 0.86)
-    for (const x of [-0.65, -0.22]) box(cream, x, 1.35, 0, 0.07, 0.035, 0.81)
-  })
+  const trolley = model('Baggage cart', luggageCart)
   place(trolley, edges)
   const jet = model('Skylark airliner', ({ globe, box, face, tube }) => {
     globe('#f6f1dc', 0, 1.27, 0, 5.65, 0.94, 0.99)
@@ -563,11 +545,16 @@ function airport(root, place, edges) {
     const a = i * tau / 24
     return [104 * Math.cos(a), 100 * Math.sin(a), -a + 1.57, 1.05 + (i % 4) * 0.26]
   }))
-  const lights = model('Runway edge lights', ({ tube, globe }) => {
+  const lights = model('Runway edge lights', ({ shell, shape }) => {
+    const lens = new THREE.SphereGeometry(1, 8, 3, 0, tau, 0, Math.PI / 2)
     for (const z of [-4.25, 4.25]) {
-      tube('#536976', 0, 0.21, z, 0.09, 0.13, 0.42)
-      globe(gold, 0, 0.46, z, 0.16, 0.1, 0.16)
+      shell(metal('#ffffff'), [
+        [0.133, 0, '#3c5056'], [0.096, 0.34, '#7b939b'],
+        [0.165, 0.389, '#324953'], [0.159, 0.432, '#7993a1'],
+      ], 8, 0, 0, z)
+      shape(lens, glass(gold), 0, 0.43, z, 0.159, 0.128, 0.159)
     }
+    lens.dispose()
   })
   place(lights, Array.from({ length: 29 }, (_, i) => [(i - 14) * 5, 30]))
   jet.name = 'Departing cargo plane'
@@ -729,13 +716,13 @@ function maple(root, place, edges) {
   const clear = (x, z, m = 3) => ![[0, 0], [m, 0], [-m, 0], [0, m], [0, -m]].some(([dx, dz]) =>
     inDistrict('firehouse', x + dx, z + dz) || (x + dx >= yard.minX && x + dx <= yard.maxX && z + dz >= yard.minZ && z + dz <= yard.maxZ))
   const leaves = ['#e0632f', '#c8432f', '#eea53b', '#d97a2b', '#f2c04a', '#b9472f']
-  const tree = model('Autumn maple', ({ tube, beam, stone }) => {
+  const tree = model('Autumn maple', ({ tube, shape, stone }) => {
     tube(timber('#76573f'), 0, 1.55, 0, 0.21, 0.36, 3.1)
     stone(leaves[4], 0, 5.15, 0, 2.05, 1.7, 1.95)
     for (let i = 0; i < 6; i++) {
       const a = i * 2.4, x = 1.45 * Math.cos(a), z = 1.4 * Math.sin(a)
-      beam(timber('#7b5b43'), [0, 2.7, 0], [x * 0.75, 3.9, z * 0.75], 0.11)
-      stone(leaves[i], x, 4.25 + 0.35 * Math.sin(i * 1.7), z, 1.7, 1.45, 1.6, a)
+      bough(shape, '#7b5b43', 2.7, x * 0.75, 1.2, z * 0.75, 0.124)
+      shape(leafCluster, mineral(leaves[i]), x, 4.25 + 0.35 * Math.sin(i * 1.7), z, 1.7, 1.45, 1.6, 0, a)
     }
   })
   const homes = [
@@ -807,16 +794,7 @@ function maple(root, place, edges) {
     for (const x of [-0.36, 0.36]) tube(fabric('#8f6841'), x, 0.72, 0, 0.735, 0.735, 0.06, 0, 0, Math.PI / 2, 18)
   })
   place(bale, [...edges, [-46, -11, 0.4], [-49, -14.5, 1.3], [-50, -8.5, 2.6], [46, 30, 0.9], [49, 26.5, 2.2]], 1, 1.45)
-  const hydrant = model('Fire hydrant', ({ tube, globe }) => {
-    tube(mineral('#bab3a5'), 0, 0.06, 0, 0.32, 0.36, 0.12)
-    tube(coral, 0, 0.5, 0, 0.17, 0.2, 0.78)
-    tube(coral, 0, 0.92, 0, 0.25, 0.25, 0.1)
-    globe(coral, 0, 1, 0, 0.18, 0.16, 0.18)
-    tube(gold, 0, 1.17, 0, 0.04, 0.07, 0.1)
-    for (const s of [-1, 1]) tube(gold, s * 0.24, 0.62, 0, 0.075, 0.075, 0.16, 0, 0, Math.PI / 2)
-    tube(gold, 0, 0.6, 0.24, 0.1, 0.1, 0.14, Math.PI / 2)
-  })
-  place(hydrant, [[33.4, 5.2, -Math.PI / 2], [33.4, -1.2, -Math.PI / 2], [-33.4, 18.5, Math.PI / 2], [1.5, 39.4, Math.PI], [-2, -17.6], [14, -17.6]])
+  place(model('Fire hydrant', hydrant), [[33.4, 5.2, -Math.PI / 2], [33.4, -1.2, -Math.PI / 2], [-33.4, 18.5, Math.PI / 2], [1.5, 39.4, Math.PI], [-2, -17.6], [14, -17.6]])
   // The water tower on Maple Hill carries a rooster vane and a pinwheel.
   const landmark = new THREE.Group()
   landmark.name = 'Maple Hill water tower'

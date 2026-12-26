@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { mergeParts, roundedRock } from './batch-geometry.js'
-import { brick, fabric, finishPart, metal, mineral, propMaterial, timber } from './prop-material.js'
+import { mergeParts, moulding, roundedRock } from './batch-geometry.js'
+import { enamel, fabric, finishPart, metal, mineral, plate, printed, propMaterial, shingles, timber, webbing } from './prop-material.js'
+import { print } from './prop-prints.js'
 import { spanHalfLength, spanDeckHeight } from './worksite-geometry.js'
 
 export { spanHalfLength, spanDeckHeight }
@@ -8,7 +9,10 @@ export { spanHalfLength, spanDeckHeight }
 const TAU = Math.PI * 2
 
 const boxShape = new THREE.BoxGeometry(1, 1, 1)
+const label = new THREE.PlaneGeometry()
+const medallion = new THREE.CircleGeometry(0.5, 24)
 const ball = new THREE.SphereGeometry(1, 16, 11)
+const dot = new THREE.SphereGeometry(1, 6, 4)
 const bead = new THREE.SphereGeometry(1, 8, 5)
 const bulb = new THREE.SphereGeometry(1, 12, 8)
 const poles = new Map()
@@ -33,54 +37,96 @@ export function turnedShell(profile, sides = 16) {
 }
 
 export function trafficCone() {
-  const orange = '#f47935', white = '#fff5db'
+  const orange = '#f87831', white = '#fff6db'
   return turnedShell([
-    [0, 0.095, '#ab4829'], [0.23, 0.095, '#c24b26'], [0.235, 0.13, orange], [0.213, 0.154, '#ff9249'],
-    [0.207, 0.158, '#d95821'], [0.164, 0.312, orange], [0.163, 0.314, white], [0.134, 0.416, white],
-    [0.133, 0.418, orange], [0.105, 0.516, orange], [0.104, 0.518, white], [0.086, 0.583, white],
-    [0.085, 0.585, orange], [0.053, 0.702, orange], [0.049, 0.718, '#ff994f'],
-    [0.032, 0.718, '#f78739'], [0.03, 0.709, '#a74626'], [0.03, 0.66, '#612b24'], [0, 0.66, '#612b24'],
+    [0.226, 0.095, '#ab4829'], [0.235, 0.13, orange], [0.213, 0.154, '#ff9950'],
+    [0.207, 0.158, '#c8411a'], [0.164, 0.304, orange], [0.167, 0.312, '#cbbd9e'],
+    [0.165, 0.317, white], [0.135, 0.416, white], [0.131, 0.421, '#e95a21'],
+    [0.105, 0.516, orange], [0.107, 0.518, white], [0.088, 0.583, white],
+    [0.085, 0.588, '#cd3e12'], [0.055, 0.689, orange], [0.058, 0.71, '#ff9c51'],
+    [0.049, 0.722, '#ffac61'], [0.032, 0.722, orange], [0.03, 0.664, '#542627'], [0, 0.664, '#542627'],
   ], 12)
 }
 
 export function stripedBall(radius) {
-  return createPaintedProp('Striped beach ball', ({ shape, tube }) => {
-    const panels = ['#eb6d52', '#fff2d0', '#40ada7', '#fff2d0', '#f4be48', '#fff2d0']
-    const angle = TAU / panels.length
-    const cap = 0.31
+  return createPaintedProp('Striped beach ball', ({ shape, tube, stamp }) => {
+    const panels = ['#ea5840', '#fff1c9', '#1dafa9', '#fff1c9', '#ffc444', '#fff1c9']
+    const angle = TAU / panels.length, cap = 0.32
+    // Pinch each vinyl panel along its weld. Keep the two rims circular
+    // so the end caps meet every panel, even on a rolling ball.
     for (const [i, color] of panels.entries()) {
-      const strip = new THREE.SphereGeometry(1, 6, 14, angle * i, angle, cap, Math.PI - 2 * cap)
-      shape(strip, color, 0, 0, 0, radius, radius, radius)
+      const strip = new THREE.SphereGeometry(1, 8, 12, angle * i, angle, cap, Math.PI - 2 * cap)
+      const { position, uv } = strip.attributes
+      const tint = new THREE.Color(color)
+      const colors = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3)
+      for (let j = 0; j < position.count; j++) {
+        const u = uv.getX(j), v = uv.getY(j)
+        const join = Math.abs(u - 0.5) ** 6 * 64
+        const pinch = 1 - 0.022 * join * Math.sin(Math.PI * v)
+        const light = (1 - 0.33 * join) * (v === 0 || v === 1 ? 0.73 : 1)
+        colors.setXYZ(j, tint.r * light, tint.g * light, tint.b * light)
+        position.setXYZ(j, position.getX(j) * pinch, position.getY(j) * pinch, position.getZ(j) * pinch)
+      }
+      strip.setAttribute('color', colors)
+      strip.computeVertexNormals()
+      shape(strip, '#ffffff', 0, 0, 0, radius, radius, radius)
       strip.dispose()
     }
     for (const start of [0, Math.PI - cap]) {
-      const end = new THREE.SphereGeometry(1, 36, 2, 0, TAU, start, cap)
-      shape(end, '#ffda88', 0, 0, 0, radius, radius, radius)
+      const end = new THREE.SphereGeometry(1, 48, 2, 0, TAU, start, cap)
+      shape(end, '#ffd876', 0, 0, 0, radius, radius, radius)
       end.dispose()
     }
-    tube('#fff1d2', 0, radius, 0, 0.052, 0.059, 0.012)
-    tube('#b36940', 0, radius + 0.009, 0, 0.031, 0.031, 0.009)
+    tube('#fff1d2', 0, radius - 0.009, 0, 0.112, 0.121, 0.027)
+    tube('#ae5938', 0, radius + 0.012, 0, 0.042, 0.052, 0.016)
+    tube('#f47a43', 0, radius + 0.026, 0, 0.04, 0.038, 0.015)
+    tube('#fff1d2', 0, -radius + 0.01, 0, 0.146, 0.146, 0.028, 0, 0, 0, 24)
+    stamp('harbor', '#ef8b37', 0, -radius - 0.006, 0, 0.255, 0.255, Math.PI / 2)
   })
 }
 
 export function createPaintedProp(name, draw) {
   const parts = []
+  const faces = new Map()
   function shape(geometry, color, x, y, z, w = 1, h = 1, d = 1, rx = 0, ry = 0, rz = 0) {
-    const part = new THREE.BufferGeometry().copy(geometry)
     transform.position.set(x, y, z)
     transform.scale.set(w, h, d)
-    finishPart(part, geometry, color, transform.scale, parts.length)
+    const part = finishPart(geometry, color, transform.scale, parts.length)
     transform.rotation.set(rx, ry, rz)
     transform.updateMatrix()
     part.applyMatrix4(transform.matrix)
     parts.push(part)
   }
+  function shell(finish, profile, sides, x = 0, y = 0, z = 0, w = 1, h = 1, d = 1) {
+    const geometry = turnedShell(profile, sides)
+    shape(geometry, finish, x, y, z, w, h, d)
+    geometry.dispose()
+  }
   function box(color, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {
     shape(boxShape, color, x, y, z, w, h, d, rx, ry, rz)
   }
+  function block(color, x, y, z, w, h, d, radius, rx = 0, ry = 0, rz = 0) {
+    const geo = moulding(w, h, d, radius)
+    shape(geo, color, x, y, z, 1, 1, 1, rx, ry, rz)
+    geo.dispose()
+  }
+  function stamp(name, color, x, y, z, w, h, rx = 0, ry = 0, rz = 0) {
+    const round = name === 'harbor' || name === 'wash' || name === 'gauge'
+    shape(round ? medallion : label, printed(print[name], color), x, y, z, w, h, 1, rx, ry, rz)
+  }
+  // Flat painted stripes and flush trim need only the two outward triangles.
+  function stripe(color, x, y, z, w, h, rx = 0, ry = 0, rz = 0, skew = 0) {
+    const surface = skew ? label.clone() : label
+    if (skew) {
+      const { position } = surface.attributes
+      for (let i = 0; i < position.count; i++) position.setX(i, position.getX(i) + skew * position.getY(i))
+    }
+    shape(surface, color, x, y, z, w, h, 1, rx, ry, rz)
+    if (skew) surface.dispose()
+  }
   function globe(color, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {
     const radius = Math.max(w, h, d)
-    shape(radius <= 0.18 ? bead : radius <= 0.4 ? bulb : ball, color, x, y, z, w, h, d, rx, ry, rz)
+    shape(radius <= 0.081 ? dot : radius <= 0.18 ? bead : radius <= 0.4 ? bulb : ball, color, x, y, z, w, h, d, rx, ry, rz)
   }
   function stone(color, x, y, z, w, h, d, spin = 0) {
     shape(roundedRock, mineral(color), x, y, z, w, h, d, 0, spin)
@@ -100,15 +146,14 @@ export function createPaintedProp(name, draw) {
       radius, radius, length, rotation.x, rotation.y, rotation.z, 7)
   }
   function face(color, a, b, c) {
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c], 3))
-    geo.computeVertexNormals()
-    shape(geo, color, 0, 0, 0)
-    geo.dispose()
+    // Collect loose triangles (straw, leaves, feathers) by finish so a
+    // handful of blades doesn't allocate hundreds of temporary geometries.
+    if (!faces.has(color)) faces.set(color, [])
+    faces.get(color).push(...a, ...b, ...c)
   }
   function hoop(color, x, y, z, rad, width, rx = 0, ry = 0, rz = 0, arc = TAU) {
-    const segments = rad < 0.15 ? 12 : rad < 0.35 ? 16 : 32
-    const torus = new THREE.TorusGeometry(rad, width, 6, segments, arc)
+    const segments = rad < 0.28 ? 12 : rad < 0.6 ? 16 : 32
+    const torus = new THREE.TorusGeometry(rad, width, rad < 0.35 ? 5 : 6, segments, arc)
     shape(torus, color, x, y, z, 1, 1, 1, rx, ry, rz)
     torus.dispose()
   }
@@ -150,7 +195,14 @@ export function createPaintedProp(name, draw) {
     shape(geometry, color, x, 0, z, length, height, depth, 0, direction > 0 ? 0 : Math.PI)
     geometry.dispose()
   }
-  draw({ box, globe, stone, tube, hoop, flag, ramp, beam, face, shape })
+  draw({ box, block, stamp, stripe, globe, stone, tube, hoop, flag, ramp, beam, face, shape, shell })
+  for (const [color, vertices] of faces) {
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+    geo.computeVertexNormals()
+    shape(geo, color, 0, 0, 0)
+    geo.dispose()
+  }
   const geometry = mergeParts(parts)
   parts.forEach((part) => part.dispose())
   const mesh = new THREE.Mesh(geometry, propMaterial)
@@ -163,19 +215,33 @@ export function createPaintedProp(name, draw) {
 function palletBase(box) {
   // Forks pass between the three runners under the slatted top.
   for (const z of [-0.57, 0, 0.57]) box(timber('#926540'), 0, 0.025, z, 1.58, 0.05, 0.22)
-  for (const x of [-0.67, 0, 0.67]) box(timber('#a77648'), x, 0.105, 0, 0.17, 0.12, 1.4)
+  for (const x of [-0.67, 0, 0.67]) box(timber('#a77648'), x, 0.105, 0, 0.17, 0.12, 1.386)
   for (let i = 0; i < 6; i++)
     box(timber(i % 2 ? '#c08c55' : '#d19f68'), 0, 0.196, -0.588 + i * 0.235, 1.6, 0.064, 0.205)
+  // Fork-entry paint on the two outer stringers.
+  for (const x of [-0.67, 0.67]) for (const z of [-0.695, 0.695]) {
+    box('#216565', x, 0.105, z, 0.155, 0.098, 0.01)
+  }
+}
+
+// A pressed, folded-steel clasp with the tail of the strap threaded back
+// through it. The entire fitting batches into the load, including its latch.
+function buckle(box, x, y, z, angle) {
+  const sx = Math.sin(angle), sz = Math.cos(angle)
+  box(metal('#445c5c'), x, y, z, 0.13, 0.154, 0.028, 0, angle)
+  box(metal('#eee1ba'), x + sx * 0.012, y, z + sz * 0.012, 0.117, 0.138, 0.025, 0, angle)
+  box('#324749', x + sx * 0.026, y, z + sz * 0.026, 0.076, 0.091, 0.008, 0, angle)
+  box(metal('#ccb27a'), x + sx * 0.031, y, z + sz * 0.031, 0.089, 0.029, 0.014, 0, angle)
 }
 
 function pallet() {
-  return createPaintedProp('Strapped supply pallet', ({ box, tube, face }) => {
+  return createPaintedProp('Strapped supply pallet', ({ box, block, tube, stamp }) => {
     palletBase(box)
     const honey = timber('#dea964'),
       light = timber('#eabf85'),
       edge = timber('#aa7546'),
-      binding = fabric('#358483')
-    box(timber('#af7d4b'), 0, 0.744, 0, 1.4, 1.035, 1.12)
+      binding = webbing('#208684')
+    box(timber('#79503a'), 0, 0.744, 0, 1.4, 1.035, 1.12)
     for (let i = 0; i < 5; i++) {
       const y = 0.335 + i * 0.206
       for (const s of [-1, 1]) {
@@ -195,41 +261,34 @@ function pallet() {
     for (let i = 0; i < 5; i++) box(i % 2 ? honey : light, -0.57 + i * 0.285, 1.284, 0, 0.268, 0.062, 1.183)
     for (const x of [-0.425, 0.425]) {
       for (const side of [-1, 1]) {
-        box(binding, x, 0.77, side * 0.638, 0.075, 1.082, 0.031)
-        box(metal('#d7d1b3'), x, 0.7, side * 0.658, 0.108, 0.13, 0.021)
-        box(metal('#5a7370'), x, 0.7, side * 0.673, 0.076, 0.068, 0.013)
+        box(binding, x, 0.78, side * 0.638, 0.085, 1.105, 0.029)
+        buckle(box, x, 0.7, side * 0.659, side > 0 ? 0 : Math.PI)
+        box(metal('#586563'), x, 1.304, side * 0.584, 0.152, 0.022, 0.127)
       }
-      box(binding, x, 1.329, 0, 0.076, 0.028, 1.296)
+      box(binding, x, 1.329, 0, 0.085, 0.028, 1.296)
     }
     for (const sign of [-1, 1]) {
       // A simple handle recess lets the child recognize the wooden crate.
-      box(timber('#8b603e'), sign * 0.733, 0.993, 0, 0.016, 0.096, 0.276)
-      box(timber('#d4a970'), sign * 0.742, 0.929, 0, 0.029, 0.043, 0.31)
+      block(timber('#623f2a'), sign * 0.732, 0.962, 0, 0.025, 0.116, 0.316, 0.012)
+      box(light, sign * 0.742, 0.888, 0, 0.035, 0.043, 0.35)
+      stamp('harbor', '#dc7b3b', sign * 0.736, 0.579, 0, 0.398, 0.398, 0, sign * Math.PI / 2)
       for (const x of [-0.654, 0.654]) for (const y of [0.28, 1.21]) {
-        tube(metal('#786556'), x, y, sign * 0.633, 0.021, 0.021, 0.015, Math.PI / 2, 0, 0, 6)
+        tube(metal('#695043'), x, y, sign * 0.633, 0.029, 0.029, 0.015, Math.PI / 2, 0, 0, 6)
       }
-      // This-way-up stamp, clear of the straps and diagonal brace.
-      const ink = '#28575b'
-      box('#fff1cd', 0.18, 0.548, sign * 0.598, 0.32, 0.26, 0.014)
-      box(ink, 0.18, 0.46, sign * 0.608, 0.26, 0.018, 0.007)
-      for (const x of [0.117, 0.243]) {
-        box(ink, x, 0.53, sign * 0.608, 0.035, 0.11, 0.007)
-        const z = sign * 0.612
-        face(ink, [x - sign * 0.056, 0.58, z], [x + sign * 0.056, 0.58, z], [x, 0.65, z])
-      }
+      stamp('shipping', '#fff1cd', 0.154, 0.524, sign * 0.597, 0.304, 0.31, 0, sign > 0 ? 0 : Math.PI)
     }
   })
 }
 
 function bridgeSpan() {
-  return createPaintedProp('Prefabricated bridge span', ({ box, tube }) => {
+  return createPaintedProp('Prefabricated bridge span', ({ box, block, tube, stamp }) => {
     const length = spanHalfLength * 2
     for (const z of [-0.78, 0, 0.78]) {
       box(metal('#4d7174'), 0, 0.067, z, length, 0.134, 0.145)
       box(metal('#709094'), 0, 0.018, z, length, 0.036, 0.218)
     }
     for (const x of [-2.18, -1.1, 0, 1.1, 2.18]) box(metal('#5c8280'), x, 0.122, 0, 0.105, 0.068, 1.9)
-    box(timber('#9c7951'), 0, spanDeckHeight - .030, 0, length, .044, 1.96)
+    box(timber('#624835'), 0, spanDeckHeight - 0.05, 0, length, 0.044, 1.96)
     for (let i = 0; i < 16; i++) {
       const width = length / 16
       box(
@@ -244,16 +303,26 @@ function bridgeSpan() {
     }
     // Shallow vermilion steel guards and diagonals frame the pale timber deck.
     for (const z of [-0.945, 0.945]) {
-      box('#b96b4a', 0, 0.192, z, length, 0.091, 0.11)
-      box('#d98356', 0, 0.585, z, length, 0.074, 0.091)
+      box(enamel('#ad503a'), 0, 0.192, z, length, 0.091, 0.11)
+      block(enamel('#dc6742'), 0, 0.585, z, length, 0.08, 0.099, 0.017)
       for (let i = 0; i < 6; i++) {
         const x = -2.24 + i * 0.896
-        box('#ba6745', x, 0.394, z, 0.083, 0.46, 0.085)
-        if (i < 5) box('#e39761', x + 0.448, 0.391, z, 0.963, 0.054, 0.072, 0, 0, (i % 2 ? 1 : -1) * 0.36)
+        box(enamel('#ba573b'), x, 0.394, z, 0.083, 0.46, 0.085)
+        if (i < 5) box(enamel('#eb9c57'), x + 0.448, 0.391, z, 0.963, 0.054, 0.072, 0, 0, (i % 2 ? 1 : -1) * 0.36)
         tube(metal('#f0b37b'), x, 0.628, z, 0.051, 0.054, 0.032, 0, 0, 0, 8)
-        box('#934836', x, 0.308, z, 0.13, 0.16, 0.099)
+        box(metal('#793d34'), x, 0.308, z, 0.13, 0.16, 0.099)
         tube(metal('#eac486'), x, 0.314, z, 0.034, 0.034, 0.108, Math.PI / 2, 0, 0, 6)
+        if (i === 0 || i === 5) box('#ffe5a0', x, 0.466, z, 0.092, 0.107, 0.093)
       }
+      box(metal('#335360'), 0, 0.405, z, 0.31, 0.272, 0.09)
+      for (const side of [-1, 1]) {
+        stamp('lift', '#f8bf43', 0, 0.405, z + side * 0.049, 0.242, 0.241, 0, side > 0 ? 0 : Math.PI)
+      }
+    }
+    // Galvanised thresholds on both ends, clear of the bearing plates.
+    for (const side of [-1, 1]) {
+      box(plate('#839498'), side * (spanHalfLength - 0.087), 0.238, 0, 0.172, 0.014, 1.78)
+      for (const z of [-0.72, 0.72]) box('#ffd368', side * 2.094, 0.241, z, 0.131, 0.008, 0.324)
     }
     for (const x of [-1.65, 1.65])
       for (const z of [-0.81, 0.81]) {
@@ -265,18 +334,19 @@ function bridgeSpan() {
 
 // The bore darkens towards the middle, even when contact shadows are off.
 export function drainpipe(radius, length) {
-  const end = length / 2, bevel = 0.06 * radius, inside = 0.8 * radius
+  const end = length / 2, bevel = 0.06 * radius, inside = 0.77 * radius
   const lip = [
-    [inside, end - radius, '#21454e'], [inside, end - bevel, '#336269'],
-    [inside + bevel / 2, end, '#89c8bd'], [radius - bevel / 2, end, '#9ed6c7'],
-    [radius, end - bevel, '#529c9b'],
+    [inside, end - radius * 1.3, '#0f2c37'], [inside, end - bevel, '#25535b'],
+    [inside + bevel / 2, end, '#87c8bd'], [radius - bevel / 2, end, '#aff0db'],
+    [radius, end - bevel, '#58aaa8'], [radius, end - 4 * bevel, '#397e82'],
+    [radius - bevel, end - 5 * bevel, '#1b575e'], [radius - bevel, end - 6 * bevel, '#479596'],
   ]
   const other = lip.map(([r, z, tint]) => [r, -z, tint])
   return turnedShell([...other, ...lip.reverse(), other[0]])
 }
 
 function pipePallet() {
-  return createPaintedProp('Drainpipe pallet', ({ box, shape }) => {
+  return createPaintedProp('Drainpipe pallet', ({ box, shape, stamp }) => {
     palletBase(box)
     const pipe = drainpipe(0.205, 1.504)
     for (const [x, y] of [[-0.42, 0.45], [0, 0.45], [0.42, 0.45], [-0.21, 0.81], [0.21, 0.81]]) {
@@ -284,23 +354,31 @@ function pipePallet() {
     }
     pipe.dispose()
     // Follow the common tangent of the two rows instead of cutting through the tubes.
-    const strap = fabric('#e2aa36')
-    const path = [[0.24, 1.03], [0.35, 0.99], [0.405, 0.92], [0.616, 0.56], [0.642, 0.46], [0.642, 0.22]]
+    const strap = { ...webbing('#f3ae26'), axis: 0 }
+    const path = [[0.24, 1.016], [0.35, 0.975], [0.394, 0.91], [0.605, 0.55], [0.628, 0.46], [0.628, 0.22]]
     for (const z of [-0.43, 0.43]) {
-      box(strap, 0, 1.03, z, 0.49, 0.024, 0.075)
+      box(strap, 0, 1.016, z, 0.49, 0.024, 0.083)
       for (let i = 1; i < path.length; i++) {
         const [x, y] = path[i - 1], [xx, yy] = path[i]
         for (const sign of [-1, 1]) {
           box(strap, sign * (x + xx) / 2, (y + yy) / 2, z, Math.hypot(xx - x, yy - y) + 0.009,
-            0.024, 0.075, 0, 0, sign * Math.atan2(yy - y, xx - x))
+            0.024, 0.083, 0, 0, sign * Math.atan2(yy - y, xx - x))
         }
       }
+      for (const sign of [-1, 1]) {
+        buckle(box, sign * 0.65, 0.366, z, sign * Math.PI / 2)
+        box(timber('#996541'), sign * 0.546, 0.256, z, 0.138, 0.052, 0.23)
+      }
+    }
+    for (const side of [-1, 1]) {
+      box(enamel('#196368'), side * 0.619, 0.45, 0, 0.035, 0.173, 0.304)
+      stamp('shipping', '#fff1cd', side * 0.64, 0.45, 0, 0.202, 0.15, 0, side * Math.PI / 2)
     }
   })
 }
 
 function timberPallet() {
-  return createPaintedProp('Banded lumber pallet', ({ box }) => {
+  return createPaintedProp('Banded lumber pallet', ({ box, stamp }) => {
     palletBase(box)
     for (let layer = 0; layer < 5; layer++) {
       for (let i = 0; i < 4; i++) {
@@ -308,16 +386,30 @@ function timberPallet() {
         box(timber(color), (i - 1.5) * 0.32, 0.31 + layer * 0.15, 0.025 * ((i + layer) % 2), 0.305, 0.14, 1.9)
       }
     }
+    const binding = webbing('#2c6579')
     for (const z of [-0.55, 0.55]) {
-      box(fabric('#486c75'), 0, 1, z, 1.29, 0.035, 0.09)
-      for (const sign of [-1, 1]) box(fabric('#486c75'), sign * 0.64, 0.62, z, 0.034, 0.76, 0.09)
+      box(binding, 0, 1.008, z, 1.35, 0.022, 0.09)
+      for (const sign of [-1, 1]) {
+        box(metal('#b27948'), sign * 0.573, 0.99, z, 0.155, 0.023, 0.16)
+        box(metal('#b27948'), sign * 0.641, 0.946, z, 0.023, 0.111, 0.16)
+        box(binding, sign * 0.662, 0.617, z, 0.029, 0.78, 0.09)
+        buckle(box, sign * 0.684, 0.59, z, sign * Math.PI / 2)
+      }
+    }
+    // Painted grading marks on two of the cut ends.
+    for (const sign of [-1, 1]) {
+      for (const [x, y] of [[-0.48, 0.91], [0.16, 0.46]]) {
+        const z = sign * 0.953 + (y < 0.6 ? 0.025 : 0)
+        for (const offset of [-0.031, 0.031]) box('#417271', x + offset, y, z, 0.032, 0.113, 0.004, 0, 0, 0.48)
+      }
+      stamp('shipping', '#f8df99', sign * 0.636, 0.612, 0.026, 0.253, 0.242, 0, sign * Math.PI / 2)
     }
   })
 }
 
 // Fire Station: a pallet of honey-yellow bricks, strapped in two bands.
 function brickPallet() {
-  return createPaintedProp('Brick pallet', ({ box }) => {
+  return createPaintedProp('Brick pallet', ({ box, stamp }) => {
     palletBase(box)
     const tints = ['#e3b35e', '#d9a24f', '#ecc272', '#cf9645']
     for (let course = 0; course < 8; course++) {
@@ -327,17 +419,22 @@ function brickPallet() {
         const x = -0.575 + i * 0.23 + offset
         const width = i === 5 && offset ? 0.105 : 0.22
         for (const z of [-0.29, 0.29]) {
-          box(brick(tints[(i + course * 3 + (z > 0 ? 1 : 0)) % 4]), x - (width < 0.2 ? 0.0575 : 0), y, z, width, 0.125, 0.55)
+          box(mineral(tints[(i + course * 3 + (z > 0 ? 1 : 0)) % 4]), x - (width < 0.2 ? 0.0575 : 0), y, z, width, 0.125, 0.55)
         }
       }
-      if (offset) for (const z of [-0.29, 0.29]) box(brick(tints[course % 4]), -0.6325, y, z, 0.105, 0.125, 0.55)
+      if (offset) for (const z of [-0.29, 0.29]) box(mineral(tints[course % 4]), -0.6325, y, z, 0.105, 0.125, 0.55)
     }
     // Mortar-grey shrink wrap at the top and two red bands keep the stack together.
     box(fabric('#d8d1c2'), 0, 1.31, 0, 1.4, 0.02, 1.14)
     for (const x of [-0.42, 0.42]) {
-      box(fabric('#c4513d'), x, 1.325, 0, 0.08, 0.02, 1.16)
-      for (const z of [-0.585, 0.585]) box(fabric('#c4513d'), x, 0.77, z, 0.08, 1.1, 0.02)
+      box(webbing('#cd4634'), x, 1.334, 0, 0.09, 0.027, 1.218)
+      for (const s of [-1, 1]) {
+        box(metal('#625d58'), x, 1.285, s * 0.579, 0.169, 0.096, 0.022)
+        box(webbing('#cd4634'), x, 0.778, s * 0.601, 0.09, 1.11, 0.026)
+        buckle(box, x, 0.868, s * 0.622, s === 1 ? 0 : Math.PI)
+      }
     }
+    stamp('flame', '#d74d35', 0, 1.323, 0, 0.474, 0.474, -Math.PI / 2)
   })
 }
 
@@ -365,7 +462,7 @@ function hipRoof() {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
     geometry.computeVertexNormals()
-    shape(geometry, '#c4513d', 0, 0, 0)
+    shape(geometry, shingles('#ce4e37'), 0, 0, 0)
     geometry.dispose()
     // Dark ridge and hip caps read as tiles from the play camera.
     tube('#8f3328', 0, ridgeHeight, 0, 0.05, 0.05, ridgeHalf * 2, 0, 0, Math.PI / 2, 8)

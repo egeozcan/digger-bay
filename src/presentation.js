@@ -1,6 +1,8 @@
 import { footprints, sampleTracks } from './track-path.js'
 import * as THREE from 'three'
 import { sunset, unlit } from './night-light.js'
+import { ballRadius } from './beach-ball.js'
+import { barriers, cargoFootprints, cones } from './worksite-geometry.js'
 
 export function lightScene(scene, shadowSize = 2048) {
   const sky = new THREE.HemisphereLight('#e8f5ff', '#be8c67', 1.22)
@@ -54,8 +56,14 @@ export function contactShadow(width, length) {
     new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      vertexShader:
-        'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      vertexShader: `varying vec2 vUv; void main(){
+        vUv=uv;
+        vec4 p=vec4(position,1.);
+        #ifdef USE_INSTANCING
+          p = instanceMatrix * p;
+        #endif
+        gl_Position=projectionMatrix*modelViewMatrix*p;
+      }`,
       fragmentShader: `varying vec2 vUv; void main(){
       vec2 p=abs(vUv*2.-1.);
       float edge=pow(pow(p.x,3.)+pow(p.y,3.),.3333);
@@ -68,6 +76,90 @@ export function contactShadow(width, length) {
   mesh.position.y = 0.034
   mesh.renderOrder = 1
   return mesh
+}
+
+// Ground the small, movable props even on screens without ambient occlusion.
+// The whole yard shares a single draw. No buffer uploads while at rest.
+export function createPropContacts(scene) {
+  const { geometry, material } = contactShadow(1, 1)
+  geometry.rotateX(-Math.PI / 2)
+  const mesh = new THREE.InstancedMesh(geometry, material, 32)
+  mesh.name = 'Prop contact shadows'
+  mesh.count = 0
+  mesh.renderOrder = 1
+  scene.add(mesh)
+  const pose = new THREE.Matrix4()
+  let count, dirty, fixedCount = 0, previousLevel
+  function patch(x, y, z, width, depth = width, yaw = 0) {
+    const c = Math.cos(yaw), s = Math.sin(yaw)
+    pose.set(c * width, 0, s * depth, x, 0, 1, 0, y + 0.016, -s * width, 0, c * depth, z, 0, 0, 0, 1)
+    const data = mesh.instanceMatrix.array
+    for (let i = 0; i < 16; i++) {
+      if (data[count * 16 + i] === Math.fround(pose.elements[i])) continue
+      mesh.setMatrixAt(count, pose)
+      dirty = true
+      break
+    }
+    count++
+  }
+  function fixedContacts(level) {
+    if (!level) return
+    if (level.levelId === 'free') {
+      for (const [x, z, scale] of cones) patch(x, 0, z, 0.98 * scale)
+      for (const { x, z, yaw } of barriers) {
+        for (const s of [-0.92, 0.92]) patch(x + s * Math.cos(yaw), 0, z - s * Math.sin(yaw), 0.82, 1.11, yaw)
+      }
+    }
+    for (const { x, z, kind } of level.state.landmarks) {
+      if (kind === 'snowman') patch(x, 0, z, 2.16)
+      if (kind === 'fountain') patch(x, 0, z, 6.35)
+      if (kind === 'carousel') patch(x, 0, z, 8.46)
+      if (kind === 'gazebo') patch(x, 0, z, 5.78)
+    }
+    for (const { kind, x, z, yaw } of level.state.arches) {
+      const offset = kind === 'cowbell' ? 2.65 : 2.48
+      for (const s of [-offset, offset]) patch(x + s * Math.cos(yaw), 0, z - s * Math.sin(yaw), 1.27)
+    }
+  }
+  return (level, cargo, ball, ground) => {
+    dirty = false
+    if (level !== previousLevel) {
+      count = 0
+      fixedContacts(level)
+      fixedCount = count
+      previousLevel = level
+    }
+    count = fixedCount
+    const state = level?.state
+    if (state) {
+      for (const k of state.knockables) {
+        const cone = k.kind === 'cone', width = cone ? 0.98 : 1.26
+        const reach = (cone ? 0.31 : 0.46) * Math.sin(k.tilt)
+        patch(k.x + Math.sin(k.fallDir) * reach, 0, k.z + Math.cos(k.fallDir) * reach, width, width + reach, k.fallDir)
+      }
+      for (const toy of state.toys) {
+        const diameter = 2.85 * toy.radius
+        const rolling = toy.kind === 'spool' || toy.kind === 'hay'
+        patch(toy.x, toy.ground ?? 0, toy.z, diameter, rolling ? diameter * 0.79 : diameter, toy.heading)
+      }
+    }
+    for (const load of cargo.values()) {
+      if (!load.visible) continue
+      const [w, d] = cargoFootprints[load.userData.kind]
+      const { x, y, z } = load.position
+      // A loose span can bridge a trench. Don't suspend its shadow in midair.
+      if (load.userData.kind === 'span' && y > 0.16) continue
+      patch(x, y, z, w * 3.2, d * 3.2 * load.scale.z, load.rotation.y)
+    }
+    if (ball && ball.height < ballRadius) {
+      patch(ball.x, ground, ball.z, (ballRadius - ball.height) * 2.76)
+    }
+    if (dirty || count !== mesh.count) {
+      mesh.count = count
+      mesh.instanceMatrix.needsUpdate = dirty
+      mesh.computeBoundingSphere()
+    }
+  }
 }
 
 export function createMarker(scene) {
